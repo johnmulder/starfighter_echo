@@ -1,0 +1,492 @@
+"""Flight deck, coaching, telemetry and replay controls."""
+
+from typing import TYPE_CHECKING
+
+import pygame as pg
+
+from .controls import ACTIONS, LEVELS
+from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
+from .scene import relay_route
+from .sim import HZ, LIMIT, OPEN, Game, Track
+from .title import title
+
+if TYPE_CHECKING:
+    from .app import App
+
+
+def stamp(tick: int) -> str:
+    return f"{tick / HZ:05.2f}"
+
+
+def other_lane(side: str) -> str:
+    return "right" if side == "left" else "left"
+
+
+class Interface:
+    def __init__(self, app: "App"):
+        self.a = app
+        self.c = app.canvas
+        self.key = app.controls.label
+
+    def draw(self) -> None:
+        a, c = self.a, self.c
+        page = a.page
+        if page == "title":
+            self.home()
+        elif page == "play":
+            a.scene.flight(a.game)
+            self.hud(a.game)
+        elif page == "review":
+            self.review()
+        elif page in ("won", "lost"):
+            won = page == "won"
+            if a.transitioning:
+                a.scene.flight(a.game, ending=a.page_time, rewind=not won)
+            else:
+                a.scene.background(a.game.tick / HZ)
+                c.shade(218)
+                if won:
+                    self.debrief()
+                else:
+                    self.retry()
+        elif page == "brief":
+            self.brief()
+        elif page in ("settings", "bindings"):
+            self.settings()
+        else:
+            a.scene.flight(a.game)
+            c.shade(207)
+            if page == "pause":
+                c.heading(
+                    f"FLIGHT {a.flight_no:02}   /   {stamp(a.game.tick)} s", "PAUSED", 100, 135
+                )
+                self.menu(95, 291, 330)
+                self.legend(624, 150)
+                self.footer()
+            elif page == "end":
+                c.heading("SPLIT GATE", "END SORTIE?", 370, 201)
+                c.text("This clears the current squadron. Your best replay is safe.", 370, 312, 21)
+                self.menu(366, 397, 375)
+        if a.problem and page not in ("play", "review"):
+            c.text(a.problem, 1190, 685, 16, GOLD, align="right")
+
+    def menu(self, x: int, y: int, w: int = 329, step: int = 52) -> None:
+        c, a = self.c, self.a
+        for i, choice in enumerate(a.options()):
+            center = y + step * i
+            selected = i == a.selection
+            h = step // 2 - 4
+            a.buttons.append((pg.Rect(px(x, center - h), px(w, 2 * h)), i))
+            if selected:
+                c.poly(
+                    [
+                        (x, center + h),
+                        (x + 10, center - h),
+                        (x + w, center - h),
+                        (x + w - 10, center + h),
+                    ],
+                    ORANGE,
+                )
+                c.poly([(x + 21, center - 6), (x + 30, center), (x + 21, center + 6)], DARK)
+                for n in (0, 6):
+                    c.line(
+                        (x + w - 24 - n, center - h + 6),
+                        (x + w - 31 - n, center + h - 6),
+                        (216, 67, 33),
+                        2,
+                    )
+            else:
+                c.line((x + 21, center), (x + 29, center), DIM, 1.6)
+            c.text(
+                choice.upper(),
+                x + 45,
+                center,
+                19,
+                DARK if selected else WHITE,
+                "display",
+                tracking=1.3,
+                max_w=w - 92,
+            )
+
+    def footer(self, back: bool = False) -> None:
+        c = self.c
+        c.line((76, 631), (1205, 631), LINE)
+        x = c.key(self.key("up") + " / " + self.key("down"), 79, 664, "Navigate")
+        x = c.key(self.key("fire"), x, 664, "Select")
+        if back:
+            c.key(self.key("pause"), x, 664, "Back")
+
+    def home(self) -> None:
+        a, c = self.a, self.c
+        if a.playback:
+            a.scene.flight(a.playback.game)
+            c.shade(167)
+            c.mono(
+                "BEST REPLAY    /    " + stamp(a.playback.game.tick) + " s",
+                1203,
+                64,
+                TEAL,
+                15,
+                "right",
+            )
+        else:
+            a.scene.background(a.page_time, True)
+        title(c)
+        self.menu(74, 385 if not a.best else 359, 320, 54)
+        self.footer()
+        if a.best:
+            c.mono("BEST CLEAR", 1001, 665, TEAL, 13, "right")
+            c.text(stamp(a.best.duration) + " s", 1204, 664, 24, WHITE, "display", "right")
+        else:
+            c.stripes(935, 664, ORANGE, h=13)
+            c.mono("01  /  SPLIT GATE", 1204, 664, WHITE, 16, "right", 3)
+
+    def legend(self, x: int, y: int) -> None:
+        a, c = self.a, self.c
+        c.mono("FLIGHT CONTROLS", x, y, TEAL, 15, tracking=2)
+        movement = (
+            "Arrows"
+            if a.settings.keys[:4] == [pg.K_UP, pg.K_DOWN, pg.K_LEFT, pg.K_RIGHT]
+            else " / ".join(self.key(k) for k in ACTIONS[:4])
+        )
+        if a.controls.pad:
+            movement = " / ".join(self.key(k) for k in ACTIONS[:4])
+        actions = (
+            (movement, "Move"),
+            (self.key("fire"), "Hold to fire"),
+            (self.key("focus"), "Hold to slow down and aim"),
+            (self.key("rewind"), "Hold to end a recording"),
+            (self.key("pause"), "Pause"),
+        )
+        for i, (key, instruction) in enumerate(actions):
+            yy = y + 51 + i * 54
+            c.line((x, yy - 26), (x + 470, yy - 26), LINE)
+            c.text(instruction, x, yy, 19)
+            c.text(key.upper(), x + 465, yy, 16, TEAL, "mono", "right", max_w=231)
+
+    def brief(self) -> None:
+        a, c = self.a, self.c
+        a.scene.background(a.page_time)
+        c.shade(150)
+        c.heading("MISSION 01   /   FLIGHT PLAN", "SPLIT GATE")
+        c.text(
+            "Destroy the carrier’s core in 60 seconds. One hit to your cockpit diamond ends the flight.",
+            87,
+            179,
+            22,
+        )
+        rows = (
+            (
+                "01",
+                "Record one side",
+                "At 16 seconds, hold Fire under either wing relay.",
+                "Keep firing for a few seconds, then hold Rewind.",
+            ),
+            (
+                "02",
+                "Fly the other side",
+                "Save your echo. It repeats your shots on the next flight.",
+                "Hit both relays together for half a second to open the core.",
+            ),
+            (
+                "03",
+                "Finish the carrier",
+                "Move to the middle. Hold Fire and Focus to destroy",
+                "the beam turret and the exposed core. Dodge orange fire.",
+            ),
+        )
+        for i, (n, h, s, t) in enumerate(rows):
+            y = 260 + 115 * i
+            c.mono(n, 87, y, ORANGE, 21)
+            c.text(h.upper(), 139, y, 21, WHITE, "display", tracking=1)
+            c.text(s, 139, y + 30, 18, DIM)
+            c.text(t, 139, y + 54, 18, DIM)
+        self.legend(724, 253)
+        self.menu(80, 626, 353, 60)
+        x = c.key(self.key("fire"), 754, 627, "Launch")
+        c.key(self.key("pause"), x, 627, "Back")
+
+    def settings(self) -> None:
+        a, c = self.a, self.c
+        bindings = a.page == "bindings"
+        a.scene.background(a.page_time)
+        c.shade(203)
+        c.heading("FLIGHT DECK", "CONTROLS" if bindings else "SETTINGS", 230, 58)
+        if bindings:
+            c.mono("KEYBOARD", 682, 152, TEAL, 14, "center")
+            c.mono("CONTROLLER", 919, 152, TEAL, 14, "center")
+        for i, choice in enumerate(a.options()):
+            y = 191 + i * (43 if bindings else 54)
+            selected = i == a.selection
+            a.buttons.append((pg.Rect(px(228, y - 21), px(825, 42)), i))
+            if selected:
+                c.box(228, y - 20, 825, 41, (20, 45, 60))
+                c.box(228, y - 20, 4, 41, ORANGE)
+            c.text(choice, 256, y, 21, WHITE if selected else DIM)
+            if bindings and i < len(ACTIONS):
+                for pad, x in ((False, 682), (True, 919)):
+                    focus = selected and a.pad_column == pad
+                    key = a.settings.label(ACTIONS[i], pad)
+                    if focus:
+                        c.box(x - 100, y - 16, 200, 32, ORANGE)
+                    c.text(
+                        "PRESS INPUT" if focus and a.binding else key,
+                        x,
+                        y,
+                        16,
+                        DARK if focus else WHITE,
+                        "mono",
+                        "center",
+                        max_w=192,
+                    )
+            elif not bindings:
+                if i < len(LEVELS):
+                    value = getattr(a.settings, LEVELS[i])
+                    for bar in range(10):
+                        c.box(690 + bar * 25, y - 5, 20, 10, TEAL if bar < value else LINE)
+                    c.mono(f"{value * 10}%", 1015, y, WHITE, 16, "right")
+                elif i == len(LEVELS):
+                    c.mono("ON" if a.settings.reduced else "OFF", 1015, y, TEAL, 16, "right")
+                elif choice == "Remap controls":
+                    c.mono(">", 1015, y, TEAL, 18, "right")
+        c.line((228, 620), (1053, 620), LINE)
+        if a.binding:
+            c.text(
+                "Press a new control to bind. Conflicts swap. Press Esc to cancel.",
+                230,
+                660,
+                18,
+                GOLD,
+            )
+        else:
+            end = c.key(
+                self.key("left") + " / " + self.key("right"),
+                230,
+                658,
+                "Device" if bindings else "Adjust",
+            )
+            end = c.key(self.key("fire"), end, 658, "Select")
+            c.key(self.key("pause"), end, 658, "Back")
+
+    def hint(self, g: Game) -> str:
+        if g.beam and not g.beam.active:
+            direction = "right" if g.beam.target[0] < 640 else "left"
+            return f"Beam locked! Move {direction} of the dashed line."
+        if g.opened is not None:
+            if g.turret_hp:
+                return "Core open!  Hold Fire + Focus on the center turret."
+            return "Core open!  Hold Fire + Focus in the middle."
+        routes = [relay_route(tr, g.tick - 12) for tr in g.echoes]
+        sides = {route[1] for route in routes if route}
+        if len(sides) == 2:
+            return "Echoes cover both relays. Attack the center."
+        if sides:
+            side = next(iter(sides))
+            return f"Echo on the {side}. Fire at the {other_lane(side)} relay."
+        if g.tick < OPEN:
+            if not g.turret_hp and g.tick < 4 * HZ:
+                return "Turret down. Let the orange volley pass."
+            if g.tick < 9 * HZ and g.turret_hp and abs(g.pilot.x - 640) < 125:
+                return "Hold Fire + Focus to disable the beam turret."
+            return f"Pick a wing. Relays open in {(OPEN - g.tick) / HZ:.1f} s."
+        if g.stats[0].left + g.stats[0].right > 24:
+            return f"Route recorded. Hold {self.key('rewind')} to rewind."
+        return "Hold Fire under a wing to record relay hits."
+
+    def hud(self, g: Game) -> None:
+        c = self.c
+        c.shade(220, DARK, 0, 0, 1280, 64)
+        c.box(0, 63, 1280, 1, LINE)
+        c.box(0, 63, 1280 * g.tick / LIMIT, 1, ORANGE)
+        c.text(stamp(g.tick), 23, 30, 31, GOLD if g.tick > 50 * HZ else WHITE, "display")
+        c.mono("/ 60s", 150, 34, DIM, 14)
+        c.box(219, 16, 1, 32, LINE)
+        c.mono(f"FLIGHT {self.a.flight_no:02}", 239, 20, TEAL, 12)
+        c.text(self.hint(g), 239, 42, 18, GOLD if g.beam else WHITE, max_w=456)
+        for i in range(3):
+            x = 720 + i * 184
+            tr = g.echoes[i] if i < len(g.echoes) else None
+            col = ECHO[i + 1] if tr and g.tick < tr.duration else DIM
+            c.stripes(x, 23, col, i + 1, 8)
+            c.mono(f"E{i + 1}", x + 22, 23, col, 13)
+            c.box(x, 41, 159, 3, LINE)
+            if tr:
+                route = relay_route(tr)
+                side = route[1][0].upper() + "   " if route else ""
+                c.mono(f"{side}{tr.duration / HZ:.1f} s", x + 158, 23, col, 13, "right")
+                c.box(x, 41, 159 * tr.duration / LIMIT, 3, col)
+                for marker in {
+                    int(tick * 159 / LIMIT) for tick, kind in tr.hits if kind in ("left", "right")
+                }:
+                    c.box(x + marker, 38, 1, 9, GOLD)
+            else:
+                c.mono("EMPTY", x + 158, 23, (111, 137, 158), 12, "right")
+            c.box(x + 159 * g.tick / LIMIT, 36, 1, 13, WHITE)
+        c.shade(213, DARK, 0, 671, 1280, 49)
+        end = 23.0
+        for key, txt in (
+            ("fire", "Fire"),
+            ("focus", "Focus"),
+            ("rewind", "Hold to rewind"),
+            ("pause", "Pause"),
+        ):
+            end = c.key(self.key(key), end, 695, txt)
+        if g.beam:
+            status = (
+                "DODGE THE SWEEP" if g.beam.active else f"BEAM IN {2 * (1 - g.beam.charge):.1f} s"
+            )
+            c.mono(status, 1255, 695, GOLD, 16, "right")
+        elif g.tick > 50 * HZ:
+            c.mono("CARRIER FIRING SOON", 1255, 695, ORANGE, 16, "right")
+        elif g.opened:
+            c.mono("ARMOR OPEN   /   CORE " + str(g.core_hp) + " HP", 1255, 695, TEAL, 14, "right")
+        else:
+            c.mono(
+                "SPLIT GATE   /   " + ("LINK BOTH RELAYS" if g.tick >= OPEN else "RELAYS AT 16 s"),
+                1255,
+                695,
+                DIM,
+                14,
+                "right",
+            )
+
+    def _track(self, tr: Track | None, idx: int, y: int, selected: bool) -> None:
+        c = self.c
+        x = 688
+        color = ECHO[idx]
+        if selected:
+            c.box(x - 10, y - 6, 511, 91, (22, 39, 52))
+            c.box(x - 10, y - 6, 4, 91, ORANGE)
+        c.box(x, y, 135, 77, (7, 19, 32))
+        c.box(x, y, 135, 77, LINE, 1)
+        c.mono("NEW" if not idx else f"ECHO {idx}", x + 160, y + 19, color, 16)
+        if not tr:
+            c.mono("EMPTY", x + 470, y + 19, DIM, 14, "right")
+            return
+        points = [px(x + p.x * 0.105, y + p.y * 0.105) for p in tr.poses[::4]]
+        if len(points) > 1:
+            pg.draw.aalines(c.screen, color, False, points)
+        p = tr.poses[-1]
+        c.diamond(x + p.x * 0.105, y + p.y * 0.105, 3, color)
+        c.mono(stamp(tr.duration) + " s", x + 470, y + 19, WHITE, 16, "right")
+        hits = dict[str, int]()
+        for tick, kind in tr.hits:
+            hits.setdefault(kind, tick)
+        tags = [f"{key.upper()} {value / HZ:.1f}s" for key, value in hits.items() if key != "kill"]
+        kills = sum(1 for _, kind in tr.hits if kind == "kill")
+        tag = "    ".join(tags) if tags else f"Fighters down  /  {kills}"
+        c.text(tag, x + 160, y + 54, 16, DIM, "mono", max_w=320)
+
+    def retry(self) -> None:
+        a, c = self.a, self.c
+        g = a.game
+        reason = {
+            "hit": "PILOT DOWN",
+            "beam": "BEAM STRIKE",
+            "rewind": "REWOUND",
+            "timeout": "TIME UP",
+        }
+        c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", reason[g.outcome], 86, 96)
+        route = relay_route(g.track)
+        if g.opened:
+            lines = (
+                "Both relays synced. Fly down the middle.",
+                "Use Fire + Focus on the turret and core.",
+            )
+        elif route:
+            lines = (
+                f"You hit the {route[1]} relay at {route[0] / HZ:.1f} s.",
+                f"Keep this echo and take the {other_lane(route[1])} side.",
+            )
+        elif g.outcome == "beam":
+            lines = (
+                "Shoot the center turret before it fires.",
+                "Hold Fire + Focus to break it faster.",
+            )
+        else:
+            lines = (
+                "At 16 seconds, fire into one wing relay.",
+                "Let your echo cover it on the next flight.",
+            )
+        for i, line in enumerate(lines):
+            c.text(line, 88, 222 + 32 * i, 21, WHITE if not i else TEAL)
+        full = len(g.echoes) == 3
+        c.mono(
+            "SLOTS FULL   /   REPLACE OR DISCARD" if full else "SQUADRON   /   NEXT FLIGHT",
+            688,
+            112,
+            TEAL,
+            15,
+        )
+        for i in range(3):
+            tr = g.echoes[i] if i < len(g.echoes) else None
+            new = not full and i == len(g.echoes)
+            self._track(
+                g.track if new else tr,
+                i + 1,
+                164 + 111 * i,
+                a.selection == i + 1 if full else new and a.selection == 0,
+            )
+        if full:
+            self._track(g.track, 0, 510, a.selection == 0)
+        else:
+            c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
+            c.text("It disappears when the recording ends.", 688, 559, 19, DIM)
+        self.menu(80, 342, 394, 53)
+        self.footer()
+
+    def debrief(self) -> None:
+        a, c = self.a, self.c
+        g = a.game
+        c.heading("SPLIT GATE   /   DEBRIEF", "CORE DESTROYED", 87, 89)
+        c.mono("NEW BEST" if a.record else "CLEAR TIME", 92, 240, TEAL, 15)
+        c.text(stamp(g.tick) + " s", 88, 297, 55, WHITE, "display")
+        slots = "1 ECHO" if len(g.echoes) == 1 else f"{len(g.echoes)} ECHOES"
+        c.mono(f"{a.flight_no} FLIGHTS    /    {slots}", 92, 359, DIM, 14)
+        self.menu(85, 452, 373)
+        for x, text in (
+            (621, "SHIP"),
+            (781, "KILLS"),
+            (875, "RELAY"),
+            (978, "TURRET"),
+            (1090, "CORE"),
+        ):
+            c.mono(text, x, 242, TEAL, 14)
+        for i, stats in enumerate(g.stats):
+            y = 297 + i * 61
+            c.line((620, y - 31), (1185, y - 31), LINE)
+            c.text("PILOT" if i == 0 else f"ECHO {i}", 622, y, 19, ECHO[i], "display")
+            for x, n in (
+                (781, stats.kills),
+                (875, stats.left + stats.right),
+                (978, stats.turret),
+                (1090, stats.core),
+            ):
+                c.mono(str(n), x, y, WHITE, 20)
+        c.text("Relay, turret and core columns count hits.", 622, 561, 17, DIM)
+        self.footer(True)
+
+    def review(self) -> None:
+        a, c = self.a, self.c
+        pb = a.playback
+        assert pb
+        g = pb.game
+        a.scene.flight(g, solo=a.solo)
+        c.shade(225, DARK, 0, 0, 1280, 63)
+        c.mono("REPLAY   /   " + ("PLAYING" if a.playing else "PAUSED"), 44, 32, TEAL, 16)
+        ship = "All ships" if a.solo < 0 else "Pilot" if a.solo == 0 else f"Echo {a.solo}"
+        c.text(
+            ship.upper(), 640, 31, 24, WHITE if a.solo < 0 else ECHO[a.solo], "display", "center"
+        )
+        c.mono(
+            stamp(g.tick) + " / " + stamp(pb.replay.duration) + " s", 1230, 31, WHITE, 16, "right"
+        )
+        c.shade(230, DARK, 0, 644, 1280, 76)
+        c.box(48, 659, 1184, 3, LINE)
+        x = 1184 * g.tick / pb.replay.duration
+        c.box(48, 659, x, 3, TEAL)
+        c.diamond(48 + x, 660, 6, WHITE)
+        end = c.key(self.key("fire"), 48, 692, "Play / pause")
+        end = c.key(self.key("left") + " / " + self.key("right"), end, 692, "Scrub")
+        end = c.key(self.key("up") + " / " + self.key("down"), end, 692, "Isolate ship")
+        c.key(self.key("pause"), end, 692, "Back")

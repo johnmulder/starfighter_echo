@@ -1,0 +1,158 @@
+"""Local Split Gate replays. Store only the pilot inputs and independent echo tracks."""
+
+import gzip
+import json
+import zlib
+from copy import deepcopy
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .sim import HZ, LIMIT, OPEN, Game, Input, Launch, Pose, Track
+
+MISSION = "split-gate-1"
+MAX_BYTES = 8 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class Replay:
+    inputs: tuple[Input, ...]
+    echoes: tuple[Track, ...]
+    seed: int
+
+    @classmethod
+    def from_game(cls, game: Game) -> "Replay":
+        if game.outcome != "won":
+            raise ValueError("only clears can be saved")
+        return cls(tuple(game.inputs), game.echoes, game.seed)
+
+    @property
+    def duration(self) -> int:
+        return len(self.inputs)
+
+    @property
+    def rank(self) -> tuple[int, int]:
+        return self.duration, len(self.echoes)
+
+    def save(self, path: Path) -> None:
+        data = {
+            "mission": MISSION,
+            "seed": self.seed,
+            "inputs": self.inputs,
+            "echoes": [
+                {"poses": t.poses, "volleys": t.volleys, "hits": t.hits} for t in self.echoes
+            ],
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pending = path.with_suffix(".tmp")
+        with gzip.open(pending, "wt", compresslevel=3, encoding="utf-8") as out:
+            json.dump(data, out, separators=(",", ":"))
+        pending.replace(path)
+
+    @classmethod
+    def load(cls, path: Path) -> "Replay | None":
+        try:
+            with gzip.open(path, "rb") as source:
+                raw = source.read(MAX_BYTES + 1)
+            if len(raw) > MAX_BYTES:
+                return None
+            data = json.loads(raw)
+            if (
+                data["mission"] != MISSION
+                or not OPEN < len(data["inputs"]) <= LIMIT
+                or not 1 <= len(data["echoes"]) <= 3
+            ):
+                return None
+            inputs = tuple(Input(*row) for row in data["inputs"])
+            for c in inputs:
+                if c.dx not in (-1, 0, 1) or c.dy not in (-1, 0, 1):
+                    return None
+                if not all(isinstance(v, bool) for v in c[2:]):
+                    return None
+            tracks = tuple(_read_track(item) for item in data["echoes"])
+            replay = cls(inputs, tracks, int(data["seed"]))
+            # Check the outcome before allowing an imported recording into attract mode.
+            game = Game(tracks, replay.seed)
+            for controls in inputs:
+                game.step(controls)
+            return replay if game.outcome == "won" and game.tick == replay.duration else None
+        except (
+            OSError,
+            EOFError,
+            zlib.error,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RecursionError,
+            OverflowError,
+        ):
+            return None
+
+
+def _read_track(data: dict[str, Any]) -> Track:
+    if not 1 <= len(data["poses"]) <= LIMIT:
+        raise ValueError("bad duration")
+    track = Track()
+    for x, y, bank, focus in data["poses"]:
+        if not (32 <= x <= 1248 and 305 <= y <= 640 and -1 <= bank <= 1):
+            raise ValueError("invalid position")
+        track.poses.append(Pose(x, y, bank, bool(focus)))
+    for when, shots in data["volleys"].items():
+        tick = int(when)
+        if not 1 <= tick <= track.duration or len(shots) != 3:
+            raise ValueError("invalid volley")
+        volley = tuple(Launch(*s) for s in shots)
+        for shot in volley:
+            if not (
+                0 <= shot.x <= 1280
+                and 0 <= shot.y <= 720
+                and -150 <= shot.vx <= 150
+                and -1000 <= shot.vy <= -900
+            ):
+                raise ValueError("invalid tracer")
+        track.volleys[tick] = volley
+    for tick, kind in data["hits"]:
+        if not (
+            1 <= tick <= track.duration and kind in ("left", "right", "core", "turret", "kill")
+        ):
+            raise ValueError("invalid hit")
+        track.hits.append((int(tick), kind))
+    return track
+
+
+def _snapshot(game: Game) -> Game:
+    # Echo tracks never change. Running history contains immutable records, so
+    # duplicate just its containers and deep-copy the small live battlefield.
+    pilot = game.track
+    return deepcopy(
+        game,
+        {
+            id(game.echoes): game.echoes,
+            id(game.inputs): game.inputs.copy(),
+            id(pilot): Track(pilot.poses.copy(), pilot.volleys.copy(), pilot.hits.copy()),
+        },
+    )
+
+
+class Playback:
+    def __init__(self, replay: Replay):
+        self.replay = replay
+        self.game = Game(replay.echoes, replay.seed)
+        self._checkpoints: dict[int, Game] = {}
+
+    def seek(self, tick: int) -> Game:
+        """Lazy one-second checkpoints bound the cost of scrubbing backwards."""
+        tick = min(self.replay.duration, max(0, tick))
+        base = tick - tick % HZ
+        if self.game.tick > tick or (self.game.tick < base and base in self._checkpoints):
+            if base:
+                self.game = _snapshot(self._checkpoints[base])
+            else:
+                self.game = Game(self.replay.echoes, self.replay.seed)
+        for index in range(self.game.tick, tick):
+            self.game.step(self.replay.inputs[index])
+            now = self.game.tick
+            if now % HZ == 0 and now not in self._checkpoints:
+                self._checkpoints[now] = _snapshot(self.game)
+        return self.game

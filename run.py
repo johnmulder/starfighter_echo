@@ -1,0 +1,75 @@
+"""Launch the native window or run a short packaged-app smoke test."""
+
+import os
+import sys
+from pathlib import Path
+from time import perf_counter, sleep
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
+import pygame as pg
+
+from echo.app import App
+from echo.graphics import SIZE
+
+
+def main() -> None:
+    pg.mixer.pre_init(44100, -16, 2, 512)
+    pg.init()
+    pg.display.set_caption("Starfighter Echo")
+    width, height = pg.display.get_desktop_sizes()[0]
+    unit = max(1, min(80, (width - 48) // 16, (height - 90) // 9))
+    window = pg.display.set_mode((16 * unit, 9 * unit), pg.RESIZABLE)
+    source = pg.Rect((0, 0), SIZE)
+    game = App(Path.home() / "Library" / "Application Support" / "Starfighter Echo")
+    before = perf_counter()
+    deadline = before
+    smoke = "--smoke-test" in sys.argv
+    frame = 0
+    while game.running:
+        now = perf_counter()
+        dest = source.fit(window.get_rect())
+        if smoke:
+            if frame in (3, 9):
+                pg.event.post(pg.event.Event(pg.KEYDOWN, key=game.settings.keys[4]))
+            if frame == 5:
+                pg.event.post(pg.event.Event(pg.KEYUP, key=game.settings.keys[4]))
+            if frame == 36:
+                if not game.game.track.volleys or not game.game.tick:
+                    raise RuntimeError("Launch or fire failed")
+                break
+        for event in pg.event.get():
+            if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
+                x, y = event.pos
+                event.pos = (
+                    (x - dest.x) * SIZE[0] / max(dest.w, 1),
+                    (y - dest.y) * SIZE[1] / max(dest.h, 1),
+                )
+            game.event(event)
+        game.advance(min(now - before, 0.1))
+        before = now
+        pg.mouse.set_visible(game.page != "play")
+        screen = game.draw()
+        if dest.w and dest.h:
+            if dest.size != window.get_size():
+                window.fill((0, 0, 0))
+            if dest.size == SIZE:
+                window.blit(screen, dest)
+            else:
+                pg.transform.smoothscale(screen, dest.size, window.subsurface(dest))
+        pg.display.flip()
+        frame += 1
+        # Carry sub-frame timer error forward so it cannot slow the display clock.
+        deadline += 1 / 60
+        remaining = deadline - perf_counter()
+        if remaining > 0:
+            sleep(remaining)
+        else:
+            deadline = perf_counter()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        pg.quit()
