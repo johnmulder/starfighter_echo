@@ -11,9 +11,9 @@ from echo.controls import Settings
 from echo.dialogue import SCRIPT
 from echo.graphics import SIZE, px
 from echo.replay import Replay
-from echo.sim import HZ, Game, Input
+from echo.sim import HZ, OPEN, REWIND, Game, Input
 from echo.sound import _VOICE
-from echo.story import ANSWER, BEAT, LINES, SIGNAL
+from echo.story import ANSWER, LINES, PROLOGUE, TIMES, UNLOCK
 from tests.test_sim import winning_game
 
 
@@ -300,13 +300,14 @@ def test_story_animation_and_reduced_motion(app: App, clip: str) -> None:
         assert app.page == "story" and app.story.beat == beat
         app.settings.reduced = False
         before = shot()
-        app.advance(2)
+        remaining = app.story.times[beat + 1] - app.story.elapsed
+        app.advance(remaining / 2)
         assert shot() != before
         app.settings.reduced = True
         still = shot()
-        app.advance(1)
+        app.advance(remaining / 4)
         assert shot() == still
-        app.advance(BEAT[clip] - 3)
+        app.advance(app.story.times[beat + 1] - app.story.elapsed)
     assert app.page == "chapters" and app.game.tick == 0
 
 
@@ -352,7 +353,7 @@ def test_mara_plans_around_the_saved_wing(app: App, direction: int, side: str) -
         g.step(Input(dx=direction if g.tick < 125 else 0, fire=True, focus=g.tick >= 125))
     app.finish()
     app.activate("Save echo & fly")
-    app.advance(3 * BEAT["echo"])
+    app.advance(TIMES["echo"][3])
     assert app.story.side == side
     assert app.story.line[0] == "MARA" and side in app.story.line[1]
     app.draw()
@@ -360,7 +361,7 @@ def test_mara_plans_around_the_saved_wing(app: App, direction: int, side: str) -
     assert app.game.echoes == (g.track,) and app.game.tick == 0
 
 
-@pytest.mark.parametrize("fire,phrase", [(False, "never fired"), (True, "longer recording")])
+@pytest.mark.parametrize("fire,phrase", [(False, "never fired"), (True, "more time")])
 def test_first_save_too_short_for_relays(app: App, fire: bool, phrase: str) -> None:
     app.launch()
     if fire:
@@ -368,9 +369,30 @@ def test_first_save_too_short_for_relays(app: App, fire: bool, phrase: str) -> N
     key(app, pg.K_r)
     app.advance(0.6)
     app.activate("Save echo & fly")
-    app.advance(3 * BEAT["echo"])
+    app.advance(TIMES["echo"][3])
     assert app.story.side is None and phrase in app.story.line[1]
     app.draw()
+
+
+@pytest.mark.parametrize("extra,plan", [(0, "mara_longer"), (11, "mara_left")])
+def test_advice_accounts_for_shots_in_flight(app: App, extra: int, plan: str) -> None:
+    app.launch()
+    key(app, pg.K_z)
+    key(app, pg.K_LEFT)
+    app.advance(125 / HZ)
+    key(app, pg.K_LEFT, False)
+    key(app, pg.K_x)
+    app.advance((OPEN + extra - REWIND - 125) / HZ)
+    key(app, pg.K_r)
+    app.advance(REWIND / HZ)
+    assert app.page == "lost" and app.game.stats[0].left
+    assert app.radio.loss == SCRIPT["kit_keep" if extra else "kit_short"]
+    app.activate("Save echo & fly")
+    app.advance(TIMES["echo"][3])
+    assert app.story.line == SCRIPT[plan]
+    assert pg.mixer.Channel(_VOICE).get_sound() is app.audio.voices[SCRIPT[plan]]
+    tap(app, pg.K_ESCAPE)
+    assert ("Fire at the right relay" in app.ui.hint(app.game)) == bool(extra)
 
 
 def test_gallery_replays_the_best_clear_or_a_bundled_flight(app: App) -> None:
@@ -411,13 +433,22 @@ def test_ending_stops_at_the_blast_even_with_a_longer_echo(app: App) -> None:
 def test_every_caption_has_a_recording_that_fits(app: App) -> None:
     voices = app.audio.voices
     assert len(voices) == len(SCRIPT) and voices.keys() == set(SCRIPT.values())
-    limits = {line: BEAT[clip] for clip, lines in LINES.items() for line in lines}
+    limits = {}
+    for clip, lines in LINES.items():
+        times = TIMES[clip]
+        assert len(times) == len(lines) + 1 and times[0] == 0
+        for i, name in enumerate(lines):
+            limits[SCRIPT[name]] = times[i + 1] - times[i]
     limits[SCRIPT["mara_clear"]] -= 0.5
-    limits[SCRIPT["mara_relief"]] -= sum(SIGNAL[-1])
+    limits[SCRIPT["mara_relief"]] = TIMES["home"][4] - ANSWER
     for branch in ("left", "right", "unarmed", "longer", "missed"):
-        limits[SCRIPT["mara_" + branch]] = BEAT["echo"]
+        limits[SCRIPT["mara_" + branch]] = limits[SCRIPT["mara_plan"]]
     for line, sample in voices.items():
         assert 0.5 < sample.get_length() < limits.get(line, 3), line
+    assert voices[SCRIPT["kit_alive"]].get_length() < PROLOGUE
+    assert (
+        TIMES["echo"][4] < UNLOCK < TIMES["echo"][4] + voices[SCRIPT["kit_together"]].get_length()
+    )
 
 
 def test_speech_follows_skips_and_leaves_the_beacon_unanswered(app: App) -> None:
@@ -437,7 +468,7 @@ def test_speech_follows_skips_and_leaves_the_beacon_unanswered(app: App) -> None
     assert not channel.get_busy()
     app.advance(0.5)
     assert channel.get_sound() is app.audio.voices[SCRIPT["mara_clear"]]
-    app.advance(ANSWER - 0.5 + sum(SIGNAL[-1]) - 0.01)
+    app.advance(ANSWER - 0.5 - 0.01)
     assert not channel.get_busy()
     app.advance(0.02)
     assert channel.get_sound() is app.audio.voices[SCRIPT["mara_relief"]]
@@ -454,7 +485,7 @@ def test_retry_and_flight_calls_share_one_reserved_channel(app: App) -> None:
     app.advance(0.5)
     assert channel.get_sound() is app.audio.voices[SCRIPT["kit_unarmed"]]
     tap(app, pg.K_z)
-    app.advance(3 * BEAT["echo"])
+    app.advance(TIMES["echo"][3])
     assert channel.get_sound() is app.audio.voices[SCRIPT["mara_unarmed"]]
     tap(app, pg.K_ESCAPE)
     assert not channel.get_busy()
@@ -485,3 +516,64 @@ def test_voice_level_and_music_recovery(app: App) -> None:
     pg.mixer.Channel(_VOICE).stop()
     app.advance(0.5)
     assert pg.mixer.music.get_volume() == normal
+
+
+@pytest.mark.parametrize("quick", [True, False])
+def test_first_shock_carries_into_afterimage_only_on_a_quick_save(app: App, quick: bool) -> None:
+    channel = pg.mixer.Channel(_VOICE)
+    app.launch()
+    app.advance(5)
+    assert app.transitioning and app.game.outcome == "hit"
+    app.advance(0.25)
+    if not quick:
+        app.advance(0.25)
+        assert channel.get_sound() is app.audio.voices[SCRIPT["kit_alive"]]
+        app.advance(1.1)
+    tap(app, pg.K_z)
+    assert app.page == "story" and app.story.clip == "echo"
+    if quick:
+        assert app.story.line == SCRIPT["kit_alive"]
+        assert channel.get_sound() is app.audio.voices[app.story.line]
+        tap(app, pg.K_RIGHT)
+    assert app.story.line == SCRIPT["kit_memory"]
+    assert channel.get_sound() is app.audio.voices[app.story.line]
+
+
+def test_afterimage_prologue_shifts_the_score_and_can_be_revisited(app: App) -> None:
+    app.launch()
+    app.advance(5)
+    tap(app, pg.K_z)
+    assert app.story.scene_time == -PROLOGUE and not pg.mixer.music.get_busy()
+    app.draw()
+    app.advance(PROLOGUE)
+    assert app.story.scene_time == 0 and pg.mixer.music.get_busy()
+    assert app.story.line == SCRIPT["kit_memory"]
+    tap(app, pg.K_LEFT)
+    assert app.story.line == SCRIPT["kit_alive"] and not pg.mixer.music.get_busy()
+    app.advance(PROLOGUE + TIMES["echo"][3])
+    assert app.story.line == SCRIPT["mara_unarmed"]
+    tap(app, pg.K_ESCAPE)
+    assert app.page == "play" and app.game.tick == 0
+
+
+def test_discarding_immediately_keeps_the_first_shock_without_delaying_flight(app: App) -> None:
+    app.launch()
+    app.advance(5)
+    tap(app, pg.K_DOWN)
+    tap(app, pg.K_z)
+    app.advance(0.25)
+    assert app.page == "play" and app.game.tick == HZ // 4 and not app.game.echoes
+    assert app.radio.message(app.game) == SCRIPT["kit_alive"]
+    assert pg.mixer.Channel(_VOICE).get_sound() is app.audio.voices[SCRIPT["kit_alive"]]
+
+
+def test_timeout_cry_starts_on_the_strike_and_does_not_restart_on_retry(app: App) -> None:
+    channel = pg.mixer.Channel(_VOICE)
+    app.launch()
+    key(app, pg.K_z)
+    app.advance(60)
+    assert app.transitioning and app.game.outcome == "timeout"
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_timeout"]]
+    channel.stop()
+    app.advance(0.5)
+    assert not channel.get_busy() and app.radio.loss == SCRIPT["mara_timeout"]

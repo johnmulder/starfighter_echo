@@ -1,6 +1,9 @@
 """Split Gate's 120 BPM score and cockpit mix."""
 
+from bisect import bisect_right
+from math import sqrt
 from pathlib import Path
+from time import perf_counter
 
 from pygame import mixer
 
@@ -34,12 +37,31 @@ _ENGINE = len(_PARTS)
 _VOICE = _ENGINE + 1
 
 
+def speech_level(sound: mixer.Sound, elapsed: float) -> int:
+    """Measure a 50 ms window of the decoded voice, from silence to five bars."""
+    spec = mixer.get_init()
+    if not spec or spec[1] != -16 or not 0 <= elapsed < sound.get_length():
+        return 0
+    rate, _, channels = spec
+    center = int(elapsed * rate)
+    radius = rate // 40
+    # Voices are mono, duplicated across the mixer channels. Sample the first
+    # channel at quarter rate without copying the rest of the recording.
+    pcm = memoryview(sound).cast("B").cast("h")
+    start = max(0, center - radius) * channels
+    window = pcm[start : (center + radius) * channels : 4 * channels]
+    rms = sqrt(sum(x * x for x in window) / len(window))
+    return bisect_right((160, 625, 2000, 4100, 7500), rms)
+
+
 class Audio:
     def __init__(self) -> None:
         self.enabled = mixer.get_init() is not None
         self.bank: dict[str, mixer.Sound] = {}
         self.voices: dict[tuple[str, str], mixer.Sound] = {}
         self._line: tuple[str, str] | None = None
+        self._voice_start = 0.0
+        self._paused_at: float | None = None
         self._duck = 0.0
         self.next_cue: dict[str, int] = {}
         if self.enabled:
@@ -80,9 +102,17 @@ class Audio:
         channel = mixer.Channel(_VOICE)
         if line and self.voice and line in self.voices:
             channel.play(self.voices[line])
+            self._voice_start = perf_counter()
             channel.set_volume(self.voice)
         else:
             channel.stop()
+
+    @property
+    def voice_level(self) -> int:
+        if not self.enabled or not self.voice or self._paused_at is not None:
+            return 0
+        sample = mixer.Channel(_VOICE).get_sound()
+        return speech_level(sample, perf_counter() - self._voice_start) if sample else 0
 
     def update(self, dt: float) -> None:
         """Lower the backing mix over 60 ms, then ease it back after the last syllable."""
@@ -121,10 +151,13 @@ class Audio:
 
     def pause(self, paused: bool) -> None:
         if self.enabled:
-            if paused:
+            if paused and self._paused_at is None:
+                self._paused_at = perf_counter()
                 mixer.pause()
                 mixer.music.pause()
-            else:
+            elif not paused and self._paused_at is not None:
+                self._voice_start += perf_counter() - self._paused_at
+                self._paused_at = None
                 mixer.unpause()
                 mixer.music.unpause()
 
@@ -133,6 +166,7 @@ class Audio:
             mixer.stop()
             mixer.music.stop()
             self._line = None
+            self._paused_at = None
             self._duck = 0
             self._levels()
 

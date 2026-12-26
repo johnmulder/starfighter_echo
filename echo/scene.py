@@ -54,13 +54,6 @@ def ghost(bank: int, slot: int) -> pg.Surface:
     return im
 
 
-def relay_route(track: Track, start: int = 0) -> tuple[int, str] | None:
-    return next(
-        ((tick, kind) for tick, kind in track.hits if tick >= start and kind in ("left", "right")),
-        None,
-    )
-
-
 class Scene:
     def __init__(self, canvas: Canvas, settings: Settings) -> None:
         self.c = canvas

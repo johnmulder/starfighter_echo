@@ -1,6 +1,7 @@
 """Split Gate. All positions are in 1280x720 field coordinates, velocities in px/s."""
 
 from collections.abc import Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from math import atan2, cos, hypot, sin, sqrt
 from random import Random
@@ -20,6 +21,7 @@ SPEED = 400
 FOCUS_SPEED = 165
 COCKPIT = 4
 CADENCE = 10
+RELAY_HOLD = CADENCE + 4
 BEAM_START = 20 * HZ + 60
 BEAM_WINDUP = 2 * HZ
 BEAM_SWEEP = 180
@@ -56,10 +58,41 @@ class Track:
     poses: list[Pose] = field(default_factory=list)
     volleys: dict[int, tuple[Launch, ...]] = field(default_factory=dict)
     hits: list[tuple[int, str]] = field(default_factory=list)
+    # Advice only. Never extend the recorded flight or serialize projected hits.
+    _windows: list[tuple[int, int, str]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     @property
     def duration(self) -> int:
         return len(self.poses)
+
+
+def _relay_windows(hits: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
+    """Continuous lit intervals, with an exclusive end, independent for each wing."""
+    windows = []
+    for side in ("left", "right"):
+        start = end = 0
+        for tick, kind in hits:
+            if kind != side or tick < OPEN:
+                continue
+            if tick > end:
+                if end - start >= SYNC:
+                    windows.append((start, end, side))
+                start = tick
+            end = min(tick + RELAY_HOLD, LIMIT + 1)
+        if end - start >= SYNC:
+            windows.append((start, end, side))
+    return sorted(windows)
+
+
+def sustained_relay(track: Track, start: int = 0) -> tuple[int, str] | None:
+    """First opportunity to sync with this track at or after start."""
+    windows = track._windows if track._windows is not None else _relay_windows(track.hits)
+    for onset, end, side in windows:
+        if max(start, onset) + SYNC <= end:
+            return max(start, onset), side
+    return None
 
 
 @dataclass(slots=True)
@@ -203,6 +236,23 @@ class Game:
             self.events.append(Event("death", self.pilot.x, self.pilot.y, 0))
         elif self.rewind == REWIND:
             self.outcome = "rewind"
+        if self.outcome != "flying":
+            self.track._windows = _relay_windows(self.track.hits + self._pending_hits())
+
+    def _pending_hits(self) -> list[tuple[int, str]]:
+        """Resolve the pilot's airborne shots once, without advancing the actual flight."""
+        if self.opened or self.tick < OPEN - HZ or self.tick == LIMIT:
+            return []
+        field = Game(seed=self.seed)
+        field.tick = self.tick
+        field.turret_hp = self.turret_hp
+        field.fighters = [copy(f) for f in self.fighters]
+        field.shots = [copy(s) for s in self.shots if s.owner == 0]
+        while field.shots and field.tick < LIMIT:
+            field.tick += 1
+            field._formation()
+            field._tracers()
+        return field.track.hits
 
     def _fly(self, c: Input) -> None:
         self.rewind = self.rewind + 1 if c.rewind else 0
@@ -325,7 +375,7 @@ class Game:
         if self.opened is not None:
             return
         # Bridge the space between tracers. Resolve both sides only after all hits.
-        self.lit = [self.tick - last < CADENCE + 4 for last in self._last_hit]
+        self.lit = [self.tick - last < RELAY_HOLD for last in self._last_hit]
         self.sync = self.sync + 1 if all(self.lit) else 0
         if self.sync == SYNC:
             self.opened = self.tick

@@ -1,5 +1,6 @@
 """Orbital flybys, the Echo split and the carrier breakup. All motion follows scene time."""
 
+from bisect import bisect_right
 from functools import lru_cache
 from math import cos, pi, sin
 from random import Random
@@ -26,8 +27,8 @@ from .graphics import (
     tint,
 )
 from .scene import ghost
-from .sim import HZ, RELAYS, Track
-from .story import BEAT, SIGNAL
+from .sim import HZ, RELAYS, SYNC, Track
+from .story import PROLOGUE, SIGNALS, TIMES, UNLOCK
 
 # Projected nozzle positions for the nine offline-rendered bank angles.
 JETS = (
@@ -43,7 +44,7 @@ JETS = (
 )
 FERRY_JETS = ((23, 238), (40, 271), (66, 168), (82, 201))
 STILLS = {
-    "intro": (2.9, 7.7, 13, 18, 22),
+    "intro": (3.3, 7.7, 13, 18, 22),
     "echo": (1.6, 7.3, 10, 15, 19.8, 22.4),
     "home": (1.1, 9.7, 13.4, 17.8, 22),
 }
@@ -126,10 +127,10 @@ class Cinema:
                 1.6 if z > 0.88 else 1,
             )
 
-    def signal(self, x: float, y: float, t: float) -> None:
+    def signal(self, x: float, y: float, t: float, clip: str) -> None:
         c = self.c
         c.disc(x, y, 4, ORANGE)
-        if self.settings.flashes and any(at <= t < at + length for at, length in SIGNAL):
+        if self.settings.flashes and any(at <= t < at + length for at, length in SIGNALS[clip]):
             c.glow(x, y, 110, (250, 118, 27))
             c.disc(x, y, 7, WHITE)
             r = 14 + self.settings.flashes * 10
@@ -158,7 +159,7 @@ class Cinema:
         for u, v in FERRY_JETS[:2]:
             c.glow(x + (u - 320) * scale, y + (v - 160) * scale, 45, (45, 164, 187))
         if beacon:
-            self.signal(x + 272 * scale, y - 84 * scale, t)
+            self.signal(x + 272 * scale, y - 84 * scale, t, "intro")
 
     def dart(
         self,
@@ -255,22 +256,23 @@ class Cinema:
             c.shade(int(15 * self.settings.flashes * (1 - 2 * t)), WHITE)
 
     def intro(self, t: float) -> None:
-        if t < 10:
+        _, memory, warning, _, promise, _ = TIMES["intro"]
+        if t < warning:
             self.background(t)
             self.ferry(393 + 46 * t, 341 - 11 * t, 1.16 - 0.05 * t, t, True)
-            if t >= 5:
-                u = (t - 5) / 5
+            if t >= memory:
+                u = (t - memory) / (warning - memory)
                 self.dart(
                     -240 + 1840 * u, 552 - 448 * u, 1.27 - 0.33 * u, 4 + 4 * sin(2 * pi * u), t
                 )
-        elif t < 20:
-            u = t - 10
+        elif t < promise:
+            u = t - warning
             self.background(u)
             self.carrier(u, 112 + 126 * ease(u / 5), ease(u / 4))
             self.ferry(201 + 24 * u, 460 - 5.9 * u, 0.46, u)
-            if u > 5:
+            if u > 3.5:
                 # The main gun in the core charges when Kit crosses the gate.
-                aim = ease((u - 5) / 2)
+                aim = ease((u - 3.5) / 2)
                 self.c.arc(640, 238, 38, 0, 1, GOLD)
                 self.c.line((664, 208), (767, 106), GOLD)
                 self.c.line((767, 106), (801, 106), GOLD)
@@ -285,9 +287,9 @@ class Cinema:
                 )
                 self.c.arc(201 + 24 * u, 460 - 5.9 * u, 74, 0, aim, ORANGE, 2)
         else:
-            u = t - 20
+            u = t - promise
             self.background(u * 1.7, speed=6)
-            boost = max(u - 3.05, 0) ** 2
+            boost = max(u - 2.1, 0) ** 2
             self.dart(
                 356 + 92 * u + 210 * boost,
                 305 - 10 * u - 52 * boost,
@@ -299,15 +301,22 @@ class Cinema:
 
     def echo(self, t: float, tracks: tuple[Track, ...], side: str | None) -> None:
         c = self.c
-        if t < 4:
-            u = t if t < 2.6 else 2.6 - 1.8 * (t - 2.6)
+        _, split, _, plan, reply, _, _ = TIMES["echo"]
+        if t < 0:
+            # Hold on the returning pilot before the explanation.
+            u = t + PROLOGUE
+            self.background(u)
+            self.dart(500 + 55 * u, 340 - 14 * u, 1.04, 4, u, power=0.48)
+            self.ripple(1 - u / PROLOGUE)
+        elif t < split:
+            u = t if t < 2.35 else 2.35 * (split - t) / (split - 2.35)
             self.background(u, speed=7)
             self.ferry(4 + 22 * u, 467 - 5 * u, 1.35, u)
             self.dart(-250 + 700 * u, 471 - 174 * u, 0.81, 4 + 4 * cos(u * 2), u)
-            if t >= 2.6:
-                self.ripple((4 - t) / 1.4)
-        elif t < 12:
-            u = t - 4
+            if t >= 2.35:
+                self.ripple((split - t) / (split - 2.35))
+        elif t < plan:
+            u = t - split
             f = ease((u - 0.35) / 3)
             self.background(u)
             self.ripple(min(1, u / 3.5))
@@ -323,21 +332,22 @@ class Cinema:
                     15,
                 )
         else:
-            u = t - 12
+            u = t - plan
             self.background(u)
             # A proposal, including when the first flight was too short to hit anything.
-            sync = ease((u - 8.5) / 0.5)
+            sync = ease(1 + (t - UNLOCK) / (SYNC / HZ))
             self.carrier(u, 173, sync=sync)
             c.mono("FLIGHT PLAN   /   RELAYS AT 16 s", 58, 103, TEAL, 15)
             for sign in (-1, 1):
                 echo = sign == (1 if side == "right" else -1)
-                x = 640 + sign * (37 + 380 * ease((u - (0 if echo else 4)) / 3.4))
-                y = 490 - 90 * ease((u - (0 if echo else 4)) / 3.1)
+                move = u if echo else t - reply
+                x = 640 + sign * (37 + 380 * ease(move / 2.3))
+                y = 490 - 90 * ease(move / 2.1)
                 col = TEAL if echo else WHITE
                 c.glow(x, y + 34, 77, (21, 139, 207))
                 c.line((x, y + 30), (x, y + 96), TEAL, 4)
                 c.img(ghost(3, 1) if echo else sprite("pilot3"), x, y)
-                if u >= (3.4 if echo else 8.2):
+                if move >= 2.3:
                     for i in range(4):
                         h = y - 22 - ((u * 570 + i * 43) % 170)
                         c.line((x, h), (x, h - 22), col, 3)
@@ -425,24 +435,25 @@ class Cinema:
             c.line((x, y), (x + dx, y + dy), tint(ORANGE, 0.1 + start))
 
     def home(self, t: float, tracks: tuple[Track, ...]) -> None:
-        if t < 5:
+        _, replay, wreck, _, dawn, _ = TIMES["home"]
+        if t < replay:
             self.background(t)
             self.carrier(t, 223, blast=max(0.01, t))
             if t > 3.2:
                 self.wreckage(t - 3.2)
-        elif t < 10:
-            self.scope(t - 5, tracks)
-        elif t < 20:
-            u = t - 10
+        elif t < wreck:
+            self.scope(t - replay, tracks)
+        elif t < dawn:
+            u = t - wreck
             self.background(u * 0.65)
             self.wreckage(u)
             zoom = ease((u - 0.4) / 5.5)
             x, y = 287 + 58 * u, 361 - 10 * u
             scale = 0.27 + 0.7 * zoom
             self.dart(x, y, scale, 4, u, damaged=True, power=0.18 + 0.3 * ease(u - 8))
-            self.signal(x - 5 * scale, y - 140 * scale, u - 5)
+            self.signal(x - 5 * scale, y - 140 * scale, t, "home")
         else:
-            u = t - 20
+            u = t - dawn
             self.background(u, True)
             self.ferry(269 + 137 * u, 386 - 33 * u, 0.76 - 0.09 * u, u)
             self.dart(338 + 140 * u, 234 - 20 * u, 0.45 - 0.06 * u, 4, u, damaged=True, power=0.65)
@@ -450,7 +461,13 @@ class Cinema:
     def draw(
         self, clip: str, elapsed: float, tracks: tuple[Track, ...] = (), side: str | None = None
     ) -> None:
-        t = STILLS[clip][int(elapsed / BEAT[clip])] if self.settings.reduced else elapsed
+        t = elapsed
+        if self.settings.reduced:
+            t = (
+                -PROLOGUE / 2
+                if elapsed < 0
+                else STILLS[clip][bisect_right(TIMES[clip], elapsed) - 1]
+            )
         if clip == "intro":
             self.intro(t)
         elif clip == "echo":

@@ -5,6 +5,7 @@ from pathlib import Path
 import pygame as pg
 
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
+from .dialogue import SCRIPT
 from .graphics import ASSETS, Canvas, S
 from .radio import Radio
 from .replay import Playback, Replay
@@ -42,6 +43,7 @@ class App:
         self.scene = Scene(self.canvas, self.settings)
         self.story = Story()
         self.radio = Radio()
+        self._shock_remaining = 0.0
         self.seen: set[str] = set()
         self.ui = Interface(self)
         self.running = True
@@ -100,9 +102,11 @@ class App:
         self.latest = None
         if not self.flight_no:
             self.radio.reset()
+            self._shock_remaining = 0
         self.flight_no += 1
         self.game = Game(echoes)
-        self.radio.launch(self.game)
+        self.radio.launch(self.game, shock=self._shock_remaining > 0)
+        self._shock_remaining = 0
         self.scene.reset()
         self.goto("play")
         self.audio.start(self.game)
@@ -127,6 +131,14 @@ class App:
             self.goto("won")
         else:
             self.goto("lost")
+            if self.settings.story:
+                if self.game.outcome == "timeout":
+                    # Mara's final transmission accompanies the gun strike.
+                    self.audio.say(self.radio.loss)
+                elif self.radio.loss == SCRIPT["kit_alive"]:
+                    # Carry a missed reaction through a quick retry, but don't
+                    # restart the whole take once Kit has said "I felt that."
+                    self._shock_remaining = 1.0
         if self.settings.reduced:
             self.end_transition()
 
@@ -135,7 +147,12 @@ class App:
             self.page_time = 1
         if self.page == "won" and self.settings.story:
             self.start_story("home", "won")
-        elif self.page == "lost" and self.settings.story:
+        elif (
+            self.page == "lost"
+            and self.settings.story
+            and self.radio.loss[1]
+            and self.game.outcome != "timeout"
+        ):
             self.audio.say(self.radio.loss)
 
     def start_story(self, clip: str, destination: str) -> None:
@@ -149,7 +166,9 @@ class App:
             replay = self.best or Replay.load(ASSETS / "story" / "approach.gz")
             if replay:
                 flight = Playback(replay).seek(replay.duration)
-        self.story.start(clip, self.audio, flight)
+        prologue = destination == "play" and self._shock_remaining > 0
+        self.story.start(clip, self.audio, flight, prologue=prologue)
+        self._shock_remaining = 0
 
     def end_story(self) -> None:
         self.audio.stop()
@@ -200,6 +219,8 @@ class App:
         self.idle += dt
         if transitioning and not self.transitioning:
             self.end_transition()
+        elif self.page == "lost" and not transitioning:
+            self._shock_remaining = max(0.0, self._shock_remaining - dt)
         elif self.page == "story":
             if self.story.update(dt, self.audio):
                 self.end_story()
@@ -224,7 +245,7 @@ class App:
             while self.accumulator >= 1:
                 self.accumulator -= 1
                 self.game.step(controls)
-                self.radio.step(self.game)
+                self.radio.step(self.game, enabled=self.settings.story)
                 self.scene.update(self.game)
                 self.audio.step(self.game)
                 if self.game.outcome != "flying":
@@ -336,9 +357,13 @@ class App:
             self.review_action(action)
             return
         if self.transitioning:
-            self.end_transition()
             if self.page != "lost" or len(self.game.echoes) == 3:
+                self.end_transition()
                 return
+            # A quick save jumps straight to the next scene or flight. Don't
+            # play the first few samples of a retry line on the way through.
+            if action != "fire":
+                self.end_transition()
         if action == "pause":
             self.back()
         elif action in ("up", "down"):

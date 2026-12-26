@@ -19,6 +19,8 @@ from echo.sim import (
     Input,
     Pose,
     Shot,
+    Track,
+    sustained_relay,
 )
 
 
@@ -102,6 +104,44 @@ def test_simultaneous_hits_start_on_open_and_gaps_reset_sync() -> None:
     hit_both()
     assert game.opened == game.tick
     assert sum(e.kind == "unlock" for e in game.events) == 1
+
+
+@pytest.mark.parametrize("offset,viable", [(0, False), (10, False), (11, True), (59, True)])
+def test_relay_advice_matches_actual_sync_after_echo_fades(offset: int, viable: bool) -> None:
+    flight = Game()
+    while flight.outcome == "flying":
+        left = flight.tick < 125
+        flight.step(
+            Input(
+                dx=-int(left),
+                fire=True,
+                focus=not left,
+                rewind=flight.tick >= OPEN + offset - REWIND,
+            )
+        )
+    track = flight.track
+    assert flight.outcome == "rewind" and track.duration == OPEN + offset
+    assert flight.stats[0].left and track.hits[-1][0] <= track.duration
+    assert sustained_relay(track) == ((OPEN, "left") if viable else None)
+
+    replay = Game([track])
+    for _ in range(OPEN + SYNC):
+        right = replay.tick < 125
+        replay.step(Input(dx=int(right), fire=True, focus=not right))
+    assert (replay.opened is not None) == viable
+
+
+def test_relay_advice_requires_unbroken_fire_on_one_wing_before_timeout() -> None:
+    track = Track(hits=[(OPEN, "kill")])
+    assert sustained_relay(track) is None
+    track.hits.extend((OPEN + n * CADENCE, "left" if n % 2 else "right") for n in range(12))
+    assert sustained_relay(track) is None
+    onset = OPEN + 2 * HZ
+    track.hits.extend((onset + n * CADENCE, "right") for n in range(9))
+    assert sustained_relay(track) == (onset, "right")
+    assert sustained_relay(track, onset + 1) == (onset + 1, "right")
+    track.hits.extend((t, "left") for t in range(LIMIT - SYNC + 2, LIMIT, CADENCE))
+    assert sustained_relay(track, onset + HZ) is None
 
 
 def test_sweep_telegraph_can_be_dodged() -> None:

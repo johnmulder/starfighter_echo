@@ -14,7 +14,7 @@ Use the arrow keys to choose **Launch sortie** and tap **Z**. After the opening 
 
 The closing scene uses the paths and timings of the winning flight. You can watch any chapter from **Story scenes** on the main menu. When replayed there, **Porch light** uses your personal best or a prerecorded clear if you haven't won yet.
 
-Kit and Mara speak in all three scenes, throughout combat and on the retry screen. Captions stay on screen while music and effects dip under the dialogue. Set **Settings → Voice** to adjust speech independently or choose **0%** for captions alone. All dialogue is bundled for offline play.
+Kit and Mara speak in all three scenes, during combat and on the retry screen. If you retry immediately after Kit's first death, his reaction follows you into the next scene or flight. His responses change as he remembers more attempts. Some retries are quiet. Captions stay on screen while music and effects dip under the dialogue. Set **Settings → Voice** to adjust speech independently or choose **0%** for captions alone. All dialogue is bundled for offline play.
 
 Scenes advance automatically. Use **Z** or **Right** for the next line, **Left** to hear the previous line again and **Esc** to skip a scene. Switching to another window pauses the scene and audio. In **Settings**, enable **Reduced motion** for still shots or turn **Story scenes** off to skip all automatic scenes and radio dialogue.
 
@@ -30,7 +30,7 @@ Scenes advance automatically. Use **Z** or **Right** for the next line, **Left**
 
 **First flight.** Hold Z and X under the center turret to silence its sweep. The carrier's main gun still charges until you destroy the core. Let the first orange rounds pass. Move under either wing and keep firing when the clock reaches **16 seconds**. Once that relay lights up, keep shooting for a few seconds. Hold R, then choose **Save echo & fly**. A destroyed ship can become an echo too.
 
-**Next flight.** Take the other side. The gold section on an echo's bar shows when it fired into a relay. Hit both relays together for half a second, then shoot the center core until it breaks. Stay alive and finish before 60 seconds. Each echo repeats its own flight and shots. It disappears at the original endpoint even if you prevent the attack that killed it. It cannot intercept enemy fire. If all three slots are full, choose an echo to replace or discard your latest flight.
+**Next flight.** The gold marks on an echo's bar show when it hit a relay. An **L** or **R** means it can hold that wing for the required half second, including shots still in flight when it disappears. Take the opposite wing. Hit both relays together for half a second, then shoot the center core until it breaks. Stay alive and finish before 60 seconds. Each echo repeats its own flight and shots. It disappears at the original endpoint even if you prevent the attack that killed it. It cannot intercept enemy fire. If all three slots are full, choose an echo to replace or discard your latest flight.
 
 **After a clear.** Review the flight with Z to play or pause, Left and Right to scrub, Up and Down to isolate ships, and Esc to return. Your fastest clear is saved automatically, with fewer echoes breaking ties. Start a new sortie for an empty squadron. Settings and the best replay are stored in `~/Library/Application Support/Starfighter Echo/`.
 

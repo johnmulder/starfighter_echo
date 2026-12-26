@@ -1,7 +1,10 @@
 from dataclasses import replace
 
+import pytest
+
+from echo.dialogue import SCRIPT
 from echo.radio import Radio
-from echo.sim import HZ, REWIND, Game, Input
+from echo.sim import HZ, OPEN, REWIND, SYNC, Game, Input
 from tests.test_sim import relay_flight, winning_game
 
 
@@ -41,7 +44,7 @@ def test_formation_and_voluntary_fade_are_readable_once() -> None:
     radio.launch(game)
     controls = Input(fire=True, focus=True)
     advance(radio, game, REWIND, controls)
-    assert radio.message(game) == ("KIT", "Four of me. Let’s make this one count.")
+    assert radio.message(game) == SCRIPT["kit_formation"]
     advance(radio, game, 3 * HZ - REWIND, controls)
     assert radio.message(game) == ("KIT", "That’s where I chose to rewind.")
     advance(radio, game, 3 * HZ, controls)
@@ -68,7 +71,7 @@ def test_beam_memory_follows_the_recording_and_not_just_its_timing() -> None:
         for controls in winning.inputs[: left.tick]:
             advance(radio, game, 1, controls)
             if game.tick == game.opened:
-                assert radio.message(game) == ("KIT", "Mara, we’ve got an opening!")
+                assert radio.message(game) == SCRIPT["kit_opening"]
         assert game.opened and game.turret_hp == 0
         if track is left.track:
             assert radio.message(game) == ("KIT", "I saved him from the beam. He faded anyway.")
@@ -86,3 +89,58 @@ def test_timeout_takes_priority_over_relay_hits_with_turret_gone() -> None:
     assert game.outcome == "timeout" and game.turret_hp == 0 and game.stats[0].left
     assert radio.message(game) is None
     assert radio.loss == ("MARA", "Kit, the main gun’s firing—")
+
+
+def left_recording(radio: Radio, end: int) -> Game:
+    game = Game()
+    radio.launch(game)
+    advance(radio, game, 125, Input(dx=-1, fire=True))
+    advance(radio, game, end - game.tick - REWIND, Input(fire=True, focus=True))
+    advance(radio, game, REWIND, Input(fire=True, focus=True, rewind=True))
+    assert game.outcome == "rewind" and game.stats[0].left
+    return game
+
+
+def test_a_brief_hit_is_not_a_reliable_recording() -> None:
+    radio = Radio()
+    left_recording(radio, OPEN)
+    assert radio.loss == SCRIPT["kit_short"]
+    left_recording(radio, OPEN + SYNC)
+    assert radio.loss == SCRIPT["kit_keep"]
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_opening_preempts_nearby_fade_and_survives_an_interrupted_call(offset: int) -> None:
+    radio = Radio()
+    unlock = OPEN + SYNC - 1
+    left = left_recording(radio, unlock + offset)
+    for attempt in range(2):
+        game = Game([left.track])
+        radio.launch(game)
+        advance(radio, game, 125, Input(dx=1, fire=True))
+        advance(radio, game, unlock - game.tick - 1, Input(fire=True, focus=True))
+        assert radio.message(game) is None
+        advance(radio, game, 1, Input(fire=True, focus=True))
+        assert game.opened == game.tick
+        assert radio.message(game) == SCRIPT["kit_opening"]
+        if attempt == 0:
+            advance(radio, game, REWIND, Input(rewind=True))
+            assert game.outcome == "rewind"
+        else:
+            advance(radio, game, 3 * HZ, Input(fire=True, focus=True))
+            assert radio.message(game) is None
+
+
+def test_repeated_losses_give_kit_space_between_reactions() -> None:
+    radio = Radio()
+    for name in ("kit_alive", "mara_dark", "kit_again", None, "kit_think", None):
+        game = Game()
+        radio.launch(game)
+        advance(radio, game, 10 * HZ, Input())
+        assert game.outcome == "hit"
+        assert radio.loss == (SCRIPT[name] if name else ("KIT", ""))
+    for attempt in range(2):
+        game = Game()
+        radio.launch(game)
+        advance(radio, game, REWIND, Input(rewind=True))
+        assert bool(radio.loss[1]) == (attempt == 0)

@@ -8,9 +8,8 @@ import pygame as pg
 from .cinema import Cinema, art
 from .controls import ACTIONS, LEVELS
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
-from .scene import relay_route
-from .sim import HZ, LIMIT, OPEN, Game, Track
-from .story import BEAT, CHAPTERS, LINES, SIGNAL
+from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
+from .story import CHAPTERS, SIGNALS, TIMES
 from .title import title
 
 if TYPE_CHECKING:
@@ -52,6 +51,11 @@ class Interface:
             won = page == "won"
             if a.transitioning:
                 a.scene.flight(a.game, ending=a.page_time, rewind=not won)
+                if a.settings.story and a.game.outcome == "timeout":
+                    speaker, text = a.radio.loss
+                    c.shade(220, DARK, 0, 671, 1280, 49)
+                    c.mono(speaker, 24, 695, GOLD, 14)
+                    c.text(text, 90, 695, 17, WHITE)
             else:
                 a.scene.background(a.game.tick / HZ)
                 c.shade(218)
@@ -155,7 +159,7 @@ class Interface:
         a, c = self.a, self.c
         story = a.story
         clip = story.clip
-        self.cinema.draw(clip, story.elapsed, story.tracks, story.side)
+        self.cinema.draw(clip, story.scene_time, story.tracks, story.side)
         if not a.settings.reduced and story.duration - story.elapsed < 0.48:
             c.shade(round(255 * (1 - (story.duration - story.elapsed) / 0.48)))
         index = tuple(CHAPTERS).index(clip)
@@ -177,9 +181,8 @@ class Interface:
         c.mono(role, 343, 565, DIM, 14, tracking=1)
         # Let the wing light answer first. The pattern stays legible with flashes or sound off.
         if (clip == "home" and story.beat == 3) or (clip == "intro" and story.beat == 0):
-            elapsed = story.elapsed % BEAT[clip]
-            for i, (at, length) in enumerate(SIGNAL):
-                lit = a.settings.reduced or elapsed >= at
+            for i, (at, length) in enumerate(SIGNALS[clip]):
+                lit = a.settings.reduced or story.elapsed >= at
                 c.box(945 + i * 44, 563, 76 if length > 1 else 23, 6, GOLD if lit else LINE)
             if clip == "home" and story.spoken is None:
                 message = ""
@@ -187,19 +190,16 @@ class Interface:
                 c.line((365, 617), (665, 617), LINE)
         for i, line in enumerate(message.splitlines()):
             c.text(line, 236, 609 + i * 32, 26, WHITE, max_w=934)
-        level = 4 if a.settings.reduced else 3.6 + sin(story.elapsed * 8)
-        if not message:
-            level = 0
-        elif clip == "home" and (3.46 <= story.elapsed < 5 or 8.94 <= story.elapsed < 10):
+        level = 0 if a.settings.reduced else a.audio.voice_level
+        if clip == "home" and (3.46 <= story.elapsed < 5 or 8.94 <= story.elapsed < story.times[2]):
             c.mono("[ STATIC ]", 1145, 565, DIM, 14, "right")
-            level = 1
         for i in range(5):
             h = 4 + i * 3
             c.box(1175 + 8 * i, 575 - h, 4, h, color if i < level else LINE)
-        for i in range(len(LINES[clip])):
+        for i, (start, end) in enumerate(zip(story.times, story.times[1:])):
             x = 236 + 76 * i
             c.box(x, 685, 70, 3, LINE)
-            progress = max(0.0, min(1.0, story.elapsed / BEAT[clip] - i))
+            progress = max(0.0, min(1.0, (story.elapsed - start) / (end - start)))
             if a.settings.reduced:
                 progress = float(i <= story.beat)
             if progress:
@@ -209,7 +209,7 @@ class Interface:
         x_start = 937 - (max(0, len(previous) - 4) + len(next_key) - 1) * 9
         x_end = c.key(previous, x_start, 685, "Previous")
         self.previous = pg.Rect(px(x_start - 12, 659), px(x_end - x_start, 52))
-        c.key(next_key, x_end, 685, "Next" if story.beat + 1 < len(LINES[clip]) else "Continue")
+        c.key(next_key, x_end, 685, "Next" if story.beat + 1 < len(story.lines) else "Continue")
 
     def chapters(self) -> None:
         a, c = self.a, self.c
@@ -225,7 +225,7 @@ class Interface:
         self.menu(78, 291, 332, 62)
         c.img(preview, 851, 372)
         c.mono(f"0{index + 1}   /   {CHAPTERS[clip].upper()}", 501, 527, TEAL, 15)
-        c.mono(f"{int(len(LINES[clip]) * BEAT[clip])} s", 1200, 527, WHITE, 15, "right")
+        c.mono(f"{TIMES[clip][-1]:.0f} s", 1200, 527, WHITE, 15, "right")
         self.footer(True)
 
     def legend(self, x: int, y: int) -> None:
@@ -366,7 +366,7 @@ class Interface:
             if g.turret_hp:
                 return "Core open!  Hold Fire + Focus on the center turret."
             return "Core open!  Hold Fire + Focus in the middle."
-        routes = [relay_route(tr, g.tick - 12) for tr in g.echoes]
+        routes = [sustained_relay(tr, g.tick - g.sync) for tr in g.echoes]
         sides = {route[1] for route in routes if route}
         if len(sides) == 2:
             return "Echoes cover both relays. Attack the center."
@@ -379,7 +379,7 @@ class Interface:
             if g.tick < 9 * HZ and g.turret_hp and abs(g.pilot.x - 640) < 125:
                 return "Hold Fire + Focus to disable the beam turret."
             return f"Pick a wing. Relays open in {(OPEN - g.tick) / HZ:.1f} s."
-        if g.stats[0].left + g.stats[0].right > 24:
+        if sustained_relay(g.track):
             return f"Route recorded. Hold {self.key('rewind')} to rewind."
         return "Hold Fire under a wing to record relay hits."
 
@@ -401,7 +401,7 @@ class Interface:
             c.mono(f"E{i + 1}", x + 22, 23, col, 13)
             c.box(x, 41, 159, 3, LINE)
             if tr:
-                route = relay_route(tr)
+                route = sustained_relay(tr)
                 side = route[1][0].upper() + "   " if route else ""
                 c.mono(f"{side}{tr.duration / HZ:.1f} s", x + 158, 23, col, 13, "right")
                 c.box(x, 41, 159 * tr.duration / LIMIT, 3, col)
@@ -483,7 +483,7 @@ class Interface:
             "timeout": "TIME UP",
         }
         c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", reason[g.outcome], 86, 96)
-        route = relay_route(g.track)
+        route = sustained_relay(g.track)
         if g.opened:
             lines = (
                 "Both relays synced. Fly down the middle.",
@@ -491,8 +491,13 @@ class Interface:
             )
         elif route:
             lines = (
-                f"You hit the {route[1]} relay at {route[0] / HZ:.1f} s.",
+                f"Your echo can hold the {route[1]} relay at {route[0] / HZ:.1f} s.",
                 f"Keep this echo and take the {other_lane(route[1])} side.",
+            )
+        elif g.stats[0].left or g.stats[0].right:
+            lines = (
+                "The relay went dark too soon.",
+                "Keep firing at one wing for half a second.",
             )
         elif g.outcome == "beam":
             lines = (
@@ -529,7 +534,7 @@ class Interface:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
             c.text("It disappears when the recording ends.", 688, 559, 19, DIM)
         self.menu(80, 342, 394, 53)
-        if a.settings.story:
+        if a.settings.story and a.radio.loss[1]:
             speaker, message = a.radio.loss
             y = 610 if full else 543
             if speaker == "MARA":
