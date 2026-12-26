@@ -1,7 +1,7 @@
 """Instructor recordings use the same controls, collision checks and clock as the pilot."""
 
 from .replay import Playback, Replay
-from .sim import COPY_LENGTH, HZ, OPEN, RELAYS, REWIND, SPEED, SYNC, Game, Input, Track
+from .sim import COPY_LENGTH, HZ, OPEN, RELAYS, REWIND, SEED, SPEED, SYNC, Game, Input, Track
 
 # At full speed, travel from the starting cockpit to the center of a relay.
 CROSSING = round((640 - RELAYS[0][0]) * HZ / SPEED)
@@ -9,9 +9,14 @@ SAVE = OPEN + 2 * HZ
 
 
 def _record(
-    mission: int, difficulty: int, wing: int, echoes: tuple[Track, ...], silent: bool
+    mission: int,
+    difficulty: int,
+    wing: int,
+    echoes: tuple[Track, ...],
+    silent: bool,
+    seed: int = SEED,
 ) -> Game:
-    game = Game(echoes, mission=mission, difficulty=difficulty)
+    game = Game(echoes, seed, mission=mission, difficulty=difficulty)
     wait = 2 * HZ if mission == 3 else 0
     while game.outcome == "flying":
         t = game.tick
@@ -21,11 +26,13 @@ def _record(
     return game
 
 
-def prepared(mission: int, difficulty: int, *, silent: bool = False) -> tuple[Track, ...]:
+def prepared(
+    mission: int, difficulty: int, *, silent: bool = False, seed: int = SEED
+) -> tuple[Track, ...]:
     """Supply a usable wing, or both independently recorded wings in The Graveyard."""
-    left = _record(mission, difficulty, -1, (), silent and mission == 4).track
+    left = _record(mission, difficulty, -1, (), silent and mission == 4, seed).track
     if mission == 2:
-        return left, _record(mission, difficulty, 1, (left,), False).track
+        return left, _record(mission, difficulty, 1, (left,), False, seed).track
     return (left,)
 
 

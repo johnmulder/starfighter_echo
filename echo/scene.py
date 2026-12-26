@@ -24,6 +24,7 @@ from .graphics import (
     sprite,
     tint,
 )
+from .hangar import hull
 from .sim import (
     BLACKOUT_PULSES,
     COPY_LENGTH,
@@ -49,6 +50,7 @@ from .sim import (
     sustained_relay,
 )
 from .skies import sky
+from .survival import Survival
 
 CRIMSON = (255, 71, 92)
 
@@ -154,6 +156,18 @@ def ghost(bank: int, slot: int) -> pg.Surface:
 
 
 @lru_cache(maxsize=7)
+def _best_outline(bank: int) -> pg.Surface:
+    """Broken amber contour, distinct from the solid outlines of armed echoes."""
+    source = sprite(f"pilot{bank}")
+    points = pg.mask.from_surface(source).outline()
+    shape = pg.Surface(source.get_size(), pg.SRCALPHA)
+    pg.draw.polygon(shape, (*GOLD, 24), points)
+    for i in range(0, len(points) - 1, 15):
+        pg.draw.lines(shape, (*GOLD, 242), False, points[i : i + 10], 3)
+    return shape
+
+
+@lru_cache(maxsize=7)
 def reflection(bank: int) -> pg.Surface:
     """Hostile replay of a ship's bank, seen from the opposing side."""
     hull = pg.transform.rotate(sprite(f"pilot{bank}"), 180)
@@ -206,6 +220,7 @@ class Scene:
     def __init__(self, canvas: Canvas, settings: Settings) -> None:
         self.c = canvas
         self.prefs = settings
+        self.livery = 0
         self.rng = Random(1910)
         self.dust = [
             (self.rng.randrange(1280), self.rng.randrange(720), self.rng.uniform(0.2, 1))
@@ -426,7 +441,7 @@ class Scene:
             c.img(ghost(bank, slot), x, y)
             c.stripes(x - 3 * slot, y + 10, ECHO[slot], slot, 8)
         else:
-            c.img(sprite(f"pilot{bank}"), x, y)
+            c.img(hull(self.livery, bank), x, y)
             # Outboard points keep the live ship readable over the brighter echoes.
             for sign in (-1, 1):
                 d = sign * (31 if p.focus else 38)
@@ -437,6 +452,25 @@ class Scene:
             c.diamond(x, y, 9, DARK)
             c.diamond(x, y, 8, TEAL, 1)
             c.diamond(x, y, 4, WHITE)
+
+    def _reference(self, tr: Track, tick: int, live: Pose) -> None:
+        """Draw only historical poses. A comparison never becomes a combatant."""
+        if not 0 < tick <= tr.duration:
+            return
+        p = tr.poses[tick - 1]
+        if self.prefs.trails and not self.prefs.reduced:
+            for ago in range(0, min(HZ, tick - 5), 10):
+                a, b = tr.poses[tick - 1 - ago], tr.poses[tick - 6 - ago]
+                strength = (1 - ago / HZ) * self.prefs.trails / 10
+                self.c.line((a.x, a.y), (b.x, b.y), tint(GOLD, strength), 1.5)
+        # Keep a shared route readable when both pilots take the same lane.
+        if hypot(p.x - live.x, p.y - live.y) > 50:
+            self.c.img(_best_outline(round(3 * p.bank) + 3), p.x, p.y)
+        x, y = p.x + (-62 if p.x <= live.x else 62), p.y
+        if not 20 <= x <= 1260:
+            x, y = p.x, p.y - 56
+        self.c.box(x - 16, y - 10, 32, 20, DARK)
+        self.c.mono("PB", x, y, GOLD, 14, "center")
 
     def _dashes(self, a: Point, b: Point, color: Color) -> None:
         dx, dy = b[0] - a[0], b[1] - a[1]
@@ -575,10 +609,20 @@ class Scene:
         if 0 <= tick - self.flash < 7 and self.prefs.flashes and not self.prefs.reduced:
             self.c.shade((7 - (tick - self.flash)) * self.prefs.flashes, WHITE)
 
-    def flight(self, g: Game, solo: int = -1, ending: float = 0, rewind: bool = False) -> None:
+    def flight(
+        self,
+        g: Game,
+        solo: int = -1,
+        ending: float = 0,
+        rewind: bool = False,
+        reference: Track | None = None,
+    ) -> None:
         c = self.c
         self.background(g.tick / HZ, mission=g.mission)
-        self._carrier(g)
+        if not isinstance(g, Survival):
+            self._carrier(g)
+        if reference and solo in (-1, 0):
+            self._reference(reference, g.tick, g.pilot)
         if g.tick < 3 * HZ and self.prefs.trails:
             for slot, tr in enumerate(g.echoes, 1):
                 if solo not in (-1, slot):
@@ -599,7 +643,7 @@ class Scene:
                 [px(x, y - 248) for x, y in (TURRET, g.beam.target, g.beam.end)],
             )
             c.screen.blit(sector, px(0, 248))
-        if not g.legacy:
+        if not g.legacy and not isinstance(g, Survival):
             if g.mission == 1 and g.jammed and g.tick < OPEN:
                 self._signal(g)
             elif g.mission == 3:

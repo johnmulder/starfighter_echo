@@ -73,6 +73,12 @@ class Replay:
 
     @classmethod
     def load(cls, path: Path) -> "Replay | None":
+        result = cls.load_clear(path)
+        return result[0] if result else None
+
+    @classmethod
+    def load_clear(cls, path: Path) -> "tuple[Replay, Game] | None":
+        """Retain the validated flight for callers that need its stats or pilot path."""
         try:
             with gzip.open(path, "rb") as source:
                 raw = source.read(MAX_BYTES + 1)
@@ -106,7 +112,9 @@ class Replay:
             game = replay._start()
             for controls in inputs:
                 game.step(controls)
-            return replay if game.outcome == "won" and game.tick == replay.duration else None
+            return (
+                (replay, game) if game.outcome == "won" and game.tick == replay.duration else None
+            )
         except (
             OSError,
             EOFError,

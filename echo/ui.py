@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import route, school
+from . import arena, challenges, route, school
 from .academy import PAGES
 from .analysis import draw_analysis
 from .campaign import (
@@ -25,6 +25,7 @@ from .drills import draw_drill
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
 from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
+from .survival import Survival, clock, draw_survival
 from .title import title
 
 if TYPE_CHECKING:
@@ -47,7 +48,9 @@ class Interface:
     def draw(self) -> None:
         a, c = self.a, self.c
         page = a.page
-        if page in PAGES:
+        if page in challenges.PAGES:
+            arena.draw(self)
+        elif page in PAGES:
             school.draw(self)
         elif page == "analysis":
             draw_analysis(self)
@@ -66,8 +69,11 @@ class Interface:
         elif page == "play":
             if a.academy.drill:
                 draw_drill(self, a.academy.drill)
-            else:
+            elif isinstance(a.game, Survival):
                 a.scene.flight(a.game)
+                draw_survival(self, a.game)
+            else:
+                a.scene.flight(a.game, reference=a.reference)
                 self.hud(a.game)
         elif page == "review":
             self.review()
@@ -100,11 +106,18 @@ class Interface:
             a.scene.flight(a.game)
             c.shade(207)
             if page == "pause":
-                c.heading(
-                    f"FLIGHT {a.flight_no:02}   /   {stamp(a.game.tick)} s", "PAUSED", 100, 135
-                )
+                title = a.challenges.mode.upper() or f"FLIGHT {a.flight_no:02}"
+                elapsed = stamp(a.game.tick) + " s"
+                if isinstance(a.game, Survival):
+                    elapsed = clock(a.game.elapsed)
+                elif a.challenges.mode == challenges.RUSH:
+                    elapsed = clock(a.challenges.ticks + a.game.tick)
+                c.heading(f"{title}   /   {elapsed}", "PAUSED", 100, 135)
                 self.menu(95, 291, 330)
                 self.legend(624, 150)
+                if a.challenges.mode:
+                    c.text("Rewind is disabled during challenges.", 624, 498, 19, GOLD)
+                    c.text("Restarting or leaving forfeits this run.", 624, 530, 19, DIM)
                 self.footer()
             elif page == "end":
                 c.heading(MISSIONS[a.mission].name.upper(), "END SORTIE?", 370, 201)
@@ -192,6 +205,8 @@ class Interface:
             c.mono("GUEST PLAYTEST    /    LOCAL REPORT ON", 1204, 664, GOLD, 14, "right")
         elif a.options()[a.selection] == "Flight Academy":
             c.mono("LESSONS   /   SIMULATOR   /   PLAYTESTS", 1204, 664, TEAL, 14, "right")
+        elif a.options()[a.selection] == "Challenges":
+            c.mono("DAILY   /   BOSS RUSH   /   SURVIVAL", 1204, 664, TEAL, 14, "right")
         elif a.best:
             c.mono("SPLIT GATE   /   BEST CLEAR", 1001, 665, TEAL, 13, "right")
             c.text(stamp(a.best.duration) + " s", 1204, 664, 24, WHITE, "display", "right")
@@ -318,7 +333,7 @@ class Interface:
                 "Hold to stop auto fire" if a.settings.auto_fire else "Hold to fire",
             ),
             (self.key("focus"), "Hold to slow down and aim"),
-            (self.key("rewind"), "Hold to end a recording"),
+            (self.key("rewind"), "Unavailable" if a.challenges.mode else "Hold to end a recording"),
             (self.key("pause"), "Pause"),
         )
         for i, (key, instruction) in enumerate(actions):
@@ -428,6 +443,13 @@ class Interface:
             c.key(self.key("pause"), end, 658, "Back")
 
     def hint(self, g: Game) -> str:
+        ch = self.a.challenges
+        if ch.mode and not g.opened:
+            expired = not coverage(g.echoes, g.tick + 1 - g.sync)
+            if expired or (g.mission == 1 and not g.crossed and g.tick >= g.cross_end):
+                if ch.spares:
+                    return "Missed link. Pause to use a spare ship."
+                return "Missed link. Pause and restart the run."
         return plan_hint(
             g, last=self.a.rewinds_left == 0, fire=self.key("fire"), auto=self.a.settings.auto_fire
         )
@@ -442,6 +464,13 @@ class Interface:
         c.box(219, 16, 1, 32, LINE)
         mode = "PRACTICE" if self.a.academy.practice else f"0{g.mission + 1}"
         status = f"{mode}  /  FLIGHT {self.a.flight_no:02}"
+        ch = self.a.challenges
+        if ch.mode == challenges.DAILY:
+            status = f"DAILY  /  {MISSIONS[g.mission].name.upper()}"
+        elif ch.mode == challenges.RUSH:
+            status = f"BOSS {g.mission + 1}/5  /  {ch.spares} SPARE  /  {clock(ch.ticks + g.tick)}"
+        if self.a.reference:
+            status += f"  /  PB {stamp(self.a.reference.duration)}"
         if g.difficulty == 0:
             status += f"  /  SHIELD {g.shields}"
         if self.a.rewinds_left is not None:
@@ -455,7 +484,8 @@ class Interface:
             )
         if g.jammed:
             status += "  /  JAMMED"
-        c.mono(status, 239, 20, GOLD if g.jammed or self.a.rewinds_left in (0, 1) else TEAL, 12)
+        color = GOLD if g.jammed or self.a.rewinds_left in (0, 1) else TEAL
+        c.text(status, 239, 20, 12, color, "mono", tracking=1, max_w=456)
         c.text(self.hint(g), 239, 42, 18, GOLD if g.beam or g.mirror_lanes else WHITE, max_w=456)
         for i in range(3):
             x = 720 + i * 184
@@ -484,7 +514,20 @@ class Interface:
         )
         # During a transmission, reserve the entire left and center for captions.
         # Even long remapped key names cannot push the text off the display.
-        if call:
+        if ch.mode:
+            if ch.mode == challenges.DAILY:
+                daily = ch.daily
+                c.mono(
+                    "DAILY   /   " + daily.status(g).upper(),
+                    24,
+                    695,
+                    TEAL if daily.meets_goal(g) else GOLD,
+                    15,
+                )
+            else:
+                c.mono(f"RUSH   /   {MISSIONS[g.mission].name.upper()}", 24, 695, TEAL, 15)
+            c.key(self.key("pause"), 476, 695, "Pause")
+        elif call:
             speaker, text = call
             c.mono(speaker, 24, 695, GOLD if speaker == "MARA" else TEAL, 15)
             c.text(text, 88, 695, 19, WHITE, max_w=802)
@@ -630,10 +673,47 @@ class Interface:
         c.heading(m.result.upper() + "   /   86 SAFE", m.target.upper() + " DESTROYED", 87, 89)
         if a.ending:
             c.text(RESOLUTIONS[a.ending], 90, 192, 20, GOLD)
+        if a.award:
+            c.mono("GRADE", 363, 240, TEAL, 15)
+            c.text(a.award.grade, 362, 297, 55, GOLD, "display")
+            formation = "2 ECHOES" if g.mission == 2 else "1 ECHO"
+            criteria = ("CLEAR BY 35 s", "CLEAR BY 28 s", "LINK BY 17.5 s", formation)
+            for n, (yes, goal) in enumerate(zip(a.award.marks, criteria, strict=True)):
+                y = 243 + n * 33
+                c.diamond(448, y, 6, GOLD if yes else DIM, 0 if yes else 2)
+                c.mono(goal, 465, y, WHITE if yes else DIM, 13)
+            medals = "   /   ".join(
+                ("NEW " if m in a.award.new_medals else "") + m.upper() for m in a.award.medals
+            )
+            c.text(
+                medals or "NO MEDALS THIS FLIGHT", 1195, 188, 16, TEAL, "mono", "right", max_w=545
+            )
+            if a.unlocked:
+                c.mono(f"NEW IN HANGAR   /   {a.unlocked.upper()}", 1195, 113, GOLD, 15, "right")
+            else:
+                c.mono(
+                    f"{a.pilot.title.upper()}   /   {a.pilot.total} OF 15 MEDALS",
+                    1195,
+                    113,
+                    GOLD,
+                    15,
+                    "right",
+                )
+            if a.rival:
+                delta = (g.tick - a.rival.duration) / HZ
+                c.mono(
+                    f"{delta:+.2f} s  VS PRIOR BEST",
+                    1195,
+                    600,
+                    TEAL if delta <= 0 else DIM,
+                    14,
+                    "right",
+                )
         c.mono("NEW BEST" if a.record else "CLEAR TIME", 92, 240, TEAL, 15)
         c.text(stamp(g.tick) + " s", 88, 297, 55, WHITE, "display")
         slots = "1 ECHO" if len(g.echoes) == 1 else f"{len(g.echoes)} ECHOES"
-        c.mono(f"{a.flight_no} FLIGHTS    /    {slots}", 92, 359, DIM, 14)
+        flights = "1 FLIGHT" if a.flight_no == 1 else f"{a.flight_no} FLIGHTS"
+        c.mono(f"{flights}    /    {slots}", 92, 359, DIM, 14)
         self.menu(85, 424, 397, 53)
         for x, text in (
             (621, "SHIP"),
@@ -662,9 +742,12 @@ class Interface:
         pb = a.playback
         assert pb
         g = pb.game
-        a.scene.flight(g, solo=a.solo)
+        reference = a.reference if a.parent in ("won", "results") else None
+        a.scene.flight(g, solo=a.solo, reference=reference)
         c.shade(225, DARK, 0, 0, 1280, 63)
         c.mono("REPLAY   /   " + ("PLAYING" if a.playing else "PAUSED"), 44, 32, TEAL, 16)
+        if reference and a.solo in (-1, 0):
+            c.mono("PB " + stamp(reference.duration) + " s", 325, 32, GOLD, 15)
         ship = "All ships" if a.solo < 0 else "Pilot" if a.solo == 0 else f"Echo {a.solo}"
         c.text(
             ship.upper(), 640, 31, 24, WHITE if a.solo < 0 else ECHO[a.solo], "display", "center"

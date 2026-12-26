@@ -26,6 +26,30 @@ Choose **Flight Academy → Playtests → Start guest session** with the partici
 
 Reports stay in `~/Library/Application Support/Starfighter Echo/playtests/`. Each numbered JSON file contains training use and flight summaries. It excludes raw inputs, recordings and player names. To remove a report, move its file to the Trash in Finder. See the [Academy plan and five-pilot observation sheet](FLIGHT_ACADEMY.md) for the uncoached study.
 
+## Challenges and pilot progression
+
+Choose **Challenges** on the title screen. Use **Up / Down** to pick a mode, **Left / Right** to select Story, Arcade or Ace, and **Z** to launch. All three modes are available immediately. Challenge difficulty is independent of campaign difficulty. **Esc** pauses the clock and lets you restart or leave. Rewind is disabled.
+
+| Mode | How to set a record | Finish earned |
+| --- | --- | --- |
+| Daily challenge | Defeat the boss with the supplied echoes and meet the displayed time, link or squadron kill target in the same flight. Fastest qualifying clear wins. Retry as often as you like. | Daybreak |
+| Boss rush | Clear all five bosses in sequence with prepared echoes. Story gives two spare ships, Arcade one and Ace none. Using a spare retries the current boss. Failed flights count toward your time. | Crownfire |
+| Survival | Dodge escalating waves. Every minute, your last flight joins you as an armed echo. Keep up to three. Position and remaining shields carry forward. Longest time wins, with squadron kills breaking ties. | Aurora after one minute |
+
+The daily rotation uses this Mac’s local calendar date. A flight in progress stays on its launch date across midnight. Survival results are recorded when your ship is lost. Leaving or restarting a run early forfeits the attempt.
+
+### Pilot record and hangar
+
+Each campaign clear starts at **D**. Move up one grade for each target met, through **C**, **B**, **A** and **S**. Clear by 35 seconds, clear by 28 seconds, link by 17.5 seconds and fly with the minimum formation. The Graveyard needs two echoes. The other missions need one. You can earn both time marks on one clear.
+
+Earn **Precision** for linking by 17 seconds and **Efficiency** for clearing within 30 seconds with the minimum formation. **Ingenuity** rewards a different echo tactic in each mission. See **Challenges → Pilot record** for the exact requirements. Your highest grade, fastest time and earned medals are kept independently on each difficulty. Each distinct mission medal counts once toward your title across all difficulties. Start as a Cadet and advance to Pilot at 3, Flight Leader at 6, Squadron Leader at 10 and Ace at all 15.
+
+Press **X** in **Pilot record** to toggle the optional amber **PB** ghost. Press **Z** on a mission with a saved replay to review it. A matching campaign or daily best can fly alongside you and appear in the post-flight review. You can also toggle it from Pause. The ghost cannot fire, take a hit, draw enemy fire or fill an echo slot.
+
+Open **Challenges → Hangar** to preview all five finishes and press **Z** to equip one. Your first campaign medal unlocks **Northstar**. All finishes use the same flight and combat rules.
+
+Progress and preferences live in `~/Library/Application Support/Starfighter Echo/pilot.json`. Daily best recordings use separate dated files. Opening Challenges credits compatible campaign bests already on this Mac. Challenge runs leave campaign saves, story choices and Academy reports alone. Guest records disappear when the session ends. See the [implementation plan and verification notes](CHALLENGES.md).
+
 ## Start or resume the campaign
 
 Mara is flying the last ferry out of Lumen with 86 people aboard. You play her brother Kit. Every time the Echo drive rewinds a minute, you remember the previous flights. Mara only knows what she's seen on this pass. Beyond the gate, something else starts remembering too.
@@ -88,8 +112,8 @@ The included app runs on its own. For source changes, use Python 3.13, uv and Ma
 
 - `make install-dev` installs the locked project environment.
 - `make play` starts the game from source.
-- `make check` runs Ruff, strict mypy and pytest, including all 15 mission and difficulty combinations, keyboard navigation and both endings.
-- `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch, firing and first Academy lesson with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
+- `make check` runs Ruff, strict mypy and pytest, including all 15 mission and difficulty combinations, keyboard navigation, both endings, challenge runs and every daily objective across the tested seeds.
+- `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch, firing, first Academy lesson and daily challenge with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
 
 The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. Earlier recordings play under their original rules. Where encounter rules changed, a new clear starts a fresh best and the previous file is backed up with a `.v1.gz` suffix. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
 

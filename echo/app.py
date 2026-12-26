@@ -5,12 +5,14 @@ from tempfile import TemporaryDirectory
 
 import pygame as pg
 
+from . import challenges, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
 from .campaign import ENDINGS, MISSIONS, Progress, best_file, budget
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
 from .dialogue import SCRIPT
 from .graphics import ASSETS, Canvas, S
+from .pilot import Award, Pilot
 from .radio import Radio
 from .replay import Playback, Replay
 from .reports import Report
@@ -18,6 +20,7 @@ from .scene import Scene
 from .sim import HZ, Game, Track
 from .sound import Audio
 from .story import CHAPTERS, Story
+from .survival import Survival
 from .ui import Interface
 
 OPTIONS = (
@@ -64,6 +67,14 @@ class App:
         self.audio.stop()
         self.mix()
         self.scene = Scene(self.canvas, self.settings)
+        self.pilot_path = folder / "pilot.json"
+        self.pilot = Pilot.load(self.pilot_path)
+        self.scene.livery = self.pilot.livery
+        self.challenges = challenges.Challenges(self)
+        self.award: Award | None = None
+        self.unlocked = ""
+        self.rival: Replay | None = None
+        self.reference: Track | None = None
         self.story = Story()
         self.radio = Radio()
         self.coach = Coach()
@@ -159,6 +170,30 @@ class App:
             return best
         return None
 
+    def save_pilot(self, before: tuple[bool, ...] = ()) -> None:
+        self.unlocked = next(
+            (
+                name
+                for name, was, now in zip(hangar.NAMES, before, self.pilot.unlocked)
+                if now and not was
+            ),
+            "",
+        )
+        try:
+            self.pilot.save(self.pilot_path)
+        except OSError:
+            self.problem = "Could not save the pilot record."
+
+    def set_reference(self, replay: Replay | None, track: Track | None = None) -> None:
+        """The reference never enters Game.echoes or consumes a recording slot."""
+        if replay is not self.rival:
+            self.rival = replay
+            self.reference = None
+        if not self.pilot.ghost:
+            self.reference = None
+        elif replay and self.reference is None:
+            self.reference = track or Playback(replay).seek(replay.duration).track
+
     def select_mission(self, index: int) -> None:
         self.mission = index
         path = best_file(self.folder, index, self.settings.difficulty)
@@ -168,7 +203,7 @@ class App:
 
     @property
     def rewinds_left(self) -> int | None:
-        if self.academy.training:
+        if self.academy.training or self.challenges.mode:
             return None
         total = budget(self.mission, self.settings.difficulty)
         return None if total is None else total - max(0, self.flight_no - 1)
@@ -208,6 +243,7 @@ class App:
         self.buttons.clear()
         self.binding = False
         if page == "title":
+            self.set_reference(None)
             self.select_mission(0)
             self.audio.stop()
             self.playback = None
@@ -240,6 +276,8 @@ class App:
         self.flight_no += 1
         difficulty = self.academy.difficulty if practice else self.settings.difficulty
         self.game = Game(echoes, mission=self.mission, difficulty=difficulty)
+        match = not practice and challenges.current_best(self.best, self.mission, difficulty)
+        self.set_reference(self.best if match else None)
         self.log_activity("launch")
         if not practice:
             self.radio.launch(
@@ -258,6 +296,9 @@ class App:
         rewind = ACTIONS.index("rewind")
         self.controls.held.discard(self.settings.keys[rewind])
         self.controls.held.discard(self.settings.pad[rewind])
+        if self.challenges.mode:
+            self.challenges.finish()
+            return
         if self.academy.drill:
             self.academy.finish_lesson()
             return
@@ -275,6 +316,15 @@ class App:
                 self.save_progress()
             self.latest = Replay.from_game(self.game)
             previous = self.best
+            before = self.pilot.unlocked
+            if (
+                previous
+                and challenges.current_best(previous, self.mission, self.game.difficulty)
+                and (self.mission, self.game.difficulty) not in self.pilot.missions
+            ):
+                self.pilot.award(Playback(previous).seek(previous.duration))
+            self.award = self.pilot.award(self.game)
+            self.save_pilot(before)
             self.record = previous is None or previous.legacy or self.latest.rank < previous.rank
             if self.record:
                 self.best = self.latest
@@ -381,6 +431,8 @@ class App:
                 self.page_time = 1
 
     def options(self) -> tuple[str, ...]:
+        if self.page in challenges.PAGES:
+            return self.challenges.options()
         if self.page in PAGES:
             return self.academy.options()
         if self.page == "title":
@@ -393,6 +445,7 @@ class App:
                 "Campaign",
                 *(("Replay Split Gate",) if returning else ()),
                 "Flight Academy",
+                "Challenges",
                 "Settings",
                 "Story scenes",
                 "How to play",
@@ -410,13 +463,21 @@ class App:
         if self.page == "brief":
             return ("Launch flight",)
         if self.page == "pause":
+            ghost = (
+                (("Best ghost · On" if self.pilot.ghost else "Best ghost · Off"),)
+                if self.rival
+                else ()
+            )
+            if self.challenges.mode:
+                spare = ("Use spare ship",) if self.challenges.spares else ()
+                return ("Resume", "Settings", *ghost, *spare, "Restart run", "Leave run")
             if self.academy.drill:
                 return ("Resume", "Restart lesson", "Settings", "Flight Academy")
             if self.academy.practice:
                 return ("Resume", "Reset practice", "Settings", "Change encounter")
             if self.rewinds_left == 0:
-                return ("Resume", "Restart sortie", "Settings", "End sortie")
-            return ("Resume", "Settings", "End sortie")
+                return ("Resume", "Restart sortie", "Settings", *ghost, "End sortie")
+            return ("Resume", "Settings", *ghost, "End sortie")
         if self.page == "end":
             return ("Keep flying", "End sortie")
         if self.page == "settings":
@@ -492,6 +553,8 @@ class App:
         elif self.page == "play":
             self.accumulator += dt * HZ
             controls = self.controls.flight()
+            if self.challenges.mode:
+                controls = controls._replace(rewind=False)
             while self.accumulator >= 1:
                 self.accumulator -= 1
                 drill = self.academy.drill
@@ -499,7 +562,12 @@ class App:
                     drill.step(controls)
                 else:
                     self.game.step(controls)
-                if not self.academy.training:
+                if isinstance(self.game, Survival) and self.game.outcome == "sector":
+                    self.game = self.game.next_sector()
+                    self.scene.reset()
+                    self.audio.start(self.game)
+                    continue
+                if not self.academy.training and not self.challenges.mode:
                     self.radio.step(
                         self.game, enabled=self.settings.story, rewinds=self.rewinds_left
                     )
@@ -508,7 +576,12 @@ class App:
                 if self.game.outcome != "flying" or (drill and drill.done):
                     self.finish()
                     break
-            if self.page == "play" and self.settings.story and not self.academy.training:
+            if (
+                self.page == "play"
+                and self.settings.story
+                and not self.academy.training
+                and not self.challenges.mode
+            ):
                 self.audio.say(self.radio.message(self.game))
         self.audio.update(dt)
 
@@ -613,6 +686,8 @@ class App:
                 break
 
     def handle(self, action: str) -> None:
+        if self.page in challenges.PAGES and self.challenges.handle(action):
+            return
         if self.page in PAGES and self.academy.handle(action):
             return
         if self.page == "analysis":
@@ -718,7 +793,19 @@ class App:
             self.selection = len(self.options()) - 1
 
     def activate(self, choice: str) -> None:
-        if self.page in PAGES or choice in (
+        if self.page in challenges.PAGES or choice in (
+            "Restart run",
+            "Leave run",
+            "Use spare ship",
+        ):
+            self.challenges.activate(choice)
+        elif choice == "Challenges":
+            self.challenges.hub()
+        elif choice.startswith("Best ghost · "):
+            self.pilot.ghost = not self.pilot.ghost
+            self.set_reference(self.rival)
+            self.save_pilot()
+        elif self.page in PAGES or choice in (
             "Restart lesson",
             "Reset practice",
             "Change encounter",
@@ -791,12 +878,7 @@ class App:
         elif choice in ("Review flight", "Best replay"):
             replay = self.latest if self.page == "won" else self.best
             assert replay
-            self.parent = self.page
-            self.playback = Playback(replay)
-            self.solo = -1
-            self.playing = True
-            self.scene.reset()
-            self.goto("review")
+            self.open_replay(replay)
         elif self.page == "bindings":
             self.binding = True
         elif self.page == "settings":
@@ -854,12 +936,20 @@ class App:
         self.save_settings()
         self.audio.ui()
 
+    def open_replay(self, replay: Replay) -> None:
+        self.parent = self.page
+        self.playback = Playback(replay)
+        self.solo = -1
+        self.playing = True
+        self.scene.reset()
+        self.goto("review")
+
     def review_action(self, action: str) -> None:
         pb = self.playback
         assert pb
         if action == "pause":
-            self.goto(self.parent, self.mission if self.parent == "campaign" else 0)
-            if self.parent == "won":
+            self.goto(self.parent, pb.game.mission if self.parent in ("campaign", "records") else 0)
+            if self.parent in ("won", "results"):
                 self.selection = self.options().index("Review flight")
             self.page_time = 1
         elif action == "fire":

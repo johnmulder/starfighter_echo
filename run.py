@@ -62,6 +62,16 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if not game.academy.drill or game.page != "play" or not game.game.tick:
                     raise RuntimeError("Flight Academy lesson failed")
+                game.academy.hub()
+                game.handle("pause")
+                game.selection = game.options().index("Challenges")
+                game.handle("fire")
+                game.draw()
+                game.handle("fire")
+                game.advance(1 / 60)
+                game.draw()
+                if not game.challenges.mode or game.page != "play" or not game.game.tick:
+                    raise RuntimeError("Daily challenge launch failed")
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):

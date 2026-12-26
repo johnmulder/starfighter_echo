@@ -291,8 +291,9 @@ class Game:
         self.mirror_hit = False
         self.fatal_source = ""
         self._bursts = tuple(_mirror_bursts(t) for t in echoes) if mission == 4 else ()
+        self.copies_armed = any(self._bursts)
         self.silent_copy = (
-            mission == 4 and not any(self._bursts) and any(sustained_relay(t) for t in echoes)
+            mission == 4 and not self.copies_armed and any(sustained_relay(t) for t in echoes)
         )
         self._forecast: tuple[float, ...] = ()
         self.echoes = tuple(echoes)
@@ -517,16 +518,21 @@ class Game:
                 airborne.append(shot)
         self.shots = airborne
 
-    def _impact(self, shot: Shot) -> str:
-        stats = self.stats[shot.owner]
+    def _fighter_hit(self, shot: Shot) -> str:
         for f in self.fighters:
             if shot.inside(f.x, f.y, 18):
                 f.hp -= 1
                 if f.hp:
                     return "hit"
                 self.fighters.remove(f)
-                stats.kills += 1
+                self.stats[shot.owner].kills += 1
                 return "kill"
+        return ""
+
+    def _impact(self, shot: Shot) -> str:
+        if hit := self._fighter_hit(shot):
+            return hit
+        stats = self.stats[shot.owner]
         if self.turret_hp and shot.inside(*TURRET, 32):
             self.turret_hp -= 1
             stats.turret += 1
