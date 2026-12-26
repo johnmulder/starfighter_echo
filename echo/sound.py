@@ -45,8 +45,16 @@ class Audio:
             self.mix(0.6, 0.7)
 
     def mix(self, music: float, effects: float) -> None:
+        self.score_volume = music * 0.86
         for name, sound in self.bank.items():
             sound.set_volume(music * 0.74 if name in _PARTS else effects * _GAIN[name] * 0.95)
+
+    def score(self, clip: str, seconds: float) -> None:
+        """Stream a chapter score separately from the phase-locked gameplay tracks."""
+        if self.enabled:
+            mixer.music.load(_BANK.parent / "story" / (clip + ".mp3"))
+            mixer.music.set_volume(self.score_volume)
+            mixer.music.play(start=seconds)
 
     def start(self, game: Game) -> None:
         if not self.enabled:
@@ -68,16 +76,23 @@ class Audio:
         if self.enabled:
             if paused:
                 mixer.pause()
+                mixer.music.pause()
             else:
                 mixer.unpause()
+                mixer.music.unpause()
 
     def stop(self) -> None:
         if self.enabled:
             mixer.stop()
+            mixer.music.stop()
 
     def ui(self) -> None:
         if self.enabled:
             self._play("ui")
+
+    def cue(self, name: str, x: float, gain: float) -> None:
+        if self.enabled:
+            self._play(name, x, gain)
 
     def _play(self, name: str, x: float = 640, gain: float = 1) -> None:
         channel = self.bank[name].play()

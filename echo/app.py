@@ -5,11 +5,13 @@ from pathlib import Path
 import pygame as pg
 
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
-from .graphics import Canvas, S
+from .graphics import ASSETS, Canvas, S
+from .radio import Radio
 from .replay import Playback, Replay
 from .scene import Scene
 from .sim import HZ, Game, Track
 from .sound import Audio
+from .story import CHAPTERS, Story
 from .ui import Interface
 
 OPTIONS = (
@@ -19,9 +21,11 @@ OPTIONS = (
     "Flashes",
     "Flight trails",
     "Reduced motion",
+    "Story scenes",
     "Remap controls",
     "Back",
 )
+CLIPS = {name: clip for clip, name in CHAPTERS.items()}
 TRANSITION = {"won": 0.75, "lost": 0.48}
 
 
@@ -35,6 +39,9 @@ class App:
         self.mix()
         self.canvas = Canvas()
         self.scene = Scene(self.canvas, self.settings)
+        self.story = Story()
+        self.radio = Radio()
+        self.seen: set[str] = set()
         self.ui = Interface(self)
         self.running = True
         self.page = "title"
@@ -86,8 +93,11 @@ class App:
         self.briefed = True
         self.playback = None
         self.latest = None
+        if not self.flight_no:
+            self.radio.reset()
         self.flight_no += 1
         self.game = Game(echoes)
+        self.radio.launch(self.game)
         self.scene.reset()
         self.goto("play")
         self.audio.start(self.game)
@@ -110,12 +120,44 @@ class App:
         else:
             self.goto("lost")
         if self.settings.reduced:
+            self.end_transition()
+
+    def end_transition(self) -> None:
+        if self.transitioning:
             self.page_time = 1
+        if self.page == "won" and self.settings.story:
+            self.start_story("home", "won")
+
+    def start_story(self, clip: str, destination: str) -> None:
+        if destination != "chapters":
+            self.seen.add(clip)
+        self.parent = destination
+        self.goto("story")
+        flight = self.game if destination != "chapters" else None
+        if clip == "home" and destination == "chapters":
+            # The bundled recording is an actual clear for viewers without a personal best.
+            replay = self.best or Replay.load(ASSETS / "story" / "approach.gz")
+            if replay:
+                flight = Playback(replay).seek(replay.duration)
+        self.story.start(clip, self.audio, flight)
+
+    def end_story(self) -> None:
+        self.audio.stop()
+        if self.parent == "play":
+            self.launch((self.game.track,))
+        elif self.parent == "chapters":
+            self.goto("chapters", tuple(CHAPTERS).index(self.story.clip))
+        else:
+            self.goto(self.parent)
+            if self.page == "won":
+                self.page_time = 1
 
     def options(self) -> tuple[str, ...]:
         if self.page == "title":
             replay = ("Best replay",) if self.best else ()
-            return ("Launch sortie", "How to play", *replay, "Settings", "Quit")
+            return ("Launch sortie", "How to play", *replay, "Settings", "Story scenes", "Quit")
+        if self.page == "chapters":
+            return (*CLIPS, "Back")
         if self.page == "brief":
             return ("Launch flight",)
         if self.page == "pause":
@@ -141,9 +183,17 @@ class App:
         return ()
 
     def advance(self, dt: float) -> None:
+        if self.page == "story" and self.story.paused:
+            return
+        transitioning = self.transitioning
         self.page_time += dt
         self.idle += dt
-        if self.page == "title" and self.best and self.idle > 15 and not self.settings.reduced:
+        if transitioning and not self.transitioning:
+            self.end_transition()
+        elif self.page == "story":
+            if self.story.update(dt, self.audio):
+                self.end_story()
+        elif self.page == "title" and self.best and self.idle > 15 and not self.settings.reduced:
             if not self.playback or self.playback.game.outcome == "won":
                 self.playback = Playback(self.best)
             self.accumulator += dt * HZ
@@ -164,6 +214,7 @@ class App:
             while self.accumulator >= 1:
                 self.accumulator -= 1
                 self.game.step(controls)
+                self.radio.step(self.game)
                 self.scene.update(self.game)
                 self.audio.step(self.game)
                 if self.game.outcome != "flying":
@@ -174,6 +225,9 @@ class App:
         if e.type == pg.QUIT:
             self.running = False
             return
+        if self.page == "story" and e.type in (pg.WINDOWFOCUSLOST, pg.WINDOWFOCUSGAINED):
+            self.story.paused = e.type == pg.WINDOWFOCUSLOST
+            self.audio.pause(self.story.paused)
         if e.type in (pg.WINDOWFOCUSLOST, pg.JOYDEVICEREMOVED):
             if self.page == "play":
                 self.goto("pause")
@@ -211,6 +265,19 @@ class App:
             self.playback = None
             self.idle = 0
         x, y = e.pos
+        if self.page == "story":
+            if (
+                e.type == pg.MOUSEBUTTONDOWN
+                and e.button == 1
+                and self.canvas.screen.get_rect().collidepoint(x, y)
+            ):
+                if x >= (self.ui.skip_x - 23) * S and y <= 95 * S:
+                    self.handle("pause")
+                elif self.ui.previous.collidepoint(x, y):
+                    self.handle("left")
+                else:
+                    self.handle("fire")
+            return
         if (
             e.type == pg.MOUSEBUTTONDOWN
             and e.button == 1
@@ -239,6 +306,15 @@ class App:
                 break
 
     def handle(self, action: str) -> None:
+        if self.page == "story":
+            if self.story.paused:
+                return
+            if action == "pause" or (
+                action in ("fire", "left", "right")
+                and self.story.step(-1 if action == "left" else 1, self.audio)
+            ):
+                self.end_story()
+            return
         if self.page == "play":
             if action == "pause":
                 self.goto("pause")
@@ -247,8 +323,8 @@ class App:
             self.review_action(action)
             return
         if self.transitioning:
-            self.page_time = 1
-            if self.page == "won" or len(self.game.echoes) == 3:
+            self.end_transition()
+            if self.page != "lost" or len(self.game.echoes) == 3:
                 return
         if action == "pause":
             self.back()
@@ -270,6 +346,9 @@ class App:
     def back(self) -> None:
         if self.page in ("brief", "won"):
             self.goto("title")
+        elif self.page == "chapters":
+            self.goto("title")
+            self.selection = self.options().index("Story scenes")
         elif self.page == "pause":
             self.goto("play")
         elif self.page == "lost":
@@ -279,7 +358,7 @@ class App:
             self.goto(self.parent)
             self.page_time = 1
         elif self.page == "bindings":
-            self.goto("settings", 6)
+            self.goto("settings", OPTIONS.index("Remap controls"))
         elif self.page == "settings":
             page = self.parent
             self.goto(page)
@@ -289,13 +368,20 @@ class App:
 
     def activate(self, choice: str) -> None:
         if (choice == "Launch sortie" and not self.briefed) or choice == "How to play":
-            self.goto("brief")
+            if choice == "Launch sortie" and self.settings.story and "intro" not in self.seen:
+                self.start_story("intro", "brief")
+            else:
+                self.goto("brief")
         elif choice in ("Launch flight", "Launch sortie", "New sortie"):
             self.flight_no = 0
             self.launch()
         elif choice == "Settings":
             self.parent = self.page
             self.goto("settings")
+        elif self.page == "title" and choice == "Story scenes":
+            self.goto("chapters")
+        elif choice in CLIPS:
+            self.start_story(CLIPS[choice], "chapters")
         elif choice == "Remap controls":
             self.pad_column = self.controls.pad
             self.goto("bindings")
@@ -328,6 +414,9 @@ class App:
         elif self.page == "lost":
             echoes = list(self.game.echoes)
             if choice == "Save echo & fly":
+                if not echoes and self.settings.story and "echo" not in self.seen:
+                    self.start_story("echo", "play")
+                    return
                 echoes.append(self.game.track)
             elif choice.startswith("Replace"):
                 echoes[self.selection - 1] = self.game.track
@@ -340,7 +429,9 @@ class App:
             self.problem = "Could not save settings to disk."
 
     def adjust(self, amount: int) -> None:
-        if self.selection == len(LEVELS):
+        if OPTIONS[self.selection] == "Story scenes":
+            self.settings.story = not self.settings.story
+        elif self.selection == len(LEVELS):
             self.settings.reduced = not self.settings.reduced
         elif self.selection < len(LEVELS):
             key = LEVELS[self.selection]

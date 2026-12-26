@@ -58,6 +58,7 @@ class Model:
         self.ox, self.oy = w / 2 - cx, h / 2 - cy
         self.side = 1
         self.cs, self.sn = math.cos(math.radians(bank)), math.sin(math.radians(bank))
+        self.show_sides = bool(self.sn)
         self.scale = scale
         shape = h * scale, w * scale
         self.z = np.full(shape, -1000, np.float32)
@@ -120,14 +121,14 @@ class Model:
 
         top = ring(inset(poly, bevel) if bevel else poly, 0)
         self.face(top, color)
-        if not bevel and not self.sn:
+        if not bevel and not self.show_sides:
             return
         edge = ring(poly, -bevel * 0.69)
         bottom = ring(poly, -bevel * 0.69 - depth)
         for i in range(len(poly)):
             if bevel:
                 self.face([edge[i - 1], edge[i], top[i], top[i - 1]], color)
-            if self.sn:
+            if self.show_sides:
                 self.face([bottom[i - 1], bottom[i], edge[i], edge[i - 1]], color)
 
     def box(
@@ -264,6 +265,11 @@ class Model:
 
 def interceptor(index: int, scale: int = SCALE) -> Model:
     m = Model(68, 68, bank=(index - 3) * 12, scale=scale)
+    build_interceptor(m)
+    return m
+
+
+def build_interceptor(m: Model, nose_depth: float = 6) -> None:
     for m.side in (-1, 1):
         # Cranked delta wing, with a vermilion flash across its leading edge.
         m.slab([(4, -9), (16, -2), (30, 18), (30, 24), (9, 17), (4, 24)], -4, IRON, 0.7)
@@ -286,7 +292,7 @@ def interceptor(index: int, scale: int = SCALE) -> Model:
         for y in (9, 11, 13):
             m.box(8, y, 4, 0.8, 2.8, STEEL, 0.12)
         m.slab([(10, 4), (13, 6), (17, 23), (15, 23), (11, 15)], 3, RED, 0.45)
-        m.slab([(0, -32), (6, -9), (8, 9), (4, 18), (0, 26)], 4, SNOW, 0.65, (-0.3, 0), 6)
+        m.slab([(0, -32), (6, -9), (8, 9), (4, 18), (0, 26)], 4, SNOW, 0.65, (-0.3, 0), nose_depth)
         m.slab([(1, -18), (5, -10), (5, 1), (2, -6)], 4, IVORY, 0.15)
         m.slab([(1, 8), (5, 6), (3, 18), (0, 22)], 4, BLUE, 0.25)
         m.slab([(1, 10), (4, 8), (2, 17)], 4.25, RED, 0.25)
@@ -295,7 +301,6 @@ def interceptor(index: int, scale: int = SCALE) -> Model:
     m.slab([(0, -16), (4, -7), (5, 3), (0, 10), (-5, 3), (-4, -7)], 5, INK, 0.66)
     m.slab([(0, -13), (3, -6), (3, 3), (0, 8), (-3, 3), (-3, -6)], 5.5, GLASS, 0.55)
     m.slab([(-0.7, -12), (-1, -3), (-2, 0), (-2.4, -7)], 5.7, ICE, 0)
-    return m
 
 
 def fighter() -> None:

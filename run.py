@@ -25,6 +25,8 @@ def main() -> None:
     before = perf_counter()
     deadline = before
     smoke = "--smoke-test" in sys.argv
+    if smoke:
+        game.settings.story = True
     frame = 0
     while game.running:
         now = perf_counter()
@@ -34,6 +36,11 @@ def main() -> None:
                 pg.event.post(pg.event.Event(pg.KEYDOWN, key=game.settings.keys[4]))
             if frame == 5:
                 pg.event.post(pg.event.Event(pg.KEYUP, key=game.settings.keys[4]))
+            if frame == 6:
+                if game.page != "story" or game.story.clip != "intro":
+                    raise RuntimeError("Opening scene failed")
+                pg.event.post(pg.event.Event(pg.KEYDOWN, key=game.settings.keys[7]))
+                pg.event.post(pg.event.Event(pg.KEYUP, key=game.settings.keys[7]))
             if frame == 36:
                 if not game.game.track.volleys or not game.game.tick:
                     raise RuntimeError("Launch or fire failed")

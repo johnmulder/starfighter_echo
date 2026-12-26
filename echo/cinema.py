@@ -1,0 +1,459 @@
+"""Orbital flybys, the Echo split and the carrier breakup. All motion follows scene time."""
+
+from functools import lru_cache
+from math import cos, pi, sin
+from random import Random
+
+import pygame as pg
+
+from .controls import Settings
+from .graphics import (
+    ASSETS,
+    DIM,
+    ECHO,
+    GOLD,
+    LINE,
+    ORANGE,
+    SIZE,
+    TEAL,
+    WHITE,
+    Canvas,
+    Color,
+    Point,
+    S,
+    px,
+    sprite,
+    tint,
+)
+from .scene import ghost
+from .sim import HZ, RELAYS, Track
+from .story import BEAT, SIGNAL
+
+# Projected nozzle positions for the nine offline-rendered bank angles.
+JETS = (
+    ((116, 269), (93, 328)),
+    ((113, 263), (95, 334)),
+    ((111, 258), (98, 338)),
+    ((108, 253), (101, 343)),
+    ((106, 248), (103, 347)),
+    ((103, 244), (106, 350)),
+    ((101, 240), (108, 353)),
+    ((98, 237), (111, 355)),
+    ((96, 235), (113, 356)),
+)
+FERRY_JETS = ((23, 238), (40, 271), (66, 168), (82, 201))
+STILLS = {
+    "intro": (2.9, 7.7, 13, 18, 22),
+    "echo": (1.6, 7.3, 10, 15, 19.8, 22.4),
+    "home": (1.1, 9.7, 13.4, 17.8, 22),
+}
+
+
+def scope_point(x: float, y: float) -> Point:
+    return 70 + x * 750 / 1280, 141 + (y - 110) * 0.6
+
+
+def ease(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+@lru_cache(maxsize=24)
+def art(name: str) -> pg.Surface:
+    image = pg.image.load(ASSETS / "story" / (name + ".png"))
+    if name == "dawn":
+        return pg.transform.smoothscale(image.convert(), SIZE)
+    if name in ("mara", "kit"):
+        return pg.transform.smoothscale(image.convert(), px(144, 144))
+    return image.convert_alpha()
+
+
+@lru_cache(maxsize=27)
+def hologram(bank: int, slot: int) -> pg.Surface:
+    source = art(f"dart{bank}")
+    image = source.copy()
+    image.fill((*ECHO[slot], 132), special_flags=pg.BLEND_RGBA_MULT)
+    for y in range(0, 512, 6):
+        image.fill((0, 0, 0, 0), (0, y, 512, 2))
+    pg.draw.lines(image, ECHO[slot], True, pg.mask.from_surface(source).outline(), 3)
+    return image
+
+
+@lru_cache(maxsize=5)
+def exhaust(color: Color) -> pg.Surface:
+    """Feathered additive flame. A bright central jet sits inside the diffuse plume."""
+    image = pg.Surface((200, 96))
+    for x in range(200):
+        f = x / 200
+        y = 70 - (x * 0.246)
+        width = 3.5 + 11.5 * sin(pi * f * 0.82)
+        for offset in range(-23, 24):
+            strength = (offset / width) ** 2
+            glow = f * f / (1 + 8 * strength)
+            core = f**5 / (1 + 50 * strength)
+            rgb = tuple(min(255, int(channel * glow + 355 * core)) for channel in color)
+            image.set_at((x, round(y) + offset), rgb)
+    return image
+
+
+def resized(image: pg.Surface, scale: float) -> pg.Surface:
+    return pg.transform.smoothscale_by(image, scale * S)
+
+
+class Cinema:
+    def __init__(self, c: Canvas, settings: Settings):
+        self.c = c
+        self.settings = settings
+        rng = Random(707)
+        self.stars = [
+            (rng.randrange(1440), rng.randrange(860), rng.uniform(0.2, 1)) for _ in range(132)
+        ]
+        self.fragments = [
+            (rng.random() * 2 * pi, rng.uniform(55, 480), rng.uniform(0, 0.85)) for _ in range(182)
+        ]
+
+    def background(self, t: float, dawn: bool = False, speed: float = 1) -> None:
+        c = self.c
+        c.screen.blit(art("dawn") if dawn else sprite("orbit"), (0, 0))
+        for x0, y0, z in self.stars:
+            d = (t * 42 + 8 * t * t) * z
+            x, y = (x0 - d) % 1440 - 80, (y0 + 0.246 * d) % 860 - 70
+            length = (1.5 + 0.33 * t) * speed * z * z
+            c.line(
+                (x, y),
+                (x + length, y - length * 0.246),
+                tint((173, 208, 240), z * 0.85),
+                1.6 if z > 0.88 else 1,
+            )
+
+    def signal(self, x: float, y: float, t: float) -> None:
+        c = self.c
+        c.disc(x, y, 4, ORANGE)
+        if self.settings.flashes and any(at <= t < at + length for at, length in SIGNAL):
+            c.glow(x, y, 110, (250, 118, 27))
+            c.disc(x, y, 7, WHITE)
+            r = 14 + self.settings.flashes * 10
+            c.line((x - r, y), (x + r, y), GOLD, 2)
+            c.line((x, y - r / 3), (x, y + r / 3), WHITE)
+
+    def plume(self, x: float, y: float, size: float, t: float, color: Color) -> None:
+        # Exhaust expands behind the nozzle and tapers into the flight path.
+        c = self.c
+        length = size * (1 + 0.045 * sin(t * 35 + x))
+        plume = resized(exhaust(color), length / 200)
+        c.img(plume, x - length / 2, y + length * 0.136, True)
+        c.glow(x, y, 52, color)
+
+    def ferry(self, x: float, y: float, scale: float, t: float, beacon: bool = False) -> None:
+        c = self.c
+        for i, (u, v) in enumerate(FERRY_JETS):
+            self.plume(
+                x + (u - 320) * scale,
+                y + (v - 160) * scale,
+                scale * (126 if i < 2 else 76),
+                t,
+                (64, 178, 249),
+            )
+        c.img(resized(art("ferry"), scale / 2), x, y)
+        for u, v in FERRY_JETS[:2]:
+            c.glow(x + (u - 320) * scale, y + (v - 160) * scale, 45, (45, 164, 187))
+        if beacon:
+            self.signal(x + 272 * scale, y - 84 * scale, t)
+
+    def dart(
+        self,
+        x: float,
+        y: float,
+        scale: float,
+        bank: float,
+        t: float,
+        slot: int = 0,
+        damaged: bool = False,
+        power: float = 1,
+    ) -> None:
+        c = self.c
+        b = 4 if damaged else min(8, max(0, round(bank)))
+        col = ECHO[slot] if slot else (41, 189, 253)
+        jets = JETS[b][:1] if damaged else JETS[b]
+        for u, v in jets:
+            self.plume(x + (u - 256) * scale, y + (v - 256) * scale, scale * power * 202, t, col)
+        image = hologram(b, slot) if slot else art("damaged" if damaged else f"dart{b}")
+        c.img(resized(image, scale), x, y)
+        for u, v in jets:
+            c.glow(x + (u - 256) * scale, y + (v - 256) * scale, 64, tint(col, 0.66))
+        if damaged:
+            c.glow(x - 88 * scale, y + 63 * scale, 34, (100, 26, 4))
+            for i in range(5):
+                age = (t + 0.043 * i) % 1.41
+                if age < 0.6:
+                    sx = x - (88 + age * (124 + i * 43)) * scale
+                    sy = y + (63 + age * (63 + 38 * sin(i * 17))) * scale
+                    c.line((sx, sy), (sx + 6 * scale, sy - scale), tint(GOLD, 1 - age / 0.6), 2)
+
+    def carrier(
+        self, t: float, y: float, spread: float = 1, blast: float = 0, sync: float = 0
+    ) -> None:
+        c = self.c
+        for sign, side in ((-1, "l"), (1, "r")):
+            offset = 90 + 203 * spread + 90 * blast
+            wing = sprite("wing_" + side)
+            drop = 20 * blast**2
+            if blast:
+                wing = pg.transform.rotozoom(wing, -sign * blast * 17, 1)
+            c.img(wing, 640 + sign * offset, y + 6 + drop)
+            if not blast:
+                x = 640 + sign * (offset + 124)
+                c.glow(x, y + 39, 78, (236, 68, 18) if not sync else (7, 177, 186))
+        c.img(sprite("body"), 640, y + 9 + blast * blast * 31)
+        if blast:
+            self.breakup(blast, y)
+            return
+        if sync:
+            for sign in (-1, 1):
+                x = 640 + sign * 417
+                c.arc(x, y + 39, 35, 0, 1, TEAL, 4)
+                c.line((x, y + 39), (x - sign * 417 * sync, y + 39 - 39 * sync), TEAL, 3)
+        for sign, side in ((-1, "l"), (1, "r")):
+            c.img(sprite("door_" + side), 640 + sign * (26 + 50 * ease((sync - 0.75) * 4)), y)
+        c.glow(640, y, 100, (255, 42, 9) if sync else (148, 36, 6))
+        if sync == 1:
+            c.disc(640, y, 32, ORANGE)
+            c.glow(640, y, 142, (255, 136, 21))
+            c.disc(640, y, 18, WHITE)
+        # Opening the armor doesn't disable the independently destructible sweep turret.
+        c.img(sprite("turret"), 640, y + 90)
+        c.glow(640, y + 90, 105, (223, 58, 9))
+        for i in range(3):
+            c.arc(640, y + 90, 46, i / 3 + t * 0.16, 0.18, ORANGE)
+
+    def breakup(self, t: float, y: float) -> None:
+        c = self.c
+        for angle, speed, start in self.fragments:
+            time = t - start
+            if time < 0:
+                continue
+            dx, dy = cos(angle) * speed, sin(angle) * speed * 0.61
+            x1, y1 = 640 + dx * time, y + dy * time + 20 * time**2
+            if 0 < x1 < 1280 and 0 < y1 < 540:
+                col = WHITE if speed > 370 else GOLD
+                c.line(
+                    (x1, y1), (x1 + dx * 0.065, y1 + dy * 0.065), tint(col, max(0, 1 - time / 4)), 2
+                )
+        for i in range(7):
+            age = t - i * 0.22
+            if age >= 0:
+                x1, y1 = 640 + (-1) ** i * i * 52, y + 32 * sin(i * 11)
+                f = max(0, 1 - age / 2.5)
+                if f:
+                    radius = int(12 * f) + 1
+                    c.glow(x1, y1, radius * 17, (196, 46, 5))
+                    c.glow(x1, y1, radius * 10, (251, 161, 55))
+                    c.glow(x1, y1, radius * 5, (255, 204, 131))
+        if t < 2.4:
+            c.arc(640, y, 35 + 200 * t, 0, 1, tint(GOLD, 1 - t / 2.4))
+        if t < 0.5 and self.settings.flashes:
+            c.shade(int(15 * self.settings.flashes * (1 - 2 * t)), WHITE)
+
+    def intro(self, t: float) -> None:
+        if t < 10:
+            self.background(t)
+            self.ferry(393 + 46 * t, 341 - 11 * t, 1.16 - 0.05 * t, t, True)
+            if t >= 5:
+                u = (t - 5) / 5
+                self.dart(
+                    -240 + 1840 * u, 552 - 448 * u, 1.27 - 0.33 * u, 4 + 4 * sin(2 * pi * u), t
+                )
+        elif t < 20:
+            u = t - 10
+            self.background(u)
+            self.carrier(u, 112 + 126 * ease(u / 5), ease(u / 4))
+            self.ferry(201 + 24 * u, 460 - 5.9 * u, 0.46, u)
+            if u > 5:
+                # The main gun in the core charges when Kit crosses the gate.
+                aim = ease((u - 5) / 2)
+                self.c.arc(640, 238, 38, 0, 1, GOLD)
+                self.c.line((664, 208), (767, 106), GOLD)
+                self.c.line((767, 106), (801, 106), GOLD)
+                self.c.mono("MAIN GUN", 813, 106, GOLD, 15, tracking=2)
+                self.c.line((685, 338), (801, 377), ORANGE)
+                self.c.mono("SWEEP TURRET", 813, 377, WHITE, 15, tracking=2)
+                self.c.line(
+                    (640, 238),
+                    (640 + aim * (24 * u - 439), 238 + aim * (222 - 5.9 * u)),
+                    ORANGE,
+                    1.6,
+                )
+                self.c.arc(201 + 24 * u, 460 - 5.9 * u, 74, 0, aim, ORANGE, 2)
+        else:
+            u = t - 20
+            self.background(u * 1.7, speed=6)
+            boost = max(u - 3.05, 0) ** 2
+            self.dart(
+                356 + 92 * u + 210 * boost,
+                305 - 10 * u - 52 * boost,
+                1.06 - 0.1 * boost,
+                4 + 4 * cos(u * 1.4),
+                u,
+                power=1 + boost * 0.54,
+            )
+
+    def echo(self, t: float, tracks: tuple[Track, ...], side: str | None) -> None:
+        c = self.c
+        if t < 4:
+            u = t if t < 2.6 else 2.6 - 1.8 * (t - 2.6)
+            self.background(u, speed=7)
+            self.ferry(4 + 22 * u, 467 - 5 * u, 1.35, u)
+            self.dart(-250 + 700 * u, 471 - 174 * u, 0.81, 4 + 4 * cos(u * 2), u)
+            if t >= 2.6:
+                self.ripple((4 - t) / 1.4)
+        elif t < 12:
+            u = t - 4
+            f = ease((u - 0.35) / 3)
+            self.background(u)
+            self.ripple(min(1, u / 3.5))
+            self.dart(475 - 122 * f + 39 * u, 308 - 114 * f, 0.92 - 0.22 * f, 3 - 3 * f, u, 1)
+            self.dart(475 + 137 * f + 39 * u, 308 + 47 * f, 0.9 - 0.2 * f, 3 + 5 * f, u)
+            if tracks:
+                tr = tracks[0]
+                c.mono(
+                    f"RECORDING   /   {tr.duration / HZ:.2f} s   /   {len(tr.volleys)} VOLLEYS",
+                    58,
+                    105,
+                    TEAL,
+                    15,
+                )
+        else:
+            u = t - 12
+            self.background(u)
+            # A proposal, including when the first flight was too short to hit anything.
+            sync = ease((u - 8.5) / 0.5)
+            self.carrier(u, 173, sync=sync)
+            c.mono("FLIGHT PLAN   /   RELAYS AT 16 s", 58, 103, TEAL, 15)
+            for sign in (-1, 1):
+                echo = sign == (1 if side == "right" else -1)
+                x = 640 + sign * (37 + 380 * ease((u - (0 if echo else 4)) / 3.4))
+                y = 490 - 90 * ease((u - (0 if echo else 4)) / 3.1)
+                col = TEAL if echo else WHITE
+                c.glow(x, y + 34, 77, (21, 139, 207))
+                c.line((x, y + 30), (x, y + 96), TEAL, 4)
+                c.img(ghost(3, 1) if echo else sprite("pilot3"), x, y)
+                if u >= (3.4 if echo else 8.2):
+                    for i in range(4):
+                        h = y - 22 - ((u * 570 + i * 43) % 170)
+                        c.line((x, h), (x, h - 22), col, 3)
+                        c.glow(x, h, 22, (24, 125, 184))
+
+    def ripple(self, f: float) -> None:
+        if 0 < f < 1:
+            for n in range(3):
+                self.c.arc(584, 297, (710 - 80 * n) * f, 0, 1, tint(TEAL, 1 - f), 1.5)
+
+    def scope(self, u: float, tracks: tuple[Track, ...]) -> None:
+        """Mara's flight recorder. The feed cuts out with the blast, even on long tracks."""
+        c = self.c
+        self.background(u)
+        c.shade(196)
+        if not tracks:
+            c.mono("MARIGOLD   /   SIGNAL LOST", 640, 300, GOLD, 22, "center")
+            return
+        end = tracks[0].duration
+        tick = min(end, round(end * u / 4.3))
+        c.mono("MARIGOLD   /   TACTICAL REPLAY", 69, 108, TEAL, 16, tracking=2)
+        c.mono(f"{tick / HZ:05.2f}  /  {end / HZ:05.2f} s", 824, 108, WHITE, 16, "right")
+        for i in range(11):
+            x = 70.0 + 75 * i
+            c.line((x, 141), (x, 476), (30, 61, 80))
+        for i in range(6):
+            y = 141.0 + 67 * i
+            c.line((70, y), (820, y), (30, 61, 80))
+        c.arc(445, 310, 124, 0, 1, LINE, 1)
+        c.arc(445, 310, 62, 0, 1, LINE, 1)
+        # Range marks for the wing relays and gun. They stay fixed while the tracks play.
+        for rx, ry in RELAYS:
+            x, y = scope_point(rx, ry)
+            c.line((x, y), (445, 170), LINE, 2)
+            c.disc(x, y, 9, ORANGE, 1.5)
+        c.diamond(445, 170, 10, ORANGE, 2)
+        c.mono("CONTACTS", 875, 108, DIM, 15, tracking=2)
+        for slot, track in enumerate(tracks):
+            duration = min(end, track.duration)
+            count = min(tick, duration)
+            color = ECHO[slot]
+            expired = slot > 0 and tick >= track.duration
+            live = not expired and tick < end
+            name = f"ECHO {slot}" if slot else "KIT"
+            y = 164 + 76 * slot
+            c.mono(name, 875, y, color, 17, tracking=2)
+            status = "END" if expired else "LOST" if not live else "TRACK"
+            c.mono(f"{status}   {count / HZ:05.2f} s", 1202, y, color if live else DIM, 15, "right")
+            c.box(875, y + 19, 327, 3, LINE)
+            c.box(875, y + 19, 327 * count / end, 3, color if live else tint(color, 0.45))
+            if not count:
+                continue
+            points = [px(*scope_point(p.x, p.y)) for p in track.poses[:count:4]]
+            p = track.poses[count - 1]
+            x, y = scope_point(p.x, p.y)
+            points.append(px(x, y))
+            pg.draw.lines(c.screen, tint(color, 0.6 if live else 0.25), False, points, 3)
+            if live:
+                # Only trace the first few frames of each volley. Impacts can change on replay.
+                for dt in range(16):
+                    if shots := track.volleys.get(tick - dt):
+                        shot = shots[1]
+                        sx, sy = scope_point(shot.x, shot.y + dt * shot.vy / HZ)
+                        c.line((sx, sy), (sx, sy - 15), tint(color, 1 - dt / 17), 2)
+                c.glow(x, y, 39, tint(color, 0.68))
+                c.diamond(x, y, 10, color, 2)
+                c.disc(x, y, 3, WHITE)
+            else:
+                c.line((x - 5, y - 5), (x + 5, y + 5), color, 2)
+                c.line((x + 5, y - 5), (x - 5, y + 5), color, 2)
+                age = u - 4.3 * duration / end
+                if age < 0.4:
+                    c.arc(x, y, 12 + 92 * age, 0, 1, tint(color, 1 - age / 0.4))
+        if tick == end:
+            c.mono("SIGNAL LOST", 875, 473, GOLD, 20, tracking=3)
+
+    def wreckage(self, u: float) -> None:
+        c = self.c
+        for angle, speed, start in self.fragments[:78]:
+            x = (speed * 4 - u * (53 + start * 146)) % 1420 - 70
+            y = (angle * 101 + u * 16 + 140 * start) % 660
+            length = 2 + start**3 * 29
+            dx, dy = length * cos(angle + u * start), length * sin(angle + u * start)
+            c.poly([(x, y), (x + dx, y + dy), (x - dy * 0.48, y + dx * 0.48)], (37, 46, 59))
+            c.line((x, y), (x + dx, y + dy), tint(ORANGE, 0.1 + start))
+
+    def home(self, t: float, tracks: tuple[Track, ...]) -> None:
+        if t < 5:
+            self.background(t)
+            self.carrier(t, 223, blast=max(0.01, t))
+            if t > 3.2:
+                self.wreckage(t - 3.2)
+        elif t < 10:
+            self.scope(t - 5, tracks)
+        elif t < 20:
+            u = t - 10
+            self.background(u * 0.65)
+            self.wreckage(u)
+            zoom = ease((u - 0.4) / 5.5)
+            x, y = 287 + 58 * u, 361 - 10 * u
+            scale = 0.27 + 0.7 * zoom
+            self.dart(x, y, scale, 4, u, damaged=True, power=0.18 + 0.3 * ease(u - 8))
+            self.signal(x - 5 * scale, y - 140 * scale, u - 5)
+        else:
+            u = t - 20
+            self.background(u, True)
+            self.ferry(269 + 137 * u, 386 - 33 * u, 0.76 - 0.09 * u, u)
+            self.dart(338 + 140 * u, 234 - 20 * u, 0.45 - 0.06 * u, 4, u, damaged=True, power=0.65)
+
+    def draw(
+        self, clip: str, elapsed: float, tracks: tuple[Track, ...] = (), side: str | None = None
+    ) -> None:
+        t = STILLS[clip][int(elapsed / BEAT[clip])] if self.settings.reduced else elapsed
+        if clip == "intro":
+            self.intro(t)
+        elif clip == "echo":
+            self.echo(t, tracks, side)
+        else:
+            self.home(t, tracks)

@@ -25,6 +25,7 @@ class Settings:
     flashes: int = 4
     trails: int = 8
     reduced: bool = False
+    story: bool = True
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
@@ -43,6 +44,7 @@ class Settings:
                     for b in s.pad
                 )
                 or type(s.reduced) is not bool
+                or type(s.story) is not bool
                 or not all(type(getattr(s, k)) is int and 0 <= getattr(s, k) <= 10 for k in LEVELS)
             ):
                 return cls()

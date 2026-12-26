@@ -19,3 +19,31 @@ Use case: photorealistic-natural
 Asset type: 16:9 widescreen orbital space photograph background plate for overhead spaceflight. 2048x1152, NO ships.
 Primary request: A breathtaking high altitude orbital photograph across the shadowed night side of an Earth-like planet with a thin, blue luminous upper atmosphere and beautiful finely textured midnight cloud cover catching slivers of teal blue light and scattered networks of tiny warm gold city lights in the dark, immense scale, partially eclipsed by deep shadow. The thin curved horizon slopes UP from the lower left edge near y=80% of the frame towards the upper right at y=32%, a delicate blue rim of light. Upper left sky is deep navy blue-black outer space with subtle Milky Way star clusters and a whisper of blue nebula. Restrained cinematic photographic exposure, crisp and detailed, mostly VERY DARK, low contrast to keep foreground action readable, no blinding sunlight. Subtle warm amber light at far right edge. NO other planets, NO vehicles or objects, no laser trails. No graphics, no UI or text. Edge to edge landscape photo.
 ```
+
+# Cinematic art
+
+The dialogue portraits and sunrise background were made with the built-in image generation tool. The Marigold ferry and banking fighter use original geometry rendered by `tools/cinema_models.py`.
+
+## echo/assets/story/mara.png
+
+```text
+Use case: stylized-concept
+Asset type: original sci-fi game dialogue portrait, tightly composed square 1:1.
+A head and shoulders close-up of MARA, heroic civilian spaceship ferry captain, 34 year old woman with warm tawny olive skin, dark expressive brown eyes, freckles on her nose and cheeks, chin length tousled black hair swept to one side. Wearing a weathered marigold-orange high collared pressure jacket, a small radio earpiece with slim boom microphone. A calm, brave face confronting danger, a subtle hint of wry affection. A few blurred warm instrument lights and black bulkheads behind her. Turned slightly toward screen RIGHT, BOTH eyes visible and face centered filling most of frame, top of hair in frame, cool cyan rim light from one side, warm gold sunrise skimming cheeks. Painterly modern graphic novel portrait with realistic proportions, tactile 3D space opera key art, distinct brushwork, cinematic strong shadows and highlights. Sharp and iconic even as a small thumbnail. No text, symbols, letters, panels, borders, logos or HUD.
+```
+
+## echo/assets/story/kit.png
+
+```text
+Use case: stylized-concept
+Asset type: original sci-fi game dialogue portrait, tightly composed square 1:1.
+A head and shoulders close-up of KIT, 25 year old man, young adult starfighter pilot with warm tawny olive skin, short dark hair, strong dark brows and brown eyes, freckles on his cheeks and nose. He wears a detailed futuristic open faced white ceramic space helmet with a vermilion orange racing stripe, an open transparent visor and a small boom microphone. A white pressure suit with charcoal trim. Determined eyes, a glint of a roguish smile, very human, warm. Turned slightly toward screen RIGHT, BOTH eyes visible and face centered filling most of the frame, top of helmet in frame. A few cyan lights on cockpit panels softly out of focus behind him. Cool cyan edge light from one side, warm orange sunrise skimming cheeks. Painterly modern graphic novel portrait with realistic proportions, tactile 3D space opera key art, distinct brushwork, cinematic strong shadows and highlights. Sharp and iconic even as a small thumbnail. No text, symbols, letters, panels, borders, logos or HUD.
+```
+
+## echo/assets/story/dawn.png
+
+```text
+Use case: stylized-concept
+Asset type: 16:9 widescreen vista background plate, cinematic 2048x1152 full bleed, horizontal landscape.
+A breathtaking view from a spaceship racing above the edge of a planet at golden dawn. A vast downy ocean of extremely finely detailed luminous golden and apricot sunlit clouds rolling over the night side of a blue Earthlike planet, low fiery warm Sun just peeking over the distant horizon on the far RIGHT at x=82%, y=48%, long rays and huge scale. The curve of the planet very subtly slopes up toward the right. The upper part is DEEP dark ink blue space full of tiny sparkling stars, faint teal nebula on upper left. Warm sunrise spreading to right, dark soft blue clouds in the shadows towards the left. Midframe left area fairly dark and low contrast so spaceships can be added in the game. Breathtaking cinematic matte painting, realistic orbital photography, elegant and optimistic, premium sci-fi screen still. Borderless. NO spacecraft, NO buildings, NO city, NO text, NO UI, NO decorations, NO other planets. Just the sun rising through the softly glowing veil of atmosphere high over billowing clouds.
+```

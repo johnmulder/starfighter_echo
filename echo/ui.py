@@ -1,13 +1,16 @@
 """Flight deck, coaching, telemetry and replay controls."""
 
+from math import sin
 from typing import TYPE_CHECKING
 
 import pygame as pg
 
+from .cinema import Cinema, art
 from .controls import ACTIONS, LEVELS
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
 from .scene import relay_route
 from .sim import HZ, LIMIT, OPEN, Game, Track
+from .story import BEAT, CHAPTERS, LINES, SIGNAL
 from .title import title
 
 if TYPE_CHECKING:
@@ -27,12 +30,19 @@ class Interface:
         self.a = app
         self.c = app.canvas
         self.key = app.controls.label
+        self.cinema = Cinema(self.c, app.settings)
+        self.skip_x = 1103
+        self.previous = pg.Rect()
 
     def draw(self) -> None:
         a, c = self.a, self.c
         page = a.page
         if page == "title":
             self.home()
+        elif page == "story":
+            self.cutscene()
+        elif page == "chapters":
+            self.chapters()
         elif page == "play":
             a.scene.flight(a.game)
             self.hud(a.game)
@@ -132,7 +142,7 @@ class Interface:
         else:
             a.scene.background(a.page_time, True)
         title(c)
-        self.menu(74, 385 if not a.best else 359, 320, 54)
+        self.menu(74, 362 if not a.best else 335, 320, 49)
         self.footer()
         if a.best:
             c.mono("BEST CLEAR", 1001, 665, TEAL, 13, "right")
@@ -140,6 +150,83 @@ class Interface:
         else:
             c.stripes(935, 664, ORANGE, h=13)
             c.mono("01  /  SPLIT GATE", 1204, 664, WHITE, 16, "right", 3)
+
+    def cutscene(self) -> None:
+        a, c = self.a, self.c
+        story = a.story
+        clip = story.clip
+        self.cinema.draw(clip, story.elapsed, story.tracks, story.side)
+        if not a.settings.reduced and story.duration - story.elapsed < 0.48:
+            c.shade(round(255 * (1 - (story.duration - story.elapsed) / 0.48)))
+        index = tuple(CHAPTERS).index(clip)
+        c.box(0, 0, 1280, 64, DARK)
+        c.stripes(57, 32, ORANGE, h=12)
+        c.mono(f"0{index + 1}   /   {CHAPTERS[clip].upper()}", 95, 32, WHITE, 15, tracking=2)
+        skip = self.key("pause")
+        self.skip_x = 1103 - max(0, len(skip) - 3) * 9
+        c.key(skip, self.skip_x, 32, "Skip scene")
+
+        speaker, message = story.line
+        color = GOLD if speaker == "MARA" else TEAL
+        role = "CAPTAIN  /  MARIGOLD" if speaker == "MARA" else "PILOT  /  ECHO"
+        c.box(0, 523, 1280, 197, DARK)
+        c.box(0, 523, 1280, 1, LINE)
+        c.img(art(speaker.lower()), 132, 621)
+        c.box(53, 549, 4, 144, color)
+        c.text(speaker, 236, 564, 23, color, "display", tracking=2)
+        c.mono(role, 343, 565, DIM, 14, tracking=1)
+        # Let the wing light answer first. The pattern stays legible with flashes or sound off.
+        if (clip == "home" and story.beat == 3) or (clip == "intro" and story.beat == 0):
+            elapsed = story.elapsed % BEAT[clip]
+            for i, (at, length) in enumerate(SIGNAL):
+                lit = a.settings.reduced or elapsed >= at
+                c.box(945 + i * 44, 563, 76 if length > 1 else 23, 6, GOLD if lit else LINE)
+            if clip == "home" and not a.settings.reduced and elapsed < sum(SIGNAL[-1]):
+                message = ""
+                c.mono("LISTENING", 236, 617, DIM, 15, tracking=2)
+                c.line((365, 617), (665, 617), LINE)
+        for i, line in enumerate(message.splitlines()):
+            c.text(line, 236, 609 + i * 32, 26, WHITE, max_w=934)
+        level = 4 if a.settings.reduced else 3.6 + sin(story.elapsed * 8)
+        if not message:
+            level = 0
+        elif clip == "home" and (3.46 <= story.elapsed < 5 or 8.94 <= story.elapsed < 10):
+            c.mono("[ STATIC ]", 1145, 565, DIM, 14, "right")
+            level = 1
+        for i in range(5):
+            h = 4 + i * 3
+            c.box(1175 + 8 * i, 575 - h, 4, h, color if i < level else LINE)
+        for i in range(len(LINES[clip])):
+            x = 236 + 76 * i
+            c.box(x, 685, 70, 3, LINE)
+            progress = max(0.0, min(1.0, story.elapsed / BEAT[clip] - i))
+            if a.settings.reduced:
+                progress = float(i <= story.beat)
+            if progress:
+                c.box(x, 685, 70 * progress, 3, color)
+        previous = self.key("left")
+        next_key = self.key("fire")
+        x_start = 937 - (max(0, len(previous) - 4) + len(next_key) - 1) * 9
+        x_end = c.key(previous, x_start, 685, "Previous")
+        self.previous = pg.Rect(px(x_start - 12, 659), px(x_end - x_start, 52))
+        c.key(next_key, x_end, 685, "Next" if story.beat + 1 < len(LINES[clip]) else "Continue")
+
+    def chapters(self) -> None:
+        a, c = self.a, self.c
+        index = min(a.selection, len(CHAPTERS) - 1)
+        clip = tuple(CHAPTERS)[index]
+        t = (2.8, 6.6, 22.2)[index] + 1.25 * sin(a.page_time * 0.83)
+        self.cinema.draw(clip, t)
+        frame = c.screen.subsurface(pg.Rect(px(0, 64), px(1280, 458)))
+        preview = pg.transform.smoothscale(frame, px(700, 250))
+        a.scene.background(a.page_time)
+        c.shade(206)
+        c.heading("SPLIT GATE   /   TRANSMISSIONS", "STORY SCENES", 82, 85)
+        self.menu(78, 291, 332, 62)
+        c.img(preview, 851, 372)
+        c.mono(f"0{index + 1}   /   {CHAPTERS[clip].upper()}", 501, 527, TEAL, 15)
+        c.mono(f"{int(len(LINES[clip]) * BEAT[clip])} s", 1200, 527, WHITE, 15, "right")
+        self.footer(True)
 
     def legend(self, x: int, y: int) -> None:
         a, c = self.a, self.c
@@ -170,10 +257,11 @@ class Interface:
         c.shade(150)
         c.heading("MISSION 01   /   FLIGHT PLAN", "SPLIT GATE")
         c.text(
-            "Destroy the carrier’s core in 60 seconds. One hit to your cockpit diamond ends the flight.",
+            "You launch into range with 60 seconds to stop the main gun. One hit to your cockpit diamond ends the flight.",
             87,
             179,
-            22,
+            21,
+            max_w=1100,
         )
         rows = (
             (
@@ -192,7 +280,7 @@ class Interface:
                 "03",
                 "Finish the carrier",
                 "Move to the middle. Hold Fire and Focus to destroy",
-                "the beam turret and the exposed core. Dodge orange fire.",
+                "the beam turret, then the exposed core. Save the Marigold.",
             ),
         )
         for i, (n, h, s, t) in enumerate(rows):
@@ -216,7 +304,7 @@ class Interface:
             c.mono("KEYBOARD", 682, 152, TEAL, 14, "center")
             c.mono("CONTROLLER", 919, 152, TEAL, 14, "center")
         for i, choice in enumerate(a.options()):
-            y = 191 + i * (43 if bindings else 54)
+            y = 191 + i * (43 if bindings else 49)
             selected = i == a.selection
             a.buttons.append((pg.Rect(px(228, y - 21), px(825, 42)), i))
             if selected:
@@ -247,6 +335,8 @@ class Interface:
                     c.mono(f"{value * 10}%", 1015, y, WHITE, 16, "right")
                 elif i == len(LEVELS):
                     c.mono("ON" if a.settings.reduced else "OFF", 1015, y, TEAL, 16, "right")
+                elif choice == "Story scenes":
+                    c.mono("ON" if a.settings.story else "OFF", 1015, y, TEAL, 16, "right")
                 elif choice == "Remap controls":
                     c.mono(">", 1015, y, TEAL, 18, "right")
         c.line((228, 620), (1053, 620), LINE)
@@ -331,6 +421,12 @@ class Interface:
             ("pause", "Pause"),
         ):
             end = c.key(self.key(key), end, 695, txt)
+        call = self.a.radio.message(g) if self.a.settings.story else None
+        if call and end < 630:
+            speaker, text = call
+            call_x = max(438, end)
+            c.mono(speaker, call_x, 695, GOLD if speaker == "MARA" else TEAL, 14)
+            c.text(text, call_x + 54, 695, 17, WHITE, max_w=913 - call_x)
         if g.beam:
             status = (
                 "DODGE THE SWEEP" if g.beam.active else f"BEAM IN {2 * (1 - g.beam.charge):.1f} s"
@@ -433,12 +529,20 @@ class Interface:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
             c.text("It disappears when the recording ends.", 688, 559, 19, DIM)
         self.menu(80, 342, 394, 53)
+        if a.settings.story:
+            speaker, message = a.radio.loss
+            y = 610 if full else 543
+            if speaker == "MARA":
+                c.mono("MARA  /  LAST TRANSMISSION", 88, y - 17, GOLD, 13)
+            else:
+                c.mono("KIT  /  FLIGHT LOG", 88, y - 17, TEAL, 13)
+            c.text(message, 88, y + 6, 18, WHITE, max_w=540)
         self.footer()
 
     def debrief(self) -> None:
         a, c = self.a, self.c
         g = a.game
-        c.heading("SPLIT GATE   /   DEBRIEF", "CORE DESTROYED", 87, 89)
+        c.heading("MARIGOLD THROUGH   /   86 SAFE", "CORE DESTROYED", 87, 89)
         c.mono("NEW BEST" if a.record else "CLEAR TIME", 92, 240, TEAL, 15)
         c.text(stamp(g.tick) + " s", 88, 297, 55, WHITE, "display")
         slots = "1 ECHO" if len(g.echoes) == 1 else f"{len(g.echoes)} ECHOES"
