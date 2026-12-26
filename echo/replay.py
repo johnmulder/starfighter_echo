@@ -1,4 +1,4 @@
-"""Local Split Gate replays. Store only the pilot inputs and independent echo tracks."""
+"""Local campaign replays. Keep the pilot inputs and independent echo tracks."""
 
 import gzip
 import json
@@ -8,9 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .sim import HZ, LIMIT, OPEN, Game, Input, Launch, Pose, Track
+from .sim import HZ, LIMIT, MISSION_IDS, OPEN, Game, Input, Launch, Pose, Track
 
-MISSION = "split-gate-1"
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -19,12 +18,17 @@ class Replay:
     inputs: tuple[Input, ...]
     echoes: tuple[Track, ...]
     seed: int
+    mission: int = 0
+    difficulty: int = 1
 
     @classmethod
     def from_game(cls, game: Game) -> "Replay":
         if game.outcome != "won":
             raise ValueError("only clears can be saved")
-        return cls(tuple(game.inputs), game.echoes, game.seed)
+        return cls(tuple(game.inputs), game.echoes, game.seed, game.mission, game.difficulty)
+
+    def _start(self) -> Game:
+        return Game(self.echoes, self.seed, mission=self.mission, difficulty=self.difficulty)
 
     @property
     def duration(self) -> int:
@@ -36,7 +40,8 @@ class Replay:
 
     def save(self, path: Path) -> None:
         data = {
-            "mission": MISSION,
+            "mission": MISSION_IDS[self.mission],
+            "difficulty": self.difficulty,
             "seed": self.seed,
             "inputs": self.inputs,
             "echoes": [
@@ -57,8 +62,12 @@ class Replay:
             if len(raw) > MAX_BYTES:
                 return None
             data = json.loads(raw)
+            mission = MISSION_IDS.index(data["mission"])
+            # Split Gate saves from before the campaign used today's Arcade rules.
+            difficulty = data.get("difficulty", 1) if mission == 0 else data["difficulty"]
             if (
-                data["mission"] != MISSION
+                type(difficulty) is not int
+                or difficulty not in range(3)
                 or not OPEN < len(data["inputs"]) <= LIMIT
                 or not 1 <= len(data["echoes"]) <= 3
             ):
@@ -70,9 +79,9 @@ class Replay:
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
             tracks = tuple(_read_track(item) for item in data["echoes"])
-            replay = cls(inputs, tracks, int(data["seed"]))
+            replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty)
             # Check the outcome before allowing an imported recording into attract mode.
-            game = Game(tracks, replay.seed)
+            game = replay._start()
             for controls in inputs:
                 game.step(controls)
             return replay if game.outcome == "won" and game.tick == replay.duration else None
@@ -138,7 +147,7 @@ def _snapshot(game: Game) -> Game:
 class Playback:
     def __init__(self, replay: Replay):
         self.replay = replay
-        self.game = Game(replay.echoes, replay.seed)
+        self.game = replay._start()
         self._checkpoints: dict[int, Game] = {}
 
     def seek(self, tick: int) -> Game:
@@ -149,7 +158,7 @@ class Playback:
             if base:
                 self.game = _snapshot(self._checkpoints[base])
             else:
-                self.game = Game(self.replay.echoes, self.replay.seed)
+                self.game = self.replay._start()
         for index in range(self.game.tick, tick):
             self.game.step(self.replay.inputs[index])
             now = self.game.tick

@@ -1,8 +1,9 @@
-"""Split Gate. All positions are in 1280x720 field coordinates, velocities in px/s."""
+"""Campaign combat. Positions are in 1280x720 field coordinates, velocities in px/s."""
 
 from collections.abc import Sequence
 from copy import copy
 from dataclasses import dataclass, field
+from itertools import combinations
 from math import atan2, cos, hypot, sin, sqrt
 from random import Random
 from typing import NamedTuple
@@ -26,6 +27,12 @@ BEAM_START = 20 * HZ + 60
 BEAM_WINDUP = 2 * HZ
 BEAM_SWEEP = 180
 SEED = 141
+MISSION_IDS = ("split-gate-1", "blackout-1", "graveyard-1", "fracture-1", "last-light-1")
+SHIELD_GRACE = HZ * 5 // 4
+HUNTER_START = HZ * 3
+HUNTER_PERIOD = HZ * 5
+HUNTER_WINDUP = HZ * 3 // 2
+HUNTER_STRIKE = HZ * 2 // 5
 Point = tuple[float, float]
 
 
@@ -67,6 +74,10 @@ class Track:
     def duration(self) -> int:
         return len(self.poses)
 
+    @property
+    def relay_windows(self) -> list[tuple[int, int, str]]:
+        return self._windows if self._windows is not None else _relay_windows(self.hits)
+
 
 def _relay_windows(hits: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
     """Continuous lit intervals, with an exclusive end, independent for each wing."""
@@ -88,11 +99,24 @@ def _relay_windows(hits: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
 
 def sustained_relay(track: Track, start: int = 0) -> tuple[int, str] | None:
     """First opportunity to sync with this track at or after start."""
-    windows = track._windows if track._windows is not None else _relay_windows(track.hits)
-    for onset, end, side in windows:
+    for onset, end, side in track.relay_windows:
         if max(start, onset) + SYNC <= end:
             return max(start, onset), side
     return None
+
+
+def paired_relays(tracks: Sequence[Track], start: int = 0) -> int | None:
+    """First half-second link possible between two different recordings."""
+    return min(
+        (
+            max(a, b, start)
+            for first, second in combinations(tracks, 2)
+            for a, end_a, wing in first.relay_windows
+            for b, end_b, other in second.relay_windows
+            if wing != other and max(a, b, start) + SYNC <= min(end_a, end_b)
+        ),
+        default=None,
+    )
 
 
 @dataclass(slots=True)
@@ -137,6 +161,25 @@ class Fighter:
     age: int = 0
     lock: Point | None = None
     charge: float = 0
+    kind: str = "fighter"
+
+
+class Hunter(NamedTuple):
+    x: float
+    y: float
+    owner: int
+    charge: float
+    active: bool
+    radius: int = 88
+
+
+class Reflection(NamedTuple):
+    x: float
+    y: float
+    bank: float
+    owner: int
+    charge: float
+    active: bool
 
 
 class Beam(NamedTuple):
@@ -174,13 +217,45 @@ WAVES = {
     56: (6, 5, 4, 3, 2, 1, 0),
 }
 
+# The carrier's escorts defend different lanes on each approach. Reinforcements
+# after the first link window give the pilot a reason to finish the core quickly.
+_APPROACHES: tuple[dict[int, tuple[int, ...]], ...] = (
+    {},
+    {1: (5, 4, 3), 4: (0, 1, 2), 7: (6, 3, 0), 11: (0, 6, 2, 4), 14: (3,), 18: (1, 5)},
+    {2: (3, 4, 2), 6: (0, 6, 1, 5), 10: (2, 4, 3), 13: (1, 5), 18: (0, 6, 3)},
+    {1: (1, 5), 5: (3, 0, 6), 9: (2, 4), 12: (6, 0, 3), 18: (1, 5, 2, 4)},
+    {1: (3, 0, 6), 6: (2, 4, 3), 9: (6, 0, 1, 5), 13: (3, 2, 4), 18: (5, 1, 6, 0)},
+)
+_ESCORTS = ("fighter", "jammer", "salvager", "tracker", "guard")
+
 
 class Game:
     """step advances exactly one tick. Inputs, poses and events belong to that tick."""
 
-    def __init__(self, echoes: Sequence[Track] = (), seed: int = SEED):
+    def __init__(
+        self,
+        echoes: Sequence[Track] = (),
+        seed: int = SEED,
+        *,
+        mission: int = 0,
+        difficulty: int = 1,
+    ):
         if len(echoes) > 3:
             raise ValueError("only three echo slots available")
+        if (
+            type(mission) is not int
+            or mission not in range(len(MISSION_IDS))
+            or type(difficulty) is not int
+            or difficulty not in range(3)
+        ):
+            raise ValueError("unknown mission or difficulty")
+        self.mission = mission
+        self.difficulty = difficulty
+        self.shields = 2 if difficulty == 0 else 0
+        self.invulnerable = 0
+        self.hunter: Hunter | None = None
+        self.reflections: list[Reflection] = []
+        self._mirror_ready = [0] * len(echoes)
         self.echoes = tuple(echoes)
         self.seed = seed
         self.tick = 0
@@ -194,6 +269,8 @@ class Game:
         self.sync = 0
         self.opened: int | None = None
         self.lit = [False, False]
+        self.center_lit = False
+        self._last_center = -HZ
         self.stats = [Stats() for _ in range(len(echoes) + 1)]
         self.shots: list[Shot] = []
         self.bullets: list[Shot] = []
@@ -202,19 +279,30 @@ class Game:
         self.beam: Beam | None = None
         self._next_fire = 1
         self._last_hit = [-HZ, -HZ]
+        self._relay_owner = [0, 0]
         self._angle = 0.0
         rng = Random(seed)
         self._arrivals = {}
-        for second, lanes in WAVES.items():
+        waves = WAVES
+        if mission:
+            waves = _APPROACHES[mission] | {s: lanes for s, lanes in WAVES.items() if s >= 24}
+        if difficulty == 2:
+            waves = waves | {3: (2, 4), 15: (3,), 21: (1, 5), 33: (0, 6), 51: (2, 4)}
+        for second, lanes in sorted(waves.items()):
             drift = rng.choice((-160, 160))
             for rank, lane in enumerate(lanes):
                 self._arrivals[second * HZ + rank * 11] = (LANES[lane], drift)
+
+    @property
+    def jammed(self) -> bool:
+        return self.mission == 1 and self.tick >= 4 * HZ and self.opened is None
 
     def step(self, controls: Input) -> None:
         self.events = []
         if self.outcome != "flying":
             return
         self.tick += 1
+        self.invulnerable = max(0, self.invulnerable - 1)
         self.inputs.append(controls)
         self._fly(controls)
         if self.tick == OPEN:
@@ -223,6 +311,10 @@ class Game:
         self._tracers()
         self._shields()
         self._sweep()
+        if self.mission == 3:
+            self._hunt()
+        elif self.mission == 4:
+            self._reflect()
         self._hazards()
 
         # A kill counts only if the pilot survived the entire tick.
@@ -243,7 +335,7 @@ class Game:
         """Resolve the pilot's airborne shots once, without advancing the actual flight."""
         if self.opened or self.tick < OPEN - HZ or self.tick == LIMIT:
             return []
-        field = Game(seed=self.seed)
+        field = Game(seed=self.seed, mission=self.mission, difficulty=self.difficulty)
         field.tick = self.tick
         field.turret_hp = self.turret_hp
         field.fighters = [copy(f) for f in self.fighters]
@@ -288,7 +380,9 @@ class Game:
     def _formation(self) -> None:
         if arrival := self._arrivals.get(self.tick):
             lane, drift = arrival
-            self.fighters.append(Fighter(lane - drift, 200, drift, 127))
+            kind = _ESCORTS[self.mission]
+            hp = 5 if kind == "salvager" else 3
+            self.fighters.append(Fighter(lane - drift, 200, drift, 127, hp=hp, kind=kind))
         for f in self.fighters:
             f.age += 1
             f.x += f.vx / HZ
@@ -296,11 +390,14 @@ class Game:
             if f.age == HZ:
                 f.vx = 0
                 f.vy = 28
-                if abs(self.pilot.x - f.x) <= 105:
+                if abs(self.pilot.x - f.x) <= (265 if f.kind == "tracker" else 105):
                     f.lock = self.pilot.x, self.pilot.y
                     self.events.append(Event("lock", f.x, f.y))
             if f.lock:
-                f.charge = (f.age - HZ) / 96
+                windup = 66 if f.kind == "jammer" else 96
+                f.charge = min(1.0, (f.age - HZ) / windup)
+            if f.kind == "jammer" and f.age == HZ + 66:
+                self._hostile_fire(f)
             if f.age == HZ + 96:
                 self._hostile_fire(f)
                 f.lock = None
@@ -310,14 +407,17 @@ class Game:
         self.fighters = [f for f in self.fighters if -30 <= f.x <= 1310]
 
     def _hostile_fire(self, f: Fighter) -> None:
-        speed = 238 + self.tick // 100
+        speed = 238 + self.tick // 100 + (55 if self.difficulty == 2 else 0)
         if f.lock:
             dx, dy = f.lock[0] - f.x, f.lock[1] - f.y
             scale = speed / max(1, hypot(dx, dy))
             self.bullets.append(Shot(f.x, f.y, dx * scale, dy * scale, -1))
         else:
-            for vx in (-37, 37):
+            spread = (-61, 61) if f.kind == "salvager" else (-37, 37)
+            for vx in spread:
                 self.bullets.append(Shot(f.x, f.y, vx, speed, -1))
+        if f.kind == "guard":
+            self.bullets.append(Shot(f.x, f.y, 0, speed, -1))
         self.events.append(Event("bullet", f.x, f.y))
 
     def _tracers(self) -> None:
@@ -353,13 +453,25 @@ class Game:
         if self.opened is None and self.tick >= OPEN:
             for side, point in enumerate(RELAYS):
                 if shot.inside(*point, 36):
-                    self._last_hit[side] = self.tick
+                    # Record both sides even on a scouting pass. A switch can
+                    # reject the live ship now and accept its echo next time.
+                    if self.mission == 1:
+                        accepted = shot.owner > 0 if side == 0 else shot.owner == 0
+                    elif self.mission == 2:
+                        accepted = shot.owner > 0
+                    else:
+                        accepted = True
+                    if accepted:
+                        self._last_hit[side] = self.tick
+                        self._relay_owner[side] = shot.owner
                     if side == 0:
                         stats.left += 1
                         return "left"
                     stats.right += 1
                     return "right"
         if shot.inside(*CORE, 47):
+            if self.mission == 2 and self.tick >= OPEN and not self.turret_hp and shot.owner == 0:
+                self._last_center = self.tick
             if self.opened is None or not self.core_hp:
                 return "hit"
             self.core_hp -= 1
@@ -376,7 +488,11 @@ class Game:
             return
         # Bridge the space between tracers. Resolve both sides only after all hits.
         self.lit = [self.tick - last < RELAY_HOLD for last in self._last_hit]
-        self.sync = self.sync + 1 if all(self.lit) else 0
+        self.center_lit = self.tick - self._last_center < RELAY_HOLD
+        linked = all(self.lit)
+        if self.mission == 2:
+            linked = linked and self.center_lit and self._relay_owner[0] != self._relay_owner[1]
+        self.sync = self.sync + 1 if linked else 0
         if self.sync == SYNC:
             self.opened = self.tick
             self.events.append(Event("unlock", *CORE))
@@ -407,15 +523,72 @@ class Game:
             age >= BEAM_WINDUP,
         )
 
+    def _hunt(self) -> None:
+        """Mark one recorded position and keep it fixed, even if that echo fades."""
+        if self.tick < HUNTER_START:
+            return
+        cycle, age = divmod(self.tick - HUNTER_START, HUNTER_PERIOD)
+        if age == 0:
+            targets = [i for i, t in enumerate(self.echoes) if self.tick <= t.duration]
+            if targets:
+                i = targets[cycle % len(targets)]
+                p = self.echoes[i].poses[self.tick - 1]
+                self.hunter = Hunter(p.x, p.y, i + 1, 0, False)
+                self.events.append(Event("hunter", p.x, p.y, i + 1))
+        elif self.hunter:
+            if age >= HUNTER_WINDUP + HUNTER_STRIKE:
+                self.hunter = None
+                return
+            self.hunter = self.hunter._replace(
+                charge=min(1.0, age / HUNTER_WINDUP), active=age >= HUNTER_WINDUP
+            )
+            if age == HUNTER_WINDUP:
+                self.events.append(Event("strike", self.hunter.x, self.hunter.y, self.hunter.owner))
+
+    def _reflect(self) -> None:
+        """Mirror a saved trajectory into the enemy formation. Only recorded fire returns."""
+        self.reflections.clear()
+        age = self.tick % (8 * HZ) - 4 * HZ
+        active = 0 <= age < 3 * HZ // 4
+        charge = 1 + age / HZ if -HZ <= age < 0 else float(active)
+        for i, track in enumerate(self.echoes):
+            if self.tick > track.duration:
+                continue
+            p = track.poses[self.tick - 1]
+            x, y = 1280 - p.x, 115 + (640 - p.y) * 0.47
+            self.reflections.append(Reflection(x, y, -p.bank, i + 1, charge, active))
+            volley = track.volleys.get(self.tick)
+            if active and volley and self.tick >= self._mirror_ready[i]:
+                self._mirror_ready[i] = self.tick + HZ // 2
+                for shot in volley:
+                    self.bullets.append(
+                        Shot(x + p.x - shot.x, y + 16, -shot.vx * 0.4, -shot.vy * 0.32, -2 - i)
+                    )
+                self.events.append(Event("mirror", x, y, i + 1))
+
     def _hazards(self) -> None:
         x, y = self.pilot.x, self.pilot.y
+        damage = ""
         for shot in self.bullets:
             shot.advance()
             if shot.inside(x, y, COCKPIT + 5):
-                self.outcome = "hit"
+                damage = "hit"
         self.bullets = [s for s in self.bullets if -10 <= s.x <= 1290 and 0 <= s.y <= 730]
         for f in self.fighters:
             if hypot(f.x - x, f.y - y) <= 18 + COCKPIT:
-                self.outcome = "hit"
+                damage = "hit"
         if self.beam and self.beam.touches(self.pilot):
-            self.outcome = "beam"
+            damage = "beam"
+        if (
+            self.hunter
+            and self.hunter.active
+            and hypot(self.hunter.x - x, self.hunter.y - y) <= self.hunter.radius + COCKPIT
+        ):
+            damage = "strike"
+        if damage and not self.invulnerable:
+            if self.shields:
+                self.shields -= 1
+                self.invulnerable = SHIELD_GRACE
+                self.events.append(Event("shield", x, y, 0))
+            else:
+                self.outcome = damage

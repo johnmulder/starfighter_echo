@@ -192,7 +192,14 @@ class Cinema:
                     c.line((sx, sy), (sx + 6 * scale, sy - scale), tint(GOLD, 1 - age / 0.6), 2)
 
     def carrier(
-        self, t: float, y: float, spread: float = 1, blast: float = 0, sync: float = 0
+        self,
+        t: float,
+        y: float,
+        spread: float = 1,
+        blast: float = 0,
+        sync: float = 0,
+        *,
+        turret: bool = True,
     ) -> None:
         c = self.c
         for sign, side in ((-1, "l"), (1, "r")):
@@ -222,6 +229,8 @@ class Cinema:
             c.glow(640, y, 142, (255, 136, 21))
             c.disc(640, y, 18, WHITE)
         # Opening the armor doesn't disable the independently destructible sweep turret.
+        if not turret:
+            return
         c.img(sprite("turret"), 640, y + 90)
         c.glow(640, y + 90, 105, (223, 58, 9))
         for i in range(3):
@@ -461,6 +470,14 @@ class Cinema:
     def draw(
         self, clip: str, elapsed: float, tracks: tuple[Track, ...] = (), side: str | None = None
     ) -> None:
+        if clip not in STILLS:
+            from .films import STILLS as film_stills
+            from .films import draw_film
+
+            if self.settings.reduced:
+                elapsed = film_stills[clip][bisect_right(TIMES[clip], elapsed) - 1]
+            draw_film(self, clip, elapsed)
+            return
         t = elapsed
         if self.settings.reduced:
             t = (

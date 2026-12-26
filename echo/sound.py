@@ -198,6 +198,17 @@ class Audio:
 
         for event in game.events:
             kind = event.kind
+            if kind in ("hunter", "mirror", "shield", "strike"):
+                cue = {
+                    "hunter": "lock",
+                    "mirror": "bullet",
+                    "shield": "relay",
+                    "strike": "destroy",
+                }[kind]
+                if game.tick >= self.next_cue.get(kind, 0):
+                    self._play(cue, event.x, 0.85)
+                    self.next_cue[kind] = game.tick + HZ // 5
+                continue
             if kind == "fade":
                 mixer.Channel(event.owner).fadeout(30)
             elif kind == "destroy":

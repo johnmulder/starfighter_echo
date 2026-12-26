@@ -3,6 +3,7 @@
 import os
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter, sleep
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -14,7 +15,7 @@ from echo.dialogue import VOICES
 from echo.graphics import SIZE
 
 
-def main() -> None:
+def main(profile: Path, smoke: bool = False) -> None:
     pg.mixer.pre_init(44100, -16, 2, 512)
     pg.init()
     pg.display.set_caption("Starfighter Echo")
@@ -22,10 +23,9 @@ def main() -> None:
     unit = max(1, min(80, (width - 48) // 16, (height - 90) // 9))
     window = pg.display.set_mode((16 * unit, 9 * unit), pg.RESIZABLE)
     source = pg.Rect((0, 0), SIZE)
-    game = App(Path.home() / "Library" / "Application Support" / "Starfighter Echo")
+    game = App(profile)
     before = perf_counter()
     deadline = before
-    smoke = "--smoke-test" in sys.argv
     if smoke:
         game.settings.story = True
         if game.audio.enabled and game.audio.voices.keys() != VOICES.keys():
@@ -35,9 +35,14 @@ def main() -> None:
         now = perf_counter()
         dest = source.fit(window.get_rect())
         if smoke:
-            if frame in (3, 9):
+            if frame == 1:
+                pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_DOWN))
+                pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_DOWN))
+            if frame == 4 and game.page != "campaign":
+                raise RuntimeError("Campaign menu failed")
+            if frame in (2, 4, 9):
                 pg.event.post(pg.event.Event(pg.KEYDOWN, key=game.settings.keys[4]))
-            if frame == 5:
+            if frame in (3, 5):
                 pg.event.post(pg.event.Event(pg.KEYUP, key=game.settings.keys[4]))
             if frame == 6:
                 if game.page != "story" or game.story.clip != "intro":
@@ -80,6 +85,10 @@ def main() -> None:
 
 if __name__ == "__main__":
     try:
-        main()
+        if "--smoke-test" in sys.argv:
+            with TemporaryDirectory() as folder:
+                main(Path(folder), smoke=True)
+        else:
+            main(Path.home() / "Library" / "Application Support" / "Starfighter Echo")
     finally:
         pg.quit()

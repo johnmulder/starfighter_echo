@@ -27,6 +27,8 @@ class Settings:
     trails: int = 8
     reduced: bool = False
     story: bool = True
+    auto_fire: bool = False
+    difficulty: int = 1
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
@@ -46,6 +48,9 @@ class Settings:
                 )
                 or type(s.reduced) is not bool
                 or type(s.story) is not bool
+                or type(s.auto_fire) is not bool
+                or type(s.difficulty) is not int
+                or s.difficulty not in range(3)
                 or not all(type(getattr(s, k)) is int and 0 <= getattr(s, k) <= 10 for k in LEVELS)
             ):
                 return cls()
@@ -103,7 +108,7 @@ class Controls:
         return Input(
             int(self.down("right")) - self.down("left"),
             int(self.down("down")) - self.down("up"),
-            self.down("fire"),
+            self.settings.auto_fire or self.down("fire"),
             self.down("focus"),
             self.down("rewind"),
         )

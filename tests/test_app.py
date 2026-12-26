@@ -1,6 +1,5 @@
 """Exercise the same event and display paths as the desktop app, without a window."""
 
-from collections.abc import Iterator
 from pathlib import Path
 
 import pygame as pg
@@ -17,20 +16,8 @@ from echo.story import ANSWER, LINES, PROLOGUE, TIMES, UNLOCK
 from tests.test_sim import winning_game
 
 
-@pytest.fixture(scope="module", autouse=True)
-def desktop() -> Iterator[None]:
-    with pytest.MonkeyPatch.context() as env:
-        env.setenv("SDL_VIDEODRIVER", "dummy")
-        env.setenv("SDL_AUDIODRIVER", "dummy")
-        pg.mixer.pre_init(44100, -16, 2, 512)
-        pg.init()
-        pg.display.set_mode((1280, 720))
-        yield
-        pg.quit()
-
-
 @pytest.fixture
-def app(tmp_path: Path) -> App:
+def app(tmp_path: Path, desktop: None) -> App:
     return App(tmp_path)
 
 
@@ -295,6 +282,8 @@ def test_story_animation_and_reduced_motion(app: App, clip: str) -> None:
         frame = app.draw().subsurface(pg.Rect(px(0, 64), px(1280, 458)))
         return pg.image.tobytes(pg.transform.smoothscale(frame, (160, 57)), "RGB")
 
+    app.progress.cleared = 5
+    app.progress.endings = ["burn", "keep"]
     app.start_story(clip, "chapters")
     for beat in range(len(LINES[clip])):
         assert app.page == "story" and app.story.beat == beat
@@ -441,6 +430,8 @@ def test_every_caption_has_a_recording_that_fits(app: App) -> None:
             limits[SCRIPT[name]] = times[i + 1] - times[i]
     limits[SCRIPT["mara_clear"]] -= 0.5
     limits[SCRIPT["mara_relief"]] = TIMES["home"][4] - ANSWER
+    for name in ("kit_homeward", "kit_many"):
+        limits[SCRIPT[name]] = limits[SCRIPT["kit_end"]]
     for branch in ("left", "right", "unarmed", "longer", "missed"):
         limits[SCRIPT["mara_" + branch]] = limits[SCRIPT["mara_plan"]]
     for line, sample in voices.items():
