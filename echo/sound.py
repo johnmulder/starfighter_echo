@@ -4,9 +4,11 @@ from pathlib import Path
 
 from pygame import mixer
 
+from .dialogue import VOICES
 from .sim import HZ, Game
 
 _BANK = Path(__file__).parent / "assets" / "audio"
+_SPEECH = _BANK.parent / "voices"
 _PARTS = ("pulse", "echo1", "echo2", "echo3")
 _GAIN = {
     "engine": 0.15,
@@ -29,25 +31,70 @@ _GAIN = {
     "won": 0.79,
 }
 _ENGINE = len(_PARTS)
+_VOICE = _ENGINE + 1
 
 
 class Audio:
     def __init__(self) -> None:
         self.enabled = mixer.get_init() is not None
         self.bank: dict[str, mixer.Sound] = {}
+        self.voices: dict[tuple[str, str], mixer.Sound] = {}
+        self._line: tuple[str, str] | None = None
+        self._duck = 0.0
         self.next_cue: dict[str, int] = {}
         if self.enabled:
             mixer.set_num_channels(24)
-            mixer.set_reserved(_ENGINE + 1)
+            mixer.set_reserved(_VOICE + 1)
             for name in (*_PARTS, *_GAIN):
                 suffix = ".mp3" if name in _PARTS else ".flac"
                 self.bank[name] = mixer.Sound(_BANK / (name + suffix))
-            self.mix(0.6, 0.7)
+            for line, stem in VOICES.items():
+                path = _SPEECH / (stem + ".flac")
+                if path.is_file():
+                    self.voices[line] = mixer.Sound(path)
+        self.mix(0.6, 0.7, 0.9)
 
-    def mix(self, music: float, effects: float) -> None:
+    def mix(self, music: float, effects: float, voice: float) -> None:
+        self.music = music
         self.score_volume = music * 0.86
+        self.effects = effects
+        self.voice = voice
+        if not voice:
+            self._duck = 0
+        if self.enabled:
+            mixer.Channel(_VOICE).set_volume(voice)
+            self._levels()
+
+    def _levels(self) -> None:
+        music = self.music * (1 - 0.50 * self._duck)
+        effects = self.effects * (1 - 0.38 * self._duck)
+        mixer.music.set_volume(music * 0.86)
         for name, sound in self.bank.items():
             sound.set_volume(music * 0.74 if name in _PARTS else effects * _GAIN[name] * 0.95)
+
+    def say(self, line: tuple[str, str] | None) -> None:
+        """Follow a caption once, even when the sample is shorter than its display time."""
+        if not self.enabled or line == self._line:
+            return
+        self._line = line
+        channel = mixer.Channel(_VOICE)
+        if line and self.voice and line in self.voices:
+            channel.play(self.voices[line])
+            channel.set_volume(self.voice)
+        else:
+            channel.stop()
+
+    def update(self, dt: float) -> None:
+        """Lower the backing mix over 60 ms, then ease it back after the last syllable."""
+        if not self.enabled:
+            return
+        if self.voice and mixer.Channel(_VOICE).get_busy():
+            duck = min(1.0, self._duck + dt / 0.06)
+        else:
+            duck = max(0.0, self._duck - dt / 0.35)
+        if duck != self._duck:
+            self._duck = duck
+            self._levels()
 
     def score(self, clip: str, seconds: float) -> None:
         """Stream a chapter score separately from the phase-locked gameplay tracks."""
@@ -85,6 +132,9 @@ class Audio:
         if self.enabled:
             mixer.stop()
             mixer.music.stop()
+            self._line = None
+            self._duck = 0
+            self._levels()
 
     def ui(self) -> None:
         if self.enabled:

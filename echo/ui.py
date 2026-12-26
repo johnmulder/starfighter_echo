@@ -181,7 +181,7 @@ class Interface:
             for i, (at, length) in enumerate(SIGNAL):
                 lit = a.settings.reduced or elapsed >= at
                 c.box(945 + i * 44, 563, 76 if length > 1 else 23, 6, GOLD if lit else LINE)
-            if clip == "home" and not a.settings.reduced and elapsed < sum(SIGNAL[-1]):
+            if clip == "home" and story.spoken is None:
                 message = ""
                 c.mono("LISTENING", 236, 617, DIM, 15, tracking=2)
                 c.line((365, 617), (665, 617), LINE)
@@ -304,7 +304,7 @@ class Interface:
             c.mono("KEYBOARD", 682, 152, TEAL, 14, "center")
             c.mono("CONTROLLER", 919, 152, TEAL, 14, "center")
         for i, choice in enumerate(a.options()):
-            y = 191 + i * (43 if bindings else 49)
+            y = 191 + i * 43
             selected = i == a.selection
             a.buttons.append((pg.Rect(px(228, y - 21), px(825, 42)), i))
             if selected:

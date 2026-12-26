@@ -14,7 +14,9 @@ Use the arrow keys to choose **Launch sortie** and tap **Z**. After the opening 
 
 The closing scene uses the paths and timings of the winning flight. You can watch any chapter from **Story scenes** on the main menu. When replayed there, **Porch light** uses your personal best or a prerecorded clear if you haven't won yet.
 
-Scenes advance automatically. Use **Z** or **Right** for the next line, **Left** for the previous line and **Esc** to skip a scene. Switching to another window pauses the scene and music. In **Settings**, enable **Reduced motion** for still shots or turn **Story scenes** off to skip all automatic scenes and radio dialogue.
+Kit and Mara speak in all three scenes, throughout combat and on the retry screen. Captions stay on screen while music and effects dip under the dialogue. Set **Settings → Voice** to adjust speech independently or choose **0%** for captions alone. All dialogue is bundled for offline play.
+
+Scenes advance automatically. Use **Z** or **Right** for the next line, **Left** to hear the previous line again and **Esc** to skip a scene. Switching to another window pauses the scene and audio. In **Settings**, enable **Reduced motion** for still shots or turn **Story scenes** off to skip all automatic scenes and radio dialogue.
 
 ### Flight controls
 
@@ -47,4 +49,4 @@ The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files p
 
 [Art notes](ART.md) include the prompts for the backgrounds and portraits. Run `.venv/bin/python tools/models.py`, `.venv/bin/python tools/cinema_models.py` and `.venv/bin/python tools/model_icon.py` to re-render the gameplay ships, cinematic models and icon. The animated sequences in `echo/cinema.py` follow the dialogue and audio clock in `echo/story.py`.
 
-Each chapter has its own instrumental cue. The flight score uses four synchronized 60-second parts at 120 BPM. Each echo's part drops out when it fades. Music and effects were created with Sound. The font licenses for Barlow, Tomorrow and IBM Plex Mono are in `echo/assets/fonts`.
+Each chapter has its own instrumental cue. The flight score uses four synchronized 60-second parts at 120 BPM. Each echo's part drops out when it fades. The voices, music and effects were generated with Sound. Each script entry in `echo/dialogue.py` matches a mono FLAC recording in `echo/assets/voices`. The voice takes were edited for timing, tone and level. The font licenses for Barlow, Tomorrow and IBM Plex Mono are in `echo/assets/fonts`.

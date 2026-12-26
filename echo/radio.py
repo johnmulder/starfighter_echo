@@ -1,5 +1,6 @@
 """Short transmissions tied to live flights. Only Kit remembers earlier attempts."""
 
+from .dialogue import SCRIPT
 from .sim import HZ, Game, Track
 
 type Line = tuple[str, str]
@@ -24,15 +25,15 @@ class Radio:
             if any(track is echo for echo in game.echoes)
         ]
         if len(game.echoes) == 3:
-            self._say(game, "formation", "KIT", "Four of me. Let’s make this one count.")
+            self._say(game, "formation", SCRIPT["kit_formation"])
 
-    def _say(self, game: Game, event: str, speaker: str, text: str) -> None:
+    def _say(self, game: Game, event: str, line: Line) -> None:
         if event in self._heard:
             return
         self._heard.add(event)
         # A short track can fade just after the relays sync. Give both calls time to read.
         start = max(game.tick, self._lines[-1][0]) if self._lines else game.tick
-        self._lines.append((start + 3 * HZ, (speaker, text)))
+        self._lines.append((start + 3 * HZ, line))
 
     def message(self, game: Game) -> Line | None:
         if game.outcome != "flying":
@@ -47,36 +48,36 @@ class Radio:
             return
         for event in game.events:
             if event.kind == "unlock":
-                self._say(game, "sync", "KIT", "Mara, we’ve got an opening!")
+                self._say(game, "sync", SCRIPT["kit_opening"])
             elif event.kind == "fade":
                 echo = game.echoes[event.owner - 1]
                 cause = next((why for track, why in self._endings if track is echo), None)
                 if cause == "beam" and not game.turret_hp:
                     self._heard.add("fade")
-                    self._say(game, "beam", "KIT", "I saved him from the beam. He faded anyway.")
+                    self._say(game, "beam", SCRIPT["kit_beam"])
                 elif cause == "rewind":
-                    self._say(game, "fade", "KIT", "That’s where I chose to rewind.")
+                    self._say(game, "fade", SCRIPT["kit_rewound"])
                 elif cause in ("beam", "hit"):
-                    self._say(game, "fade", "KIT", "That’s where I died on that flight.")
+                    self._say(game, "fade", SCRIPT["kit_death"])
                 else:
-                    self._say(game, "fade", "KIT", "That’s as far as that echo goes.")
+                    self._say(game, "fade", SCRIPT["kit_fade"])
 
     def _loss(self, game: Game) -> Line:
         if game.outcome == "timeout":
-            return "MARA", "Kit, the main gun’s firing—"
+            return SCRIPT["mara_timeout"]
         if game.outcome == "rewind":
             if not game.track.volleys:
-                return "KIT", "No shots on that pass. My echo won’t fire."
+                return SCRIPT["kit_unarmed"]
             if game.opened:
-                return "KIT", "I know when the armor opens. I can be ready."
+                return SCRIPT["kit_ready"]
             if game.stats[0].left or game.stats[0].right:
-                return "KIT", "If I keep that pass, I can take the other wing."
-            return "KIT", "Mara won’t remember that pass. I will."
+                return SCRIPT["kit_keep"]
+            return SCRIPT["kit_alone"]
         if "death" not in self._heard:
             self._heard.add("death")
-            return "KIT", "I felt that. How am I still here?"
+            return SCRIPT["kit_alive"]
         if game.outcome == "beam":
-            return "MARA", "The sweep caught you. Kit, do you read me?"
+            return SCRIPT["mara_sweep"]
         if game.opened:
-            return "MARA", "The core’s open. Kit? I’ve lost your signal."
-        return "MARA", "I saw your light go out. Kit, come in."
+            return SCRIPT["mara_lost"]
+        return SCRIPT["mara_dark"]

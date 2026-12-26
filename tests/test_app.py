@@ -8,10 +8,12 @@ import pytest
 
 from echo.app import App
 from echo.controls import Settings
+from echo.dialogue import SCRIPT
 from echo.graphics import SIZE, px
 from echo.replay import Replay
 from echo.sim import HZ, Game, Input
-from echo.story import BEAT, LINES
+from echo.sound import _VOICE
+from echo.story import ANSWER, BEAT, LINES, SIGNAL
 from tests.test_sim import winning_game
 
 
@@ -404,3 +406,82 @@ def test_ending_stops_at_the_blast_even_with_a_longer_echo(app: App) -> None:
     before = pg.image.tobytes(app.draw(), "RGB")
     del center.track.poses[game.tick + 1 :]
     assert pg.image.tobytes(app.draw(), "RGB") == before
+
+
+def test_every_caption_has_a_recording_that_fits(app: App) -> None:
+    voices = app.audio.voices
+    assert len(voices) == len(SCRIPT) and voices.keys() == set(SCRIPT.values())
+    limits = {line: BEAT[clip] for clip, lines in LINES.items() for line in lines}
+    limits[SCRIPT["mara_clear"]] -= 0.5
+    limits[SCRIPT["mara_relief"]] -= sum(SIGNAL[-1])
+    for branch in ("left", "right", "unarmed", "longer", "missed"):
+        limits[SCRIPT["mara_" + branch]] = BEAT["echo"]
+    for line, sample in voices.items():
+        assert 0.5 < sample.get_length() < limits.get(line, 3), line
+
+
+def test_speech_follows_skips_and_leaves_the_beacon_unanswered(app: App) -> None:
+    channel = pg.mixer.Channel(_VOICE)
+    app.start_story("intro", "chapters")
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_light"]]
+    tap(app, pg.K_RIGHT)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["kit_porch"]]
+    channel.stop()  # The take ended before its caption. It must not restart.
+    app.advance(0.1)
+    assert not channel.get_busy()
+    tap(app, pg.K_LEFT)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_light"]]
+    tap(app, pg.K_ESCAPE)
+    assert not channel.get_busy()
+    app.start_story("home", "chapters")
+    assert not channel.get_busy()
+    app.advance(0.5)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_clear"]]
+    app.advance(ANSWER - 0.5 + sum(SIGNAL[-1]) - 0.01)
+    assert not channel.get_busy()
+    app.advance(0.02)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_relief"]]
+    app.advance(10)
+    assert not channel.get_busy()
+
+
+def test_retry_and_flight_calls_share_one_reserved_channel(app: App) -> None:
+    channel = pg.mixer.Channel(_VOICE)
+    app.launch()
+    key(app, pg.K_r)
+    app.advance(0.6)
+    assert app.transitioning and not channel.get_busy()
+    app.advance(0.5)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["kit_unarmed"]]
+    tap(app, pg.K_z)
+    app.advance(3 * BEAT["echo"])
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_unarmed"]]
+    tap(app, pg.K_ESCAPE)
+    assert not channel.get_busy()
+    app.advance(0.6)
+    for _ in range(32):
+        app.audio.cue("fire", 640, 0.1)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["kit_rewound"]]
+    tap(app, pg.K_ESCAPE)
+    assert app.page == "pause"
+    app.activate("Settings")
+    app.selection = app.options().index("Story scenes")
+    app.adjust(1)
+    assert not channel.get_busy()
+
+
+def test_voice_level_and_music_recovery(app: App) -> None:
+    app.settings.voice = 0
+    app.mix()
+    app.start_story("intro", "chapters")
+    app.advance(0.1)
+    assert app.story.line == SCRIPT["mara_light"] and not pg.mixer.Channel(_VOICE).get_busy()
+    normal = pg.mixer.music.get_volume()
+    app.settings.voice = 9
+    app.mix()
+    tap(app, pg.K_RIGHT)
+    app.advance(0.1)
+    assert 0 < pg.mixer.music.get_volume() < normal
+    pg.mixer.Channel(_VOICE).stop()
+    app.advance(0.5)
+    assert pg.mixer.music.get_volume() == normal

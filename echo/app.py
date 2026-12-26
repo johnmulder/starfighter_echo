@@ -17,6 +17,7 @@ from .ui import Interface
 OPTIONS = (
     "Music",
     "Sound effects",
+    "Voice",
     "Camera shake",
     "Flashes",
     "Flight trails",
@@ -65,13 +66,17 @@ class App:
         self.buttons: list[tuple[pg.Rect, int]] = []
 
     def mix(self) -> None:
-        self.audio.mix(self.settings.music / 10, self.settings.effects / 10)
+        self.audio.mix(
+            self.settings.music / 10, self.settings.effects / 10, self.settings.voice / 10
+        )
 
     @property
     def transitioning(self) -> bool:
         return self.page_time < TRANSITION.get(self.page, 0)
 
     def goto(self, page: str, index: int = 0) -> None:
+        if self.page == "lost":
+            self.audio.say(None)
         self.page = page
         self.selection = index
         self.page_time = self.idle = self.accumulator = 0
@@ -101,8 +106,11 @@ class App:
         self.scene.reset()
         self.goto("play")
         self.audio.start(self.game)
+        if self.settings.story:
+            self.audio.say(self.radio.message(self.game))
 
     def finish(self) -> None:
+        self.audio.say(None)
         # A quick relaunch while still holding Rewind must not end the new flight.
         rewind = ACTIONS.index("rewind")
         self.controls.held.discard(self.settings.keys[rewind])
@@ -127,6 +135,8 @@ class App:
             self.page_time = 1
         if self.page == "won" and self.settings.story:
             self.start_story("home", "won")
+        elif self.page == "lost" and self.settings.story:
+            self.audio.say(self.radio.loss)
 
     def start_story(self, clip: str, destination: str) -> None:
         if destination != "chapters":
@@ -220,6 +230,9 @@ class App:
                 if self.game.outcome != "flying":
                     self.finish()
                     break
+            if self.page == "play" and self.settings.story:
+                self.audio.say(self.radio.message(self.game))
+        self.audio.update(dt)
 
     def event(self, e: pg.event.Event) -> None:
         if e.type == pg.QUIT:
@@ -431,6 +444,8 @@ class App:
     def adjust(self, amount: int) -> None:
         if OPTIONS[self.selection] == "Story scenes":
             self.settings.story = not self.settings.story
+            if not self.settings.story:
+                self.audio.say(None)
         elif self.selection == len(LEVELS):
             self.settings.reduced = not self.settings.reduced
         elif self.selection < len(LEVELS):

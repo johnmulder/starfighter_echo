@@ -10,6 +10,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame as pg
 
 from echo.app import App
+from echo.dialogue import VOICES
 from echo.graphics import SIZE
 
 
@@ -27,6 +28,8 @@ def main() -> None:
     smoke = "--smoke-test" in sys.argv
     if smoke:
         game.settings.story = True
+        if game.audio.enabled and game.audio.voices.keys() != VOICES.keys():
+            raise RuntimeError("The application is missing dialogue recordings")
     frame = 0
     while game.running:
         now = perf_counter()

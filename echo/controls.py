@@ -12,7 +12,7 @@ from .sim import Input
 ACTIONS = ("up", "down", "left", "right", "fire", "focus", "rewind", "pause")
 KEYS = [pg.K_UP, pg.K_DOWN, pg.K_LEFT, pg.K_RIGHT, pg.K_z, pg.K_x, pg.K_r, pg.K_ESCAPE]
 PAD = ["UP", "DOWN", "LEFT", "RIGHT", "B1", "B2", "B3", "B8"]
-LEVELS = ("music", "effects", "shake", "flashes", "trails")
+LEVELS = ("music", "effects", "voice", "shake", "flashes", "trails")
 
 
 @dataclass
@@ -21,6 +21,7 @@ class Settings:
     pad: list[str] = field(default_factory=PAD.copy)
     music: int = 6
     effects: int = 7
+    voice: int = 9
     shake: int = 4
     flashes: int = 4
     trails: int = 8
