@@ -582,6 +582,14 @@ class Game:
                 return "kill"
         return ""
 
+    def accepts_relay(self, side: int, owner: int) -> bool:
+        """Whether this pilot or echo can light this wing on the current tick."""
+        if self.mission == 1:
+            return owner > 0 if side == 0 else owner == 0 and (self.crossed or self.legacy)
+        if self.mission == 2:
+            return owner > 0
+        return True
+
     def _impact(self, shot: Shot) -> str:
         if hit := self._fighter_hit(shot):
             return hit
@@ -597,17 +605,7 @@ class Game:
                 if shot.inside(*point, 36):
                     # Record both sides even on a scouting pass. A switch can
                     # reject the live ship now and accept its echo next time.
-                    if self.mission == 1:
-                        accepted = (
-                            shot.owner > 0
-                            if side == 0
-                            else shot.owner == 0 and (self.crossed or self.legacy)
-                        )
-                    elif self.mission == 2:
-                        accepted = shot.owner > 0
-                    else:
-                        accepted = True
-                    if accepted:
+                    if self.accepts_relay(side, shot.owner):
                         self._last_hit[side] = self.tick
                         self._relay_owner[side] = shot.owner
                     if side == 0:

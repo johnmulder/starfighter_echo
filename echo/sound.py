@@ -144,10 +144,20 @@ class Audio:
             part = mixer.Channel(slot)
             part.set_volume(1)
             part.play(self.bank[_PARTS[slot]])
-        engine = mixer.Channel(_ENGINE)
-        engine.set_volume(1)
-        engine.play(self.bank["engine"], loops=-1)
+        self._engine()
         self._play("start")
+
+    def _engine(self, muted: bool = False) -> None:
+        engine = mixer.Channel(_ENGINE)
+        engine.set_volume(0 if muted else 1)
+        engine.play(self.bank["engine"], loops=-1)
+
+    def practice(self, game: Game) -> None:
+        """Keep combat cues live without restarting the score midway through a bar."""
+        if self.enabled:
+            self.stop()
+            self.next_cue.clear()
+            self._engine(game.opened is not None and game.tick - game.opened < HZ // 2)
 
     def pause(self, paused: bool) -> None:
         if self.enabled:
@@ -190,7 +200,9 @@ class Audio:
 
         if game.outcome != "flying":
             mixer.fadeout(100)
-            self._play({"won": "won", "rewind": "rewind"}.get(game.outcome, "death"))
+            self._play(
+                {"won": "won", "sector": "won", "rewind": "rewind"}.get(game.outcome, "death")
+            )
             return
 
         if game.opened is not None and game.tick == game.opened + HZ // 2:

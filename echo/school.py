@@ -199,6 +199,7 @@ def _demo(ui: "Interface") -> None:
     x = c.key(ui.key("left") + " / " + ui.key("right"), x, 689, "Seek 2 s")
     x = c.key(ui.key("focus"), x, 689, "Next cue")
     x = c.key(ui.key("rewind"), x, 689, "Restart")
+    x = c.key(ui.key("up"), x, 689, "Timeline")
     c.key(ui.key("pause"), x, 689, "Back")
     if x < 855:
         c.mono("PAUSED" if demo.paused else "INSTRUCTOR REPLAY", 1231, 689, TEAL, 14, "right")
@@ -235,6 +236,8 @@ def _result(ui: "Interface") -> None:
         15,
     )
     ui.footer(True)
+    if not drill:
+        c.key(ui.key("rewind"), 928, 664, "Review flight")
 
 
 def _playtests(ui: "Interface") -> None:

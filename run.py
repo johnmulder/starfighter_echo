@@ -72,6 +72,17 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if not game.challenges.mode or game.page != "play" or not game.game.tick:
                     raise RuntimeError("Daily challenge launch failed")
+                game.advance(60)
+                game.handle("rewind")
+                game.draw()
+                game.handle("focus")
+                game.draw()
+                if game.page != "timeline":
+                    raise RuntimeError("Replay timeline failed")
+                game.handle("rewind")
+                game.draw()
+                if game.page != "takeover" or game.game.outcome == "flying":
+                    raise RuntimeError("Replay takeover failed")
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
@@ -85,7 +96,7 @@ def main(profile: Path, smoke: bool = False) -> None:
             break
         game.advance(min(now - before, 0.1))
         before = now
-        pg.mouse.set_visible(game.page != "play")
+        pg.mouse.set_visible(game.page not in ("play", "takeover"))
         screen = game.draw()
         if dest.w and dest.h:
             if dest.size != window.get_size():

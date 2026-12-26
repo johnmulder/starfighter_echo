@@ -310,7 +310,9 @@ def other_lane(side: str) -> str:
     return "right" if side == "left" else "left"
 
 
-def plan_hint(g: Game, *, last: bool = False, fire: str = "Z", auto: bool = False) -> str:
+def plan_hint(
+    g: Game, *, last: bool = False, fire: str = "Z", auto: bool = False, takeover: bool = False
+) -> str:
     """The next action for the current ship, taking account of time already spent linked."""
     start = g.tick + 1 - g.sync
     wing = coverage(g.echoes, start)
@@ -347,9 +349,17 @@ def plan_hint(g: Game, *, last: bool = False, fire: str = "Z", auto: bool = Fals
         return (
             "Focus fire on the turret." if g.turret_hp else "Keep firing. Hold Focus on the core."
         )
+    if takeover:
+        # The formation is fixed here. Never suggest saving or replacing a recording.
+        if g.mission == 1 and not g.legacy and not g.crossed and g.tick >= g.cross_end:
+            return "Light missed. Take control before the long light."
+        if g.mission == 2 and not paired_window(g.echoes, start):
+            return "Practice your aim. Linking needs two recorded wings."
+        if not wing or (g.mission == 1 and not coverage(g.echoes, start, "left")):
+            return "Practice holding a wing. Your recordings stay fixed."
     if g.mission == 1:
         if left := coverage(g.echoes, start, "left"):
-            if not g.crossed:
+            if not g.crossed and not (takeover and g.legacy):
                 if g.tick >= g.cross_end:
                     return "Missed the light. Rewind and keep your left echo."
                 if g.pilot.x >= CROSS_X:

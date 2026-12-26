@@ -11,14 +11,32 @@ Choose **Flight Academy** on the title screen or press **X** on the Split Gate f
 | Flight controls | Move the white cockpit diamond into the ring. Hold Focus and fire together for one second. |
 | Record a wing | Fire under the left relay as it opens at 16 seconds. Hold **R** to rewind once the recording can hold the relay. |
 | Link the relays | Choose **Save echo & link** to fly alongside your own recording. Hold the right relay while the echo holds the left. Starting this lesson directly provides an instructor recording if you haven't saved one this session. |
-| Watch demonstration | Follow both flights from the first shot to the exposed core. **X** pauses at the next maneuver, **Z** plays or pauses, **Left / Right** seek two seconds and **R** returns to the start. This annotated replay is silent. Reduced motion starts it paused. |
+| Watch demonstration | Follow both flights from the first shot to the exposed core. **X** pauses at the next maneuver, **Z** plays or pauses, **Left / Right** seek two seconds and **R** returns to the start. Press **Up** for the current flight's timeline, then **R** to take control. |
 | Practice simulator | Pick any of the five encounters, including missions you haven't reached yet. Change difficulty with **Left / Right** and formation with **X**. Use prepared recordings or start empty. Last Light also offers a silent recording. Pause to reset the starting formation or change encounters. |
 
 Lessons shield you from damage and remember completion on this Mac. Practice uses the selected combat rules with unlimited retries. Training does not change campaign unlocks, best flights, story memories or rewind counts.
 
 **After a flight ends**, press **X** on the retry screen for **Flight analysis**. Inspect the last frame, incoming threat, shots fired, hits and best relay overlap. The next-flight advice follows the highlighted save, discard or replacement action. **Esc** returns to that selection. Repeating the same mistake can trigger an extra tip. Toggle **Settings → Adaptive hints** to control those tips independently of warnings and radio captions.
 
-### Run a local playtest
+## Replay and tactical planning
+
+**Try a different dodge.** Press **R** on the retry screen to replay the last three seconds at half speed. The final frame marks the cockpit and names the threat. Press **X** to open the timeline, **Left** to jump to an earlier event, then **R** to take control. The original flight and your selected retry action stay intact.
+
+| View | Default controls |
+| --- | --- |
+| Replay | **Z** plays or pauses. Tap **Left / Right** to step one simulation tick, or hold to scrub. **Up / Down** isolate ships. **X** opens the timeline. **R** takes control. |
+| Timeline | **Left / Right** jump between events. Triangles mark threats, diamonds mark damage and circles mark relay or echo events. Click a marker to jump directly to it. Use **Up / Down** and **Z** to play, change speed, plot routes, compare clears or take control. |
+| Takeover | Fly normally. **R** retries from the same moment. **Esc** pauses and lets you return to the replay. Selecting the final frame starts practice one tick before the outcome. |
+| Squadron paths | **Z** plays or pauses the combined routes. **Up / Down** isolate a pilot or recording. Gold intervals mark relay coverage. **X** cycles normal, half and quarter speed. |
+| Compare clears | Both sides use the same clock. **Z** plays or pauses, **Left / Right** scrub, **X** changes speed and **Up / Down** cycle available alternatives. The faster flight holds its final frame. |
+
+Press **Esc** to go back. You can also drag the bottom time bar. Replays are silent and open paused with **Reduced motion**. Live takeovers keep the engine and combat sounds. A takeover cannot spend rewinds or spares, unlock rewards, change your story, replace an echo or write a guest attempt. Survival reviews cover the final sector and practice ends at its boundary.
+
+**Plan the next formation.** Highlight a save, discard or replacement on the retry screen. Press **X** for analysis, then **R** to see the proposed lineup before committing. Inspect where each recording fires and fades. Preview tracers ignore collisions, so an escort can still intercept a shot on the next flight. A completed replay uses relay hits accepted during that battle.
+
+**Compare two strategies.** After a win, open **Review flight → X → Compare clears**. Campaign saves keep one distinct alternate clear beside each best (`.alternate.gz`). A faster clear moves the former best to this slot. You can also win a takeover or press **R** after a simulator clear to compare practice flights. Up to two distinct practice clears for the latest encounter stay in memory during the profile session. Comparisons require the same mission, difficulty, rules and seed. See the [implementation plan and checks](TACTICS.md).
+
+## Run a local playtest
 
 Choose **Flight Academy → Playtests → Start guest session** with the participant's consent. The guest starts with default controls, Arcade difficulty and a fresh campaign. The title screen shows when reporting is active. Choose **End playtest → Finish session** to restore the usual profile and open the report. The guest's temporary saves are removed at session end. Closing the game during a flight records an incomplete attempt.
 
@@ -88,7 +106,7 @@ Scenes advance automatically. Use **Z** or **Right** for the next line, **Left**
 
 **Next flight.** The gold marks on an echo's bar show when it hit a relay. An **L** or **R** means it can hold that wing for the required half second, including shots still in flight when it disappears. Take the opposite wing. Hit both relays together for half a second, then shoot the center core until it breaks. Stay alive and finish before 60 seconds. Each echo repeats its own flight and shots. It disappears at the original endpoint even if you prevent the attack that killed it. It cannot intercept enemy fire. If all three slots are full, choose an echo to replace or discard your latest flight.
 
-**After a clear.** Review the flight with Z to play or pause, Left and Right to scrub, Up and Down to isolate ships, and Esc to return. Your fastest clear is saved automatically, with fewer echoes breaking ties. Saves live in `~/Library/Application Support/Starfighter Echo/`.
+**After a clear.** Choose **Review flight** for [replay and tactical planning](#replay-and-tactical-planning). Your fastest clear is saved automatically, with fewer echoes breaking ties. Saves live in `~/Library/Application Support/Starfighter Echo/`.
 
 **Settings** lets you adjust the mix, shake, flashes, trails and reduced motion. Choose **Remap controls**, pick the keyboard or controller column, select an action and press its new binding. Conflicting bindings swap. SDL joysticks and controllers are optional. By default, use the stick or D-pad, the first three buttons and Start (button 8 on unmapped sticks).
 
@@ -119,7 +137,7 @@ The included app runs on its own. For source changes, use Python 3.13, uv and Ma
 - `make install-dev` installs the locked project environment.
 - `make play` starts the game from source.
 - `make check` runs Ruff, strict mypy and pytest, including all 15 mission and difficulty combinations, keyboard navigation, both endings, challenge runs and every daily objective across the tested seeds.
-- `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch, firing, first Academy lesson and daily challenge with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
+- `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch, firing, first Academy lesson, daily challenge, replay timeline and takeover with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
 
 The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
 

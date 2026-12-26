@@ -214,6 +214,13 @@ class Academy:
         elif self.demo:
             if action == "fire":
                 self.demo.toggle()
+            elif action == "up":
+                self.demo.paused = True
+                flight = self.demo.clear if self.demo.game.echoes else self.demo.recording
+                a.open_replay(flight.replay)
+                assert a.tactics
+                a.tactics.scrub(self.demo.game.tick)
+                a.goto("timeline")
             elif action in ("left", "right"):
                 self.demo.paused = True
                 self.demo.seek(self.demo.tick + delta * 2 * HZ)

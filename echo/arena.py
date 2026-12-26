@@ -273,3 +273,4 @@ def results(ui: "Interface") -> None:
             c.text(value, 1196, y, 21, WHITE, "display", "right", max_w=467)
         c.text(note, 531, 540, 20, WHITE, max_w=663)
     ui.footer(True)
+    c.key(ui.key("rewind"), 928, 664, "Review flight" if won else "Slow replay")

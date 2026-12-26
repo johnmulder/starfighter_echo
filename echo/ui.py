@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import arena, challenges, fleet, route, school
+from . import arena, challenges, fleet, review, route, school
 from .academy import PAGES
 from .analysis import draw_analysis
 from .campaign import (
@@ -48,6 +48,9 @@ class Interface:
     def draw(self) -> None:
         a, c = self.a, self.c
         page = a.page
+        if a.tactics:
+            review.draw(self, a.tactics)
+            return
         if page in challenges.PAGES:
             arena.draw(self)
         elif page in PAGES:
@@ -75,8 +78,6 @@ class Interface:
             else:
                 a.scene.flight(a.game, reference=a.reference)
                 self.hud(a.game)
-        elif page == "review":
-            self.review()
         elif page in ("won", "lost"):
             won = page == "won"
             if a.transitioning:
@@ -457,7 +458,7 @@ class Interface:
 
     def hint(self, g: Game) -> str:
         ch = self.a.challenges
-        if ch.mode and not g.opened:
+        if ch.mode and not self.a.tactics and not g.opened:
             expired = not coverage(g.echoes, g.tick + 1 - g.sync)
             if expired or (g.mission == 1 and not g.crossed and g.tick >= g.cross_end):
                 if ch.spares:
@@ -470,7 +471,11 @@ class Interface:
         ):
             return "Wing guns! Move between the dashed lines."
         return plan_hint(
-            g, last=self.a.rewinds_left == 0, fire=self.key("fire"), auto=self.a.settings.auto_fire
+            g,
+            last=self.a.tactics is None and self.a.rewinds_left == 0,
+            fire=self.key("fire"),
+            auto=self.a.settings.auto_fire,
+            takeover=self.a.tactics is not None,
         )
 
     def hud(self, g: Game) -> None:
@@ -484,15 +489,18 @@ class Interface:
         mode = "PRACTICE" if self.a.academy.practice else f"0{g.mission + 1}"
         status = f"{mode}  /  FLIGHT {self.a.flight_no:02}"
         ch = self.a.challenges
-        if ch.mode == challenges.DAILY:
+        practice = self.a.tactics
+        if practice:
+            status = f"TAKEOVER  /  {MISSIONS[g.mission].name.upper()}  /  UNSCORED"
+        elif ch.mode == challenges.DAILY:
             status = f"DAILY  /  {MISSIONS[g.mission].name.upper()}"
         elif ch.mode == challenges.RUSH:
             status = f"BOSS {g.mission + 1}/5  /  {ch.spares} SPARE  /  {clock(ch.ticks + g.tick)}"
-        if self.a.reference:
+        if self.a.reference and not practice:
             status += f"  /  PB {stamp(self.a.reference.duration)}"
         if g.difficulty == 0:
             status += f"  /  SHIELD {g.shields}"
-        if self.a.rewinds_left is not None:
+        if self.a.rewinds_left is not None and not practice:
             left = self.a.rewinds_left
             status += (
                 "  /  FINAL FLIGHT"
@@ -528,12 +536,15 @@ class Interface:
         c.shade(213, DARK, 0, 671, 1280, 49)
         call = (
             self.a.radio.message(g)
-            if self.a.settings.story and not self.a.academy.practice
+            if not practice and self.a.settings.story and not self.a.academy.practice
             else None
         )
         # During a transmission, reserve the entire left and center for captions.
         # Even long remapped key names cannot push the text off the display.
-        if ch.mode:
+        if practice:
+            end = c.key(self.key("rewind"), 23, 695, "Retry from takeover")
+            c.key(self.key("pause"), end, 695, "Pause / leave")
+        elif ch.mode:
             if ch.mode == challenges.DAILY:
                 daily = ch.daily
                 c.mono(
@@ -697,7 +708,8 @@ class Interface:
                 c.mono("KIT  /  FLIGHT LOG", 88, y - 17, TEAL, 13)
             c.text(message, 88, min(y + 6, 609), 18, WHITE, max_w=540)
         self.footer()
-        c.key(self.key("focus"), 882, 664, "Flight analysis")
+        end = c.key(self.key("focus"), 713, 664, "Flight analysis")
+        c.key(self.key("rewind"), end, 664, "Slow replay")
 
     def debrief(self) -> None:
         a, c = self.a, self.c
@@ -769,31 +781,3 @@ class Interface:
                 c.mono(str(n), x, y, WHITE, 20)
         c.text("Relay, turret and core columns count hits.", 622, 561, 17, DIM)
         self.footer(True)
-
-    def review(self) -> None:
-        a, c = self.a, self.c
-        pb = a.playback
-        assert pb
-        g = pb.game
-        reference = a.reference if a.parent in ("won", "results") else None
-        a.scene.flight(g, solo=a.solo, reference=reference)
-        c.shade(225, DARK, 0, 0, 1280, 63)
-        c.mono("REPLAY   /   " + ("PLAYING" if a.playing else "PAUSED"), 44, 32, TEAL, 16)
-        if reference and a.solo in (-1, 0):
-            c.mono("PB " + stamp(reference.duration) + " s", 325, 32, GOLD, 15)
-        ship = "All ships" if a.solo < 0 else "Pilot" if a.solo == 0 else f"Echo {a.solo}"
-        c.text(
-            ship.upper(), 640, 31, 24, WHITE if a.solo < 0 else ECHO[a.solo], "display", "center"
-        )
-        c.mono(
-            stamp(g.tick) + " / " + stamp(pb.replay.duration) + " s", 1230, 31, WHITE, 16, "right"
-        )
-        c.shade(230, DARK, 0, 644, 1280, 76)
-        c.box(48, 659, 1184, 3, LINE)
-        x = 1184 * g.tick / pb.replay.duration
-        c.box(48, 659, x, 3, TEAL)
-        c.diamond(48 + x, 660, 6, WHITE)
-        end = c.key(self.key("fire"), 48, 692, "Play / pause")
-        end = c.key(self.key("left") + " / " + self.key("right"), end, 692, "Scrub")
-        end = c.key(self.key("up") + " / " + self.key("down"), end, 692, "Isolate ship")
-        c.key(self.key("pause"), end, 692, "Back")

@@ -222,6 +222,7 @@ def draw_analysis(ui: "Interface") -> None:
     c.line((84, 631), (1196, 631), LINE)
     if a.settings.hints and a.rewinds_left != 0 and (hint := a.coach.hint(g)):
         c.mono("COACH", 84, 667, GOLD, 15)
-        c.text(hint, 163, 667, 18, WHITE, max_w=670)
+        c.text(hint, 163, 667, 18, WHITE, max_w=548)
+    c.key(ui.key("rewind"), 737, 667, "Squadron paths")
     key = ui.key("fire") + " / " + ui.key("pause")
     c.key(key, 1134 - 9 * len(key), 667, "Back")

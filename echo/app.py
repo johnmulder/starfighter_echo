@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 import pygame as pg
 
-from . import challenges, hangar
+from . import challenges, compare, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
 from .campaign import ENDINGS, MISSIONS, Progress, best_file, budget
@@ -21,6 +21,7 @@ from .sim import HZ, Game, Track
 from .sound import Audio
 from .story import CHAPTERS, Story
 from .survival import Survival
+from .tactics import Tactics
 from .ui import Interface
 
 OPTIONS = (
@@ -110,6 +111,8 @@ class App:
         self.first_clear = False
         self.record = False
         self.playback: Playback | None = None
+        self.tactics: Tactics | None = None
+        self.practice_wins: list[Replay] = []
         self.playing = True
         self.solo = -1
         self.buttons: list[tuple[pg.Rect, int]] = []
@@ -305,6 +308,8 @@ class App:
         self.coach.record(self.game)
         self.log_activity("finish")
         if self.academy.practice:
+            if self.game.outcome == "won":
+                self.remember_practice(Replay.from_game(self.game))
             self.goto("practice_clear" if self.game.outcome == "won" else "lost")
             if self.settings.reduced:
                 self.page_time = 1
@@ -332,6 +337,12 @@ class App:
                     self.best.save(self.best_path, previous=previous)
                 except OSError:
                     self.problem = "Could not save the replay to disk."
+            if previous and self.best:
+                alternate = previous if self.record else self.latest
+                try:
+                    compare.remember(self.best_path, self.best, alternate)
+                except OSError:
+                    self.problem = "Could not save the alternate replay."
             if self.mission == 2:
                 self.save_memory("recorder")
             self.goto("won")
@@ -431,6 +442,8 @@ class App:
                 self.page_time = 1
 
     def options(self) -> tuple[str, ...]:
+        if self.tactics:
+            return self.tactics.options()
         if self.page in challenges.PAGES:
             return self.challenges.options()
         if self.page in PAGES:
@@ -522,7 +535,9 @@ class App:
         transitioning = self.transitioning
         self.page_time += dt
         self.idle += dt
-        if transitioning and not self.transitioning:
+        if self.tactics:
+            self.tactics.advance(dt)
+        elif transitioning and not self.transitioning:
             self.end_transition()
         elif self.page == "lost" and not transitioning:
             self._shock_remaining = max(0.0, self._shock_remaining - dt)
@@ -541,15 +556,6 @@ class App:
             self.accumulator += dt * HZ
             self.playback.seek(self.playback.game.tick + int(self.accumulator))
             self.accumulator %= 1
-        elif self.page == "review" and self.playback:
-            pb = self.playback
-            dx = int(self.controls.down("right")) - self.controls.down("left")
-            if self.playing or dx:
-                self.accumulator += dt * HZ * (6 if dx else 1)
-                pb.seek(pb.game.tick + (dx or 1) * int(self.accumulator))
-                self.accumulator %= 1
-                if pb.game.tick == pb.replay.duration:
-                    self.playing = False
         elif self.page == "play":
             self.accumulator += dt * HZ
             controls = self.controls.flight()
@@ -596,6 +602,8 @@ class App:
             self.story.paused = e.type == pg.WINDOWFOCUSLOST
             self.audio.pause(self.story.paused)
         if e.type in (pg.WINDOWFOCUSLOST, pg.JOYDEVICEREMOVED):
+            if self.tactics:
+                self.tactics.interrupt()
             if self.academy.demo:
                 self.academy.demo.paused = True
             if self.page == "play":
@@ -658,19 +666,11 @@ class App:
                 else:
                     self.handle("fire")
             return
-        if (
-            e.type == pg.MOUSEBUTTONDOWN
-            and e.button == 1
-            and self.page == "review"
-            and self.playback
-        ):
-            if y > 644 * S:
-                pb = self.playback
-                pb.seek(round((x / S - 48) / 1184 * pb.replay.duration))
-                self.playing = False
-            else:
-                self.handle("fire")
-            return
+        if self.tactics:
+            click = e.type == pg.MOUSEBUTTONDOWN and e.button == 1
+            drag = e.type == pg.MOUSEMOTION and bool(getattr(e, "buttons", (0,))[0])
+            if self.tactics.pointer(x / S, y / S, click, drag):
+                return
         for rect, i in self.buttons:
             if rect.collidepoint(x, y):
                 if self.selection != i:
@@ -686,6 +686,12 @@ class App:
                 break
 
     def handle(self, action: str) -> None:
+        if self.tactics:
+            self.tactics.handle(action)
+            return
+        if action == "rewind" and self.page in ("lost", "analysis", "results", "practice_clear"):
+            self.open_replay(Replay.capture(self.game), instant=self.game.outcome != "won")
+            return
         if self.page in challenges.PAGES and self.challenges.handle(action):
             return
         if self.page in PAGES and self.academy.handle(action):
@@ -736,9 +742,6 @@ class App:
         if self.page == "play":
             if action == "pause":
                 self.goto("pause")
-            return
-        if self.page == "review":
-            self.review_action(action)
             return
         if self.transitioning:
             if self.page != "lost" or len(self.game.echoes) == 3 or self.rewinds_left == 0:
@@ -936,32 +939,14 @@ class App:
         self.save_settings()
         self.audio.ui()
 
-    def open_replay(self, replay: Replay) -> None:
-        self.parent = self.page
-        self.playback = Playback(replay)
-        self.solo = -1
-        self.playing = True
-        self.scene.reset()
-        self.goto("review")
+    def remember_practice(self, new: Replay) -> None:
+        # Only retain two distinct approaches within the current profile session.
+        prior = next((old for old in self.practice_wins if compare.compatible(new, old)), None)
+        self.practice_wins = [new, prior] if prior else [new]
 
-    def review_action(self, action: str) -> None:
-        pb = self.playback
-        assert pb
-        if action == "pause":
-            self.goto(self.parent, pb.game.mission if self.parent in ("campaign", "records") else 0)
-            if self.parent in ("won", "results"):
-                self.selection = self.options().index("Review flight")
-            self.page_time = 1
-        elif action == "fire":
-            if pb.game.tick == pb.replay.duration:
-                pb.seek(0)
-            self.playing = not self.playing
-        elif action in ("left", "right"):
-            pb.seek(pb.game.tick + (1 if action == "right" else -1) * HZ // 4)
-            self.playing = False
-        elif action in ("up", "down"):
-            size = len(pb.replay.echoes) + 2
-            self.solo = (self.solo + 1 + (1 if action == "down" else -1)) % size - 1
+    def open_replay(self, replay: Replay, *, instant: bool = False) -> None:
+        self.playback = Playback(replay)
+        self.tactics = Tactics(self, self.playback, instant=instant)
 
     def draw(self) -> pg.Surface:
         self.buttons.clear()

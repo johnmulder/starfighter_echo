@@ -3,6 +3,7 @@
 import gzip
 import json
 import zlib
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,7 @@ from shutil import copyfile
 from typing import Any
 
 from .sim import HZ, LIMIT, MISSION_IDS, OPEN, Game, Input, Launch, Pose, Track
+from .survival import SectorStart, Survival
 
 MAX_BYTES = 8 * 1024 * 1024
 RULES = 3
@@ -28,6 +30,8 @@ class Replay:
     mission: int = 0
     difficulty: int = 1
     version: int = RULES
+    outcome: str = "won"
+    sector: SectorStart | None = None
 
     @property
     def legacy(self) -> bool:
@@ -37,12 +41,28 @@ class Replay:
     def from_game(cls, game: Game) -> "Replay":
         if game.outcome != "won":
             raise ValueError("only clears can be saved")
+        return cls.capture(game)
+
+    @classmethod
+    def capture(cls, game: Game) -> "Replay":
+        """Review a completed attempt in memory, including the last Survival sector."""
+        if game.outcome == "flying":
+            raise ValueError("the flight is still in progress")
         version = 1 if game.legacy else 2 if game.classic else RULES
         return cls(
-            tuple(game.inputs), game.echoes, game.seed, game.mission, game.difficulty, version
+            tuple(game.inputs),
+            game.echoes,
+            game.seed,
+            game.mission,
+            game.difficulty,
+            version,
+            game.outcome,
+            game.start if isinstance(game, Survival) else None,
         )
 
     def _start(self) -> Game:
+        if self.sector is not None:
+            return Survival.from_start(self.difficulty, self.echoes, self.sector)
         return Game(
             self.echoes,
             self.seed,
@@ -62,6 +82,8 @@ class Replay:
         return self.duration, len(self.echoes)
 
     def save(self, path: Path, *, previous: "Replay | None" = None) -> None:
+        if self.outcome != "won" or self.sector is not None:
+            raise ValueError("only clears can be saved")
         data = {
             "mission": f"{MISSION_IDS[self.mission].removesuffix('-1')}-{self.version}",
             "difficulty": self.difficulty,
@@ -172,18 +194,26 @@ def _read_track(data: dict[str, Any]) -> Track:
     return track
 
 
+def _copy_track(track: Track) -> Track:
+    # The records inside these containers are immutable. Keep projected relay windows too.
+    return deepcopy(
+        track,
+        {
+            id(track.poses): track.poses.copy(),
+            id(track.volleys): track.volleys.copy(),
+            id(track.hits): track.hits.copy(),
+        },
+    )
+
+
 def _snapshot(game: Game) -> Game:
-    # Echo tracks never change. Running history contains immutable records, so
-    # duplicate just its containers and deep-copy the small live battlefield.
-    pilot = game.track
+    # The replay's checkpoints all read the same fixed echoes.
     return deepcopy(
         game,
         {
             id(game.echoes): game.echoes,
             id(game.inputs): game.inputs.copy(),
-            id(pilot): Track(
-                pilot.poses.copy(), pilot.volleys.copy(), pilot.hits.copy(), pilot.cause
-            ),
+            id(game.track): _copy_track(game.track),
         },
     )
 
@@ -193,6 +223,30 @@ class Playback:
         self.replay = replay
         self.game = replay._start()
         self._checkpoints: dict[int, Game] = {}
+
+    def _step(self, game: Game, controls: Input) -> None:
+        game.step(controls)
+        if game.tick % HZ == 0 and game.tick not in self._checkpoints:
+            self._checkpoints[game.tick] = _snapshot(game)
+
+    def frames(self) -> Iterator[Game]:
+        """Scan each tick on a separate board, priming seeks without moving the cursor."""
+        game = self.replay._start()
+        for controls in self.replay.inputs:
+            self._step(game, controls)
+            yield game
+
+    def fork(self) -> Game:
+        """Take control here, or one tick before a terminal impact or clear."""
+        if self.game.outcome == "flying":
+            branch = _snapshot(self.game)
+        else:
+            terminal = self.game
+            # Seeking backwards restores a fresh board, leaving the terminal frame intact.
+            branch = self.seek(terminal.tick - 1)
+            self.game = terminal
+        branch.echoes = tuple(_copy_track(track) for track in branch.echoes)
+        return branch
 
     def seek(self, tick: int) -> Game:
         """Lazy one-second checkpoints bound the cost of scrubbing backwards."""
@@ -204,8 +258,5 @@ class Playback:
             else:
                 self.game = self.replay._start()
         for index in range(self.game.tick, tick):
-            self.game.step(self.replay.inputs[index])
-            now = self.game.tick
-            if now % HZ == 0 and now not in self._checkpoints:
-                self._checkpoints[now] = _snapshot(self.game)
+            self._step(self.game, self.replay.inputs[index])
         return self.game

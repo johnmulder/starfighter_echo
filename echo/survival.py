@@ -1,10 +1,10 @@
 """Endless escort waves. Each completed minute becomes a single new wingman."""
 
 from random import Random
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE
-from .sim import HZ, LANES, LIMIT, Event, Fighter, Game, Input, Track
+from .sim import HZ, LANES, LIMIT, Event, Fighter, Game, Input, Pose, Track
 
 if TYPE_CHECKING:
     from .ui import Interface
@@ -22,6 +22,16 @@ _WAVES = (
 )
 
 
+class SectorStart(NamedTuple):
+    """Only this state and the armed echoes carry across a sector boundary."""
+
+    sector: int
+    pilot: Pose
+    shields: int
+    invulnerable: int
+    kills: int
+
+
 class Survival(Game):
     # The same shot and kill credit rules, without a hidden carrier collision.
     _impact = Game._fighter_hit
@@ -30,7 +40,7 @@ class Survival(Game):
         super().__init__(echoes, difficulty=difficulty)
         self.sector = sector
         self.wave = 0
-        self._previous_kills = 0
+        self.start = SectorStart(sector, self.pilot, self.shields, self.invulnerable, 0)
         self._arrivals.clear()
         self._next_wave = HZ
         self._patterns = list(_WAVES)
@@ -45,17 +55,26 @@ class Survival(Game):
 
     @property
     def kills(self) -> int:
-        return self._previous_kills + sum(s.kills for s in self.stats)
+        return self.start.kills + sum(s.kills for s in self.stats)
+
+    @classmethod
+    def from_start(
+        cls, difficulty: int, echoes: tuple[Track, ...], start: SectorStart
+    ) -> "Survival":
+        game = cls(difficulty, start.sector, echoes)
+        game.start = start
+        game.pilot = start.pilot
+        game.shields = start.shields
+        game.invulnerable = start.invulnerable
+        return game
 
     def next_sector(self) -> "Survival":
         if self.outcome != "sector":
             raise ValueError("Only a completed minute can become a wingman")
-        following = Survival(self.difficulty, self.sector + 1, (*self.echoes[-2:], self.track))
-        following._previous_kills = self.kills
-        following.pilot = self.pilot
-        following.shields = self.shields
-        following.invulnerable = self.invulnerable
-        return following
+        start = SectorStart(
+            self.sector + 1, self.pilot, self.shields, self.invulnerable, self.kills
+        )
+        return self.from_start(self.difficulty, (*self.echoes[-2:], self.track), start)
 
     def _incoming(self) -> tuple[str, str, tuple[int, ...]]:
         return self._patterns[self.wave % len(self._patterns)]
@@ -115,7 +134,11 @@ def draw_survival(ui: "Interface", g: Survival) -> None:
         tip = "Target locked. Release Focus and dodge."
         color = GOLD
     elif g.tick >= LIMIT - 4 * HZ:
-        tip = "Hold on. Your flight joins the next sector."
+        tip = (
+            "Hold on. Practice ends at the sector boundary."
+            if a.tactics
+            else "Hold on. Your flight joins the next sector."
+        )
         color = TEAL
     elif g.sector > 1 and g.tick < 3 * HZ:
         tip = "Your last flight is now an echo."

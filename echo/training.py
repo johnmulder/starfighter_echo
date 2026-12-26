@@ -49,7 +49,7 @@ class Demonstration:
             )
             second.step(Input(dx=move, fire=True, focus=not move))
         # The recording pass is an in-memory replay. Only wins are saved to disk.
-        self.recording = Playback(Replay(tuple(first.inputs), (), first.seed))
+        self.recording = Playback(Replay.capture(first))
         self.clear = Playback(Replay.from_game(second))
         self.duration = first.tick + second.tick
         # Stop inside each maneuver so the pilot can inspect the controls.
