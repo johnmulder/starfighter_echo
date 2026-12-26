@@ -276,7 +276,13 @@ class Challenges:
                     a.pilot.daily[key] = self.ticks
                     assert a.latest
                     try:
-                        a.latest.save(a.folder / f"daily-{key}.gz")
+                        path = a.folder / f"daily-{key}.gz"
+                        archived = (
+                            Replay.load(path)
+                            if key in a.pilot.classic_daily and not self.previous
+                            else None
+                        )
+                        a.latest.save(path, previous=archived)
                     except OSError:
                         a.problem = "Could not save the daily ghost."
                 else:

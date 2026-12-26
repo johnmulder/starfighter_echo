@@ -7,7 +7,9 @@ from random import Random
 
 import pygame as pg
 
+from . import fleet
 from .controls import Settings
+from .fleet import ease
 from .graphics import (
     ASSETS,
     DIM,
@@ -28,6 +30,7 @@ from .graphics import (
 )
 from .scene import ghost
 from .sim import HZ, RELAYS, SYNC, Track
+from .skies import sky
 from .story import PROLOGUE, SIGNALS, TIMES, UNLOCK
 
 # Projected nozzle positions for the nine offline-rendered bank angles.
@@ -52,11 +55,6 @@ STILLS = {
 
 def scope_point(x: float, y: float) -> Point:
     return 70 + x * 750 / 1280, 141 + (y - 110) * 0.6
-
-
-def ease(t: float) -> float:
-    t = max(0.0, min(1.0, t))
-    return t * t * (3 - 2 * t)
 
 
 @lru_cache(maxsize=24)
@@ -191,6 +189,32 @@ class Cinema:
                     sy = y + (63 + age * (63 + 38 * sin(i * 17))) * scale
                     c.line((sx, sy), (sx + 6 * scale, sy - scale), tint(GOLD, 1 - age / 0.6), 2)
 
+    def approach(self, mission: int, elapsed: float, width: int, height: int) -> pg.Surface:
+        """A live flyby for the briefing. Compose on the canvas before drawing menu chrome."""
+        c = self.c
+        t = 2.0 if self.settings.reduced else elapsed
+        sky(c, mission, t)
+        phase = t % 8
+        y = 240 + 33 * sin(t * 0.76) - 28 * (1 - ease(t))
+        spread = 0.53 + 0.47 * ease(t / 1.6)
+        sync = ease((phase - 3.2) / 1.2) * (1 - ease((phase - 6) / 1.2))
+        self.carrier(t, y, spread, sync=sync, mission=mission, turret=not (mission == 2 and sync))
+        escort = sprite(("fighter", "jammer", "salvager", "tracker", "guard")[mission])
+        for i in range(3):
+            age = (t - i * 0.33) % 4
+            for sign in (-1, 1):
+                x = 640 + sign * (165 + 143 * age + 34 * i)
+                drop = y + 46 + 88 * age
+                c.glow(x, drop - 24, 38, (169, 62, 11))
+                c.img(escort, x, drop)
+        # Kit crosses the foreground on a separate plane from the launch deck.
+        u = (t + 0.5) % 6
+        if u < 3.2:
+            self.dart(-218 + 556 * u, 468 - 92 * u + 62 * sin(1.5 * u), 0.68, 4 + 4 * sin(u * 2), t)
+        h = round(1280 * height / width)
+        frame = c.screen.subsurface(pg.Rect(px(0, 280 - h / 2), px(1280, h)))
+        return pg.transform.smoothscale(frame, px(width, height))
+
     def carrier(
         self,
         t: float,
@@ -200,19 +224,16 @@ class Cinema:
         sync: float = 0,
         *,
         turret: bool = True,
+        mission: int = 0,
     ) -> None:
         c = self.c
-        for sign, side in ((-1, "l"), (1, "r")):
-            offset = 90 + 203 * spread + 90 * blast
-            wing = sprite("wing_" + side)
-            drop = 20 * blast**2
-            if blast:
-                wing = pg.transform.rotozoom(wing, -sign * blast * 17, 1)
-            c.img(wing, 640 + sign * offset, y + 6 + drop)
-            if not blast:
-                x = 640 + sign * (offset + 124)
-                c.glow(x, y + 39, 78, (236, 68, 18) if not sync else (7, 177, 186))
-        c.img(sprite("body"), 640, y + 9 + blast * blast * 31)
+        fleet.hull(c, mission, t, y, fold=1 - spread, link=ease((sync - 0.75) * 4), blast=blast)
+        if not blast:
+            for sign in (-1, 1):
+                x = 640 + sign * (417 - 226 * (1 - spread))
+                c.glow(
+                    x, y + 39 - 83 * (1 - spread), 78, (236, 68, 18) if not sync else (7, 177, 186)
+                )
         if blast:
             self.breakup(blast, y)
             return
@@ -222,7 +243,11 @@ class Cinema:
                 c.arc(x, y + 39, 35, 0, 1, TEAL, 4)
                 c.line((x, y + 39), (x - sign * 417 * sync, y + 39 - 39 * sync), TEAL, 3)
         for sign, side in ((-1, "l"), (1, "r")):
-            c.img(sprite("door_" + side), 640 + sign * (26 + 50 * ease((sync - 0.75) * 4)), y)
+            c.img(
+                fleet.armor(mission, "door_" + side),
+                640 + sign * (26 + 50 * ease((sync - 0.75) * 4)),
+                y,
+            )
         c.glow(640, y, 100, (255, 42, 9) if sync else (148, 36, 6))
         if sync == 1:
             c.disc(640, y, 32, ORANGE)
@@ -231,7 +256,7 @@ class Cinema:
         # Opening the armor doesn't disable the independently destructible sweep turret.
         if not turret:
             return
-        c.img(sprite("turret"), 640, y + 90)
+        c.img(fleet.armor(mission, "turret"), 640, y + 90)
         c.glow(640, y + 90, 105, (223, 58, 9))
         for i in range(3):
             c.arc(640, y + 90, 46, i / 3 + t * 0.16, 0.18, ORANGE)

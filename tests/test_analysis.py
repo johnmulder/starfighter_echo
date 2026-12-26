@@ -28,6 +28,7 @@ def recording(*, echoes_from: Game | None = None) -> Game:
         ("collision", "Collision"),
         ("flanker", "Flanking fire"),
         ("copy", "Reflected fire"),
+        ("barrage", "Wing barrage"),
     ],
 )
 def test_fatal_source_identifies_the_actual_hazard(source: str, label: str) -> None:
@@ -37,7 +38,15 @@ def test_fatal_source_identifies_the_actual_hazard(source: str, label: str) -> N
         g.fighters.append(Fighter(x, y, 0, 0))
     else:
         g.bullets.append(
-            Shot(x, y, 0, 0, -2 if source == "copy" else -1, flanker=source == "flanker")
+            Shot(
+                x,
+                y,
+                0,
+                0,
+                -2 if source == "copy" else -1,
+                flanker=source == "flanker",
+                barrage=source == "barrage",
+            )
         )
     g.step(Input())
     assert g.outcome == "hit" and g.fatal_source == source

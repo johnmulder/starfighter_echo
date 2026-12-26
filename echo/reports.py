@@ -58,7 +58,7 @@ class Flight:
                 self.link_tick is None
                 or (type(self.link_tick) is int and 0 < self.link_tick <= self.ticks)
             )
-            and self.source in ("", "shot", "collision", "flanker", "copy")
+            and self.source in ("", "shot", "collision", "flanker", "copy", "barrage")
             and self.first_wing_hit in _WINGS
             and self.usable_wing in _WINGS
         )

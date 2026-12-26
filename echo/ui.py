@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import arena, challenges, route, school
+from . import arena, challenges, fleet, route, school
 from .academy import PAGES
 from .analysis import draw_analysis
 from .campaign import (
@@ -92,7 +92,10 @@ class Interface:
                     c.mono(speaker, 24, 695, GOLD, 14)
                     c.text(text, 90, 695, 17, WHITE)
             else:
-                a.scene.background(a.game.tick / HZ, mission=a.mission)
+                if won:
+                    a.scene.aftermath(a.game, a.page_time)
+                else:
+                    a.scene.background(a.game.tick / HZ, mission=a.mission)
                 c.shade(218)
                 if won:
                     self.debrief()
@@ -208,7 +211,8 @@ class Interface:
         elif a.options()[a.selection] == "Challenges":
             c.mono("DAILY   /   BOSS RUSH   /   SURVIVAL", 1204, 664, TEAL, 14, "right")
         elif a.best:
-            c.mono("SPLIT GATE   /   BEST CLEAR", 1001, 665, TEAL, 13, "right")
+            tag = "ORIGINAL RULES" if a.best.legacy else "BEST CLEAR"
+            c.mono("SPLIT GATE   /   " + tag, 1001, 665, TEAL, 13, "right")
             c.text(stamp(a.best.duration) + " s", 1204, 664, 24, WHITE, "display", "right")
         else:
             index = 0 if a.options()[a.selection] == "Replay Split Gate" else a.progress.current
@@ -316,9 +320,10 @@ class Interface:
         c.mono(f"{TIMES[clip][-1]:.0f} s", 1200, 527, WHITE, 15, "right")
         self.footer(True)
 
-    def legend(self, x: int, y: int) -> None:
+    def legend(self, x: int, y: int, compact: bool = False) -> None:
         a, c = self.a, self.c
-        c.mono("FLIGHT CONTROLS", x, y, TEAL, 15, tracking=2)
+        if not compact:
+            c.mono("FLIGHT CONTROLS", x, y, TEAL, 15, tracking=2)
         movement = (
             "Arrows"
             if a.settings.keys[:4] == [pg.K_UP, pg.K_DOWN, pg.K_LEFT, pg.K_RIGHT]
@@ -337,14 +342,18 @@ class Interface:
             (self.key("pause"), "Pause"),
         )
         for i, (key, instruction) in enumerate(actions):
-            yy = y + 51 + i * 54
-            c.line((x, yy - 26), (x + 470, yy - 26), LINE)
-            c.text(instruction, x, yy, 19)
-            c.text(key.upper(), x + 465, yy, 16, TEAL, "mono", "right", max_w=231)
+            yy = y + i * 32 if compact else y + 51 + i * 54
+            line = yy - (16 if compact else 26)
+            c.line((x, line), (x + 470, line), LINE)
+            c.text(instruction, x, yy, 18 if compact else 19)
+            c.text(
+                key.upper(), x + 465, yy, 15 if compact else 16, TEAL, "mono", "right", max_w=231
+            )
 
     def brief(self) -> None:
         a, c = self.a, self.c
         m = MISSIONS[a.mission]
+        frame = self.cinema.approach(a.mission, a.page_time, 470, 155)
         a.scene.background(a.page_time, mission=a.mission)
         c.shade(193)
         c.heading(f"MISSION 0{a.mission + 1}   /   FLIGHT PLAN", m.name.upper())
@@ -365,7 +374,11 @@ class Interface:
             c.text(h.upper(), 139, y, 21, WHITE, "display", tracking=1)
             c.text(s, 139, y + 30, 18, DIM, max_w=555)
             c.text(t, 139, y + 54, 18, DIM, max_w=555)
-        self.legend(724, 253)
+        c.img(frame, 959, 300)
+        c.box(724, 222, 470, 155, LINE, 1)
+        c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
+        c.mono(fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right")
+        self.legend(724, 402, compact=True)
         if not a.mission:
             c.key(self.key("focus"), 724, 568, "Try Flight Academy")
         self.menu(80, 626, 353, 60)
@@ -450,6 +463,12 @@ class Interface:
                 if ch.spares:
                     return "Missed link. Pause to use a spare ship."
                 return "Missed link. Pause and restart the run."
+        if (
+            g.barrage
+            and not (g.flank_danger or g.beam or g.hunter or g.mirror_lanes)
+            and any(abs(lane.x_at(g.pilot.y) - g.pilot.x) < 24 for lane in g.barrage)
+        ):
+            return "Wing guns! Move between the dashed lines."
         return plan_hint(
             g, last=self.a.rewinds_left == 0, fire=self.key("fire"), auto=self.a.settings.auto_fire
         )
@@ -545,6 +564,16 @@ class Interface:
                 "DODGE THE SWEEP" if g.beam.active else f"BEAM IN {2 * (1 - g.beam.charge):.1f} s"
             )
             c.mono(status, 1255, 695, GOLD, 16, "right")
+        elif g.barrage:
+            seconds = min(lane.remaining for lane in g.barrage) / HZ
+            c.mono(
+                f"{fleet.PATTERNS[g.mission].upper()}   /   {seconds:.2f} s",
+                1255,
+                695,
+                GOLD,
+                15,
+                "right",
+            )
         elif g.tick > 50 * HZ:
             c.mono(
                 f"{DEADLINES[g.mission]}   /   {(LIMIT - g.tick) / HZ:.1f} s",
@@ -606,7 +635,11 @@ class Interface:
         a, c = self.a, self.c
         g = a.game
         reason = {
-            "hit": "COPY STRIKE" if g.mirror_hit else "PILOT DOWN",
+            "hit": "COPY STRIKE"
+            if g.mirror_hit
+            else "WING BARRAGE"
+            if g.fatal_source == "barrage"
+            else "PILOT DOWN",
             "strike": "HUNTER STRIKE",
             "beam": "BEAM STRIKE",
             "rewind": "REWOUND",

@@ -169,6 +169,7 @@ class Shot:
     vy: float
     owner: int
     flanker: bool = False
+    barrage: bool = False
 
     def advance(self) -> None:
         self.x += self.vx / HZ
@@ -208,6 +209,18 @@ class Reflection(NamedTuple):
     owner: int
     charge: float
     active: bool
+
+
+class Warning(NamedTuple):
+    muzzle: Point
+    end: Point
+    charge: float
+    remaining: int
+
+    def x_at(self, y: float) -> float:
+        x0, y0 = self.muzzle
+        x1, y1 = self.end
+        return x0 + (x1 - x0) * (y - y0) / (y1 - y0)
 
 
 class Beam(NamedTuple):
@@ -256,6 +269,26 @@ _APPROACHES: tuple[dict[int, tuple[int, ...]], ...] = (
 )
 _ESCORTS = ("fighter", "jammer", "salvager", "tracker", "guard")
 
+# Each gun on the left has a mirrored partner on the right. The delay is in
+# ticks, followed by the muzzle x and where the round crosses the lower edge.
+_BARRAGES = (
+    ((0, 360, 360), (0, 497, 497)),  # Carrier lanes
+    ((0, 276, 276), (0, 478, 478), (150, 276, 276), (150, 478, 478)),  # Double pulse
+    ((0, 360, 98), (0, 360, 360), (0, 360, 575)),  # Vault fans
+    ((0, 223, 438), (0, 383, 607)),  # Converging blades
+    ((0, 240, 240), (36, 375, 375), (72, 510, 510), (108, 565, 565)),  # Curtain
+)
+
+# Escorts launched as mirrored pairs after a link. Each entry gives a fighter's
+# initial x and its lane at lock. The hunter loses its second pair with the node.
+_REINFORCEMENTS = (
+    ((485, 360),),
+    ((223, 414), (223, 302)),
+    ((360, 497), (360, 225)),
+    ((423, 249), (132, 345)),
+    ((224, 493), (349, 349), (493, 224)),
+)
+
 
 class Game:
     """step advances exactly one tick. Inputs, poses and events belong to that tick."""
@@ -268,6 +301,7 @@ class Game:
         mission: int = 0,
         difficulty: int = 1,
         legacy: bool = False,
+        classic: bool = False,
     ):
         if len(echoes) > 3:
             raise ValueError("only three echo slots available")
@@ -281,6 +315,8 @@ class Game:
         self.mission = mission
         self.difficulty = difficulty
         self.legacy = legacy
+        self.classic = classic or legacy
+        self.barrage: tuple[Warning, ...] = ()
         self.crossed = False
         self.cross_end = CROSS_START + (2 * HZ, 3 * HZ // 2, HZ)[difficulty]
         self.shields = 2 if difficulty == 0 else 0
@@ -306,6 +342,7 @@ class Game:
         self.rewind = 0
         self.turret_hp = TURRET_HP
         self.core_hp = CORE_HP
+        self.breached: int | None = None
         self.sync = 0
         self.peak_sync = 0
         self.opened: int | None = None
@@ -372,6 +409,8 @@ class Game:
         self._tracers()
         self._shields()
         self._sweep()
+        if self.opened is not None and not self.classic:
+            self._barrage()
         if self.mission == 3:
             self._hunt()
         elif self.mission == 4:
@@ -398,7 +437,11 @@ class Game:
         if self.opened or self.tick < OPEN - HZ or self.tick == LIMIT:
             return []
         field = Game(
-            seed=self.seed, mission=self.mission, difficulty=self.difficulty, legacy=self.legacy
+            seed=self.seed,
+            mission=self.mission,
+            difficulty=self.difficulty,
+            legacy=self.legacy,
+            classic=self.classic,
         )
         field._arrivals = self._arrivals
         field.tick = self.tick
@@ -452,6 +495,16 @@ class Game:
             self.events.append(Event("fire", pose.x, pose.y, owner))
 
     def _formation(self) -> None:
+        if self.opened is not None and not self.classic:
+            rank, offset = divmod(self.tick - self.opened - 7 * HZ // 2, HZ // 4)
+            pairs = _REINFORCEMENTS[self.mission]
+            if not offset and 0 <= rank < len(pairs) and not (rank and self.node_down):
+                start, lane = pairs[rank]
+                kind = _ESCORTS[self.mission]
+                for x, vx in ((start, lane - start), (1280 - start, start - lane)):
+                    self.fighters.append(
+                        Fighter(x, 200, vx, 127, hp=5 if kind == "salvager" else 3, kind=kind)
+                    )
         if (
             self.difficulty == 2
             and not self.legacy
@@ -568,6 +621,9 @@ class Game:
             if self.opened is None or not self.core_hp:
                 return "hit"
             self.core_hp -= 1
+            if self.core_hp == CORE_HP // 2 and not self.classic:
+                self.breached = self.tick
+                self.events.append(Event("breach", *CORE))
             stats.core += 1
             return "core"
         # Stop stray tracers at the unfolded carrier's armor, behind the weak points.
@@ -590,6 +646,42 @@ class Game:
         if self.sync == SYNC:
             self.opened = self.tick
             self.events.append(Event("unlock", *CORE))
+
+    def _barrage(self) -> None:
+        """Trace and fire along the same fixed paths. A new angle needs a fresh warning."""
+        assert self.opened is not None
+        # Let the pilot cross after linking. Fracture first needs time to bait the trackers.
+        elapsed = self.tick - self.opened - (13 * HZ // 4 if self.mission == 3 else 3 * HZ // 2)
+        if not self.core_hp or elapsed < 0:
+            self.barrage = ()
+            return
+        windup = (150, 120, 105)[self.difficulty]
+        speed = (280, 320, 360)[self.difficulty]
+        cycle = elapsed % ((5 - self.difficulty) * HZ)
+        # Re-aim at cycle boundaries only. A breach during a countdown must
+        # never redirect the pilot's already advertised volley.
+        damaged = self.breached is not None and self.breached <= self.tick - cycle
+        warnings = []
+        last_cue = -1
+        for delay, start, finish in _BARRAGES[self.mission]:
+            if damaged:
+                # Close the escape lanes but leave the center line viable.
+                finish = min(609, finish + (90, 115, 78, 120, 108)[self.mission])
+            remaining = delay + windup - cycle
+            if not 0 <= remaining <= windup:
+                continue
+            if remaining in (windup, 0) and delay != last_cue:
+                self.events.append(Event("lock" if remaining else "bullet", *CORE))
+                last_cue = delay
+            for x, end in ((start, finish), (1280 - start, 1280 - finish)):
+                if remaining:
+                    warnings.append(
+                        Warning((x, 208), (end, 720), 1 - remaining / windup, remaining)
+                    )
+                else:
+                    vx = (end - x) * speed / (720 - 208)
+                    self.bullets.append(Shot(x, 208, vx, speed, -1, barrage=True))
+        self.barrage = tuple(warnings)
 
     def _sweep(self) -> None:
         self.beam = None
@@ -684,7 +776,7 @@ class Game:
             if shot.inside(x, y, COCKPIT + 5):
                 damage = "hit"
                 reflected |= shot.owner < -1
-                source = "flanker" if shot.flanker else "shot"
+                source = "barrage" if shot.barrage else "flanker" if shot.flanker else "shot"
         self.bullets = [s for s in self.bullets if -10 <= s.x <= 1290 and 0 <= s.y <= 730]
         for f in self.fighters:
             if hypot(f.x - x, f.y - y) <= 18 + COCKPIT:

@@ -106,6 +106,12 @@ Every sortie starts with a fresh squadron. Release X when crossing between lanes
 
 The first three missions allow unlimited rewinds. On Arcade, Fracture allows six and Last Light allows five. Story adds three to each limit and Ace subtracts one. Relaunching costs a rewind even if you discard the flight. At zero you can still win on the current flight. If a link is impossible, press **Esc** and choose **Restart sortie** to restore the full allowance and empty the echo slots.
 
+### Dodging wing fire
+
+Watch for dashed orange lines after the link. Each arrow marks a firing lane near your altitude. Move your white cockpit diamond into a gap before the twin-tailed rounds arrive. The Carrier fires in parallel, the Jammer pulses twice, the Vault fans outward, the Hunter angles inward and the Beacon fires from the outside in. At half core health the armor breaks away. The next volley aims closer to the center. A lane that's already marked stays put.
+
+**Reduced motion** stills the flybys and skips the victory camera move. The firing paths, countdown and cockpit markers stay visible. Flying debris is harmless.
+
 ## Development
 
 The included app runs on its own. For source changes, use Python 3.13, uv and Make.
@@ -115,8 +121,10 @@ The included app runs on its own. For source changes, use Python 3.13, uv and Ma
 - `make check` runs Ruff, strict mypy and pytest, including all 15 mission and difficulty combinations, keyboard navigation, both endings, challenge runs and every daily objective across the tested seeds.
 - `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch, firing, first Academy lesson and daily challenge with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
 
-The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. Earlier recordings play under their original rules. Where encounter rules changed, a new clear starts a fresh best and the previous file is backed up with a `.v1.gz` suffix. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
+The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
 
-[Art notes](ART.md) include the prompts for the backgrounds and portraits. Run `.venv/bin/python tools/models.py`, `.venv/bin/python tools/cinema_models.py` and `.venv/bin/python tools/model_icon.py` to re-render the gameplay ships, cinematic models and icon. The animated sequences in `echo/cinema.py` and `echo/films.py` follow the dialogue and audio clock in `echo/story.py`. See the [campaign plan and verification notes](CAMPAIGN.md) for the scope and playtest protocol.
+The [combat overhaul](COMBAT.md) introduces version 3 encounters. Earlier recordings play under their original rules. Campaign, Daily and Boss rush start fresh time comparisons, and only matching flights can appear as ghosts. Replacing a previous campaign or daily recording backs it up with a `.v1.gz` or `.v2.gz` suffix. Grades, medals, unlocks and Survival records carry over.
+
+[Art notes](ART.md) cover the fleet renderers and the prompts for the backgrounds and portraits. Run `.venv/bin/python tools/cinema_models.py` and `.venv/bin/python tools/model_icon.py` to re-render the cinematic models and icon. The animated sequences in `echo/cinema.py` and `echo/films.py` follow the dialogue and audio clock in `echo/story.py`. See the [campaign plan and verification notes](CAMPAIGN.md) for the scope and playtest protocol.
 
 Each chapter has its own instrumental cue. The flight score uses four synchronized 60-second parts at 120 BPM. Each echo's part drops out when it fades. The voices, music and effects were generated with Sound. Each script entry in `echo/dialogue.py` matches a mono FLAC recording in `echo/assets/voices`. The voice takes were edited for timing, tone and level. The font licenses for Barlow, Tomorrow and IBM Plex Mono are in `echo/assets/fonts`.

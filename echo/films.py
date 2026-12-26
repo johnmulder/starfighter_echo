@@ -5,7 +5,8 @@ from math import cos, pi, sin, tau
 
 import pygame as pg
 
-from .cinema import Cinema, art, ease, resized
+from .cinema import Cinema, art, resized
+from .fleet import armor, ease, hull
 from .graphics import (
     DARK,
     DIM,
@@ -88,7 +89,7 @@ def _formation(camera: Cinema, t: float, center: bool) -> None:
         for row in range(96, 521, 64):
             c.disc(u, row, 1, (45, 68, 85))
     sync = ease((t - 14.0) / 0.5)
-    camera.carrier(t, 165, sync=sync, turret=not center)
+    camera.carrier(t, 165, sync=sync, turret=not center, mission=2 if center else 1)
     launch, length = SIGNALS["blackout"][-1]
     if not center:
         # In the projection, the long flash begins at flight second fourteen.
@@ -344,19 +345,31 @@ def _nine(camera: Cinema, t: float) -> None:
     camera.ripple(ease(u / 2.4))
 
 
+@lru_cache(maxsize=1)
+def _hunter() -> pg.Surface:
+    """The same complete Hunter at long range, viewed from ahead of its strike."""
+    c = Canvas()
+    c.screen = pg.Surface(px(1280, 300), pg.SRCALPHA)
+    hull(c, 3, 0, 150)
+    for side, name in ((-1, "l"), (1, "r")):
+        c.img(armor(3, "door_" + name), 640 + side * 26, 150)
+    c.img(armor(3, "turret"), 640, 240)
+    return c.screen
+
+
 def _fracture(camera: Cinema, t: float) -> None:
     c = camera.c
     if t < TIMES["fracture"][2]:
         # The hunter siphons a charge, pulling light out of both annuli.
         f = ease((t - 2.0) / 4.3)
         dx, dy = 387 + 45 * sin(t * 0.7), 294 + 18 * cos(t * 0.8)
-        hx, hy = 1077 - 145 * f, 268 + 38 * sin(t)
+        hx, hy = 1000 - 86 * f, 268 + 38 * sin(t)
         _trail(c, (dx, dy), (hx, hy), -85, ORANGE, 2 * t)
         _trail(c, (dx, dy), (hx, hy), 85, GOLD, 2 * t)
         _drive(c, dx, dy, t, 105 - 38 * f)
         c.arc(dx, dy, 132, 0, 1, DARK, 10)
         c.arc(dx, dy, 132, 0, 1 - 0.72 * f, TEAL, 6)
-        c.img(resized(reflection(3), 3.9 / S), hx, hy)
+        c.img(pg.transform.rotozoom(_hunter(), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
         c.glow(hx, hy, 137, tint(ORANGE, 0.7 * f))
         c.mono("ECHO DRIVE   /   CHARGE DRAIN", dx, 470, TEAL, 16, "center")
         c.mono("HUNTER", hx, 470, GOLD, 16, "center")
@@ -370,7 +383,7 @@ def _fracture(camera: Cinema, t: float) -> None:
     ex = x + 340 * (1 - ease((u + 2) / 1.88))
     avoid = ease((u - 0.12) / 2.8)
     kx, ky = x + 72 + 734 * avoid, y + 34 * sin(u * 1.12)
-    c.img(resized(reflection(3), 2.1 / S), hx, hy)
+    c.img(pg.transform.rotozoom(_hunter(), -11, 0.32), hx, hy)
     c.glow(hx, hy + 9, 44, (222, 58, 23))
     node(c, x, y, u >= impact)
     c.mono(f"FLIGHT PLAN   /   {NODE_LOCK / HZ + u:05.2f} s", 58, 103, TEAL, 15)
@@ -447,7 +460,7 @@ def _lastlight(camera: Cinema, t: float) -> None:
     quiet = t >= TIMES["lastlight"][3]
     u = t - (13 if quiet else 9)
     c.shade(133)
-    camera.carrier(t, 148)
+    camera.carrier(t, 148, mission=4)
     c.box(43, 88, 230, 30, DARK)
     c.mono("COPY WINDOW   /   " + ("12 s" if quiet else "4 s"), 58, 103, TEAL, 15)
     length = COPY_LENGTH / HZ

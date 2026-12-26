@@ -1,6 +1,5 @@
 """Mission board, private transmissions and Kit's final decision."""
 
-from math import sin
 from typing import TYPE_CHECKING
 
 import pygame as pg
@@ -28,13 +27,12 @@ def campaign(ui: "Interface") -> None:
     m = MISSIONS[i]
     # Keep undiscovered ships and wreckage out of locked mission previews.
     if i <= p.current:
-        preview = 2.3 if i == 0 else 1.8
-        ui.cinema.draw(m.clip, preview + sin(a.page_time * 0.83))
+        frame = ui.cinema.approach(i, a.page_time, 680, 243)
     else:
         a.scene.background(a.page_time, mission=i)
-    frame = pg.transform.smoothscale(
-        c.screen.subsurface(pg.Rect(px(0, 64), px(1280, 458))), px(680, 243)
-    )
+        frame = pg.transform.smoothscale(
+            c.screen.subsurface(pg.Rect(px(0, 64), px(1280, 458))), px(680, 243)
+        )
     a.scene.background(a.page_time, mission=i)
     c.shade(186)
     c.heading("MARIGOLD   /   ROUTE OUT OF LUMEN", "CAMPAIGN")

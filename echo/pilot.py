@@ -39,6 +39,7 @@ class MissionRecord:
     medals: tuple[str, ...]
     ticks: int
     echoes: int
+    classic: bool = False
 
 
 def _ingenuity(g: Game) -> bool:
@@ -65,6 +66,8 @@ class Pilot:
     survival: dict[int, tuple[int, int]] = field(default_factory=dict)
     livery: int = 0
     ghost: bool = False
+    classic_daily: dict[str, int] = field(default_factory=dict)
+    classic_rush: dict[int, int] = field(default_factory=dict)
 
     @property
     def total(self) -> int:
@@ -78,10 +81,16 @@ class Pilot:
     @property
     def unlocked(self) -> tuple[bool, ...]:
         minute = any(ticks >= LIMIT for ticks, _ in self.survival.values())
-        return (True, self.total > 0, bool(self.daily), bool(self.rush), minute)
+        return (
+            True,
+            self.total > 0,
+            bool(self.daily or self.classic_daily),
+            bool(self.rush or self.classic_rush),
+            minute,
+        )
 
     def award(self, game: Game) -> Award:
-        if game.outcome != "won" or not game.opened or game.legacy:
+        if game.outcome != "won" or not game.opened or game.legacy or game.classic:
             raise ValueError("Only current campaign clears can earn a grade")
         t = game.tick
         minimum = len(game.echoes) == (2 if game.mission == 2 else 1)
@@ -94,7 +103,7 @@ class Pilot:
         previous = old.medals if old else ()
         new = tuple(name for name in medals if name not in previous)
         best = (t, len(game.echoes))
-        if old:
+        if old and not old.classic:
             best = min(best, (old.ticks, old.echoes))
         self.missions[key] = MissionRecord(
             max(grade, old.grade, key=GRADES.index) if old else grade,
@@ -105,7 +114,9 @@ class Pilot:
 
     def save(self, path: Path) -> None:
         data = {
-            "version": 1,
+            "version": 2,
+            "classic_daily": self.classic_daily,
+            "classic_rush": self.classic_rush,
             "missions": {f"{m}-{d}": asdict(r) for (m, d), r in self.missions.items()},
             "daily": self.daily,
             "rush": self.rush,
@@ -124,19 +135,22 @@ class Pilot:
             data = json.loads(path.read_text())
             if (
                 type(data["version"]) is not int
-                or data["version"] != 1
+                or data["version"] not in (1, 2)
                 or type(data["ghost"]) is not bool
             ):
                 return cls()
             pilot = cls(ghost=data["ghost"])
+            classic = data["version"] == 1
             levels = tuple(str(i) for i in range(len(DIFFICULTIES)))
             for key, row in data["missions"].items():
                 m, d = key.split("-")
                 if m not in tuple(str(i) for i in range(len(MISSIONS))) or d not in levels:
                     return cls()
                 medals = row["medals"]
+                previous = classic or row["classic"]
                 if not (
                     row["grade"] in GRADES
+                    and type(previous) is bool
                     and isinstance(medals, list)
                     and len(set(medals)) == len(medals)
                     and all(name in MEDALS for name in medals)
@@ -147,22 +161,26 @@ class Pilot:
                 ):
                     return cls()
                 pilot.missions[int(m), int(d)] = MissionRecord(
-                    row["grade"], tuple(medals), row["ticks"], row["echoes"]
+                    row["grade"], tuple(medals), row["ticks"], row["echoes"], previous
                 )
-            for key, t in data["daily"].items():
-                day, d = key.rsplit("-", 1)
-                if (
-                    d not in levels
-                    or date.fromisoformat(day).isoformat() != day
-                    or type(t) is not int
-                    or not 0 < t <= LIMIT
-                ):
-                    return cls()
-                pilot.daily[key] = t
-            for d, t in data["rush"].items():
-                if d not in levels or type(t) is not int or not 0 < t <= 7 * LIMIT:
-                    return cls()
-                pilot.rush[int(d)] = t
+            # Survival uses unchanged rules. Only timed boss modes need separate records.
+            for prefix in ("",) if classic else ("", "classic_"):
+                daily = pilot.classic_daily if classic or prefix else pilot.daily
+                rush = pilot.classic_rush if classic or prefix else pilot.rush
+                for key, t in data[prefix + "daily"].items():
+                    day, d = key.rsplit("-", 1)
+                    if (
+                        d not in levels
+                        or date.fromisoformat(day).isoformat() != day
+                        or type(t) is not int
+                        or not 0 < t <= LIMIT
+                    ):
+                        return cls()
+                    daily[key] = t
+                for d, t in data[prefix + "rush"].items():
+                    if d not in levels or type(t) is not int or not 0 < t <= 7 * LIMIT:
+                        return cls()
+                    rush[int(d)] = t
             for d, pair in data["survival"].items():
                 if d not in levels or not isinstance(pair, list) or len(pair) != 2:
                     return cls()
@@ -221,7 +239,8 @@ def draw_record(ui: "Interface") -> None:
             has = row and name in row.medals
             c.diamond(558 + 20 * j, y, 6, GOLD if has else LINE, 0 if has else 2)
     c.line((636, 175), (636, 541), LINE)
-    c.mono("MISSION MEDALS" if back else "PERSONAL BEST", 670, 180, TEAL, 14)
+    best_label = "ORIGINAL RULES" if selected and selected.classic else "PERSONAL BEST"
+    c.mono("MISSION MEDALS" if back else best_label, 670, 180, TEAL, 14)
     time = f"{selected.ticks / HZ:.2f} s" if selected else "—"
     c.text("OVERVIEW" if back else time, 670, 234, 44, WHITE, "display")
     c.mono("GHOST", 1198, 180, TEAL, 14, "right")

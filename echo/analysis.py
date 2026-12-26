@@ -25,6 +25,8 @@ def _coaching(g: Game) -> str:
         return "Stop firing during the 4 s and 12 s scans on a fresh recording."
     if g.fatal_source == "flanker":
         return "Once the flankers lock, release Focus and dodge out of their aim."
+    if g.fatal_source == "barrage":
+        return "The dashed lanes show the volley. Move into a gap before the guns fire."
     if g.fatal_source == "collision":
         return "Move the white diamond clear of the hull. Echoes cannot block it."
     if not g.track.volleys:
@@ -89,6 +91,8 @@ def _cause(g: Game) -> tuple[str, str]:
         return "Collision", "Your cockpit touched an enemy ship."
     if g.fatal_source == "flanker":
         return "Flanking fire", "A flanker hit you after locking onto your position."
+    if g.fatal_source == "barrage":
+        return "Wing barrage", "A round from the exposed wing guns struck your cockpit."
     return "Escort fire", "An escort’s round hit the white cockpit diamond."
 
 

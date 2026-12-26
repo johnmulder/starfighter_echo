@@ -50,23 +50,15 @@ def _preview(ui: "Interface", mode: str, t: float) -> None:
             c.text(f"0{i + 1}", left, top, 26, WHITE, "display", "center")
             c.mono(MISSIONS[i].target.upper(), left, top + 62, GOLD, 13, "center")
         return
-    if mode in (DAILY, SURVIVAL):
+    if mode == SURVIVAL:
         for i in range(5):
             xx = x + 118 * (i - 2)
             yy = 216 + sin(t + i) * 7 + 15 * abs(i - 2)
             c.glow(xx, yy, 44, (102, 29, 6))
             c.img(sprite("fighter"), xx, yy)
-        if mode == DAILY:
-            c.img(sprite("turret"), x, 214)
-            c.img(hangar.hull(a.pilot.livery), x + 156 * sin(t), 349)
-            for j in range(4):
-                top = 315 - ((t * 145 + j * 24) % 96)
-                tracer = x + 156 * sin(t - (315 - top) / 570)
-                c.line((tracer, top), (tracer, top + 10), TEAL, 2)
-        else:
-            for i in (-1, 1):
-                c.img(sprite("fighter"), x + 218 * i, 310 + 11 * sin(t))
-            c.img(hangar.hull(a.pilot.livery), x + 103 * sin(t), 355)
+        for i in (-1, 1):
+            c.img(sprite("fighter"), x + 218 * i, 310 + 11 * sin(t))
+        c.img(hangar.hull(a.pilot.livery), x + 103 * sin(t), 355)
         return
     for u, v in ((108, 253), (101, 343)):
         ui.cinema.plume(x + (u - 256) * 0.58, y + (v - 256) * 0.58, 113, t, (41, 189, 253))
@@ -80,6 +72,7 @@ def hub(ui: "Interface") -> None:
     d = ch.difficulty
     day = ch.daily
     t = 0.0 if a.settings.reduced else a.page_time
+    preview = ui.cinema.approach(day.mission, t, 680, 235) if mode == DAILY else None
     a.scene.background(t, mission=day.mission if mode == DAILY else 4 if mode == SURVIVAL else 0)
     c.shade(155)
     c.shade(136, DARK, 0, 0, 478, 720)
@@ -94,11 +87,17 @@ def hub(ui: "Interface") -> None:
     )
     c.line((79, 155), (1201, 155), LINE)
     ui.menu(80, 216, 378, 68)
-    _preview(ui, mode, t)
+    if preview:
+        c.img(preview, 860, 283)
+        c.box(520, 165, 680, 235, LINE, 1)
+    else:
+        _preview(ui, mode, t)
     c.line((518, 409), (1200, 409), LINE)
     best = 0
+    classic = 0
     if mode == DAILY:
         best = a.pilot.daily.get(day.key(d), 0)
+        classic = a.pilot.classic_daily.get(day.key(d), 0)
         tag = f"{day.day.isoformat()}    /    SEED {day.seed}"
         title = MISSIONS[day.mission].name
         rule = f"Destroy the {MISSIONS[day.mission].target.lower()}. {day.objective}."
@@ -108,6 +107,7 @@ def hub(ui: "Interface") -> None:
         note = "One flight with prepared echoes. Retry as often as you like."
     elif mode == RUSH:
         best = a.pilot.rush.get(d, 0)
+        classic = a.pilot.classic_rush.get(d, 0)
         tag = "FIVE BOSSES    /    PREPARED ECHOES"
         title = "Race the clock"
         rule = "Clear all five encounters in order. Every attempt adds time."
@@ -142,7 +142,15 @@ def hub(ui: "Interface") -> None:
     c.mono(tag, 521, 439, TEAL, 14)
     c.text(title.upper(), 520, 477, 31, WHITE, "display", max_w=460)
     if mode in (DAILY, RUSH, SURVIVAL):
-        c.mono("PERSONAL BEST", 1196, 439, DIM, 14, "right")
+        c.mono(
+            "ORIGINAL RULES" if classic and not best else "PERSONAL BEST",
+            1196,
+            439,
+            DIM,
+            14,
+            "right",
+        )
+        best = best or classic
         c.text(clock(best) if best else "—", 1196, 477, 25, GOLD, "display", "right")
     for row, line in enumerate((rule, plan, note)):
         c.text(line, 521, 526 + row * 33, 20, WHITE if row == 0 else DIM, max_w=676)
@@ -163,9 +171,12 @@ def _reason(ui: "Interface") -> str:
         return "TURRET SWEEP"
     if g.outcome == "strike":
         return "HUNTER STRIKE"
-    return {"copy": "REFLECTED FIRE", "collision": "COLLISION", "flanker": "FLANKING FIRE"}.get(
-        g.fatal_source, "ESCORT FIRE"
-    )
+    return {
+        "copy": "REFLECTED FIRE",
+        "collision": "COLLISION",
+        "flanker": "FLANKING FIRE",
+        "barrage": "WING BARRAGE",
+    }.get(g.fatal_source, "ESCORT FIRE")
 
 
 def results(ui: "Interface") -> None:
@@ -173,7 +184,7 @@ def results(ui: "Interface") -> None:
     ch = a.challenges
     g = a.game
     won = g.outcome == "won"
-    a.scene.background(g.tick / HZ, mission=g.mission)
+    a.scene.aftermath(g, a.page_time)
     c.shade(203)
     if ch.mode == DAILY:
         title = "Daily clear" if ch.cleared else "Goal missed" if won else "Flight lost"

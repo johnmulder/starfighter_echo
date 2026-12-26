@@ -6,7 +6,8 @@ from random import Random
 
 import pygame as pg
 
-from .campaign import TIMEOUTS, coverage
+from . import fleet
+from .campaign import MISSIONS, TIMEOUTS, coverage
 from .controls import Settings
 from .graphics import (
     DARK,
@@ -19,7 +20,6 @@ from .graphics import (
     Canvas,
     Color,
     Point,
-    S,
     px,
     sprite,
     tint,
@@ -53,91 +53,6 @@ from .skies import sky
 from .survival import Survival
 
 CRIMSON = (255, 71, 92)
-
-
-@lru_cache(maxsize=32)
-def _panel(mission: int, name: str) -> pg.Surface:
-    original = sprite(name)
-    if not mission:
-        return original
-    part = original.copy()
-    color = ((113, 227, 202), (229, 161, 104), (196, 135, 255), (255, 197, 144))[mission - 1]
-    part.fill(color, special_flags=pg.BLEND_RGB_MULT)
-    return part
-
-
-@lru_cache(maxsize=10)
-def _wing(mission: int, sign: int) -> tuple[pg.Surface, float, float]:
-    """Build articulated assemblies around the fixed wingtip contact on the source model."""
-    wing = _panel(mission, "wing_l" if sign < 0 else "wing_r")
-    if not mission:
-        return wing, -sign * 124, -33
-    # A rotating spar exposes its inner mounting plate. Cap it with the same
-    # heavy ceramic armor used for the doors over the core.
-    wing = wing.copy()
-    cap = _panel(mission, "door_r" if sign < 0 else "door_l")
-    end = pg.transform.smoothscale(cap, px(78, 99))
-    wing.blit(end, px(356 if sign < 0 else 6, 17))
-    mount = pg.Surface(px(680, 340), pg.SRCALPHA)
-    x, y = (194 if sign < 0 else 486), 203
-
-    def arm(angle: float, scale: float) -> None:
-        # The model's relay sits 124 px outboard, 33 px below its origin.
-        a = sign * angle * pi / 180
-        dx = scale * (124 * sign * cos(a) + 33 * sin(a))
-        dy = scale * (-124 * sign * sin(a) + 33 * cos(a))
-        section = pg.transform.rotozoom(wing, sign * angle, scale)
-        mount.blit(section, section.get_rect(center=px(x - dx, y - dy)))
-
-    if mission == 1:
-        arm(-120, 0.52)
-        arm(12, 1)
-    elif mission == 2:
-        # A salvaged, half-detached wing with gaps in the rib assembly.
-        arm(-8, 1.08)
-        for i in (115, 182, 193):
-            pg.draw.line(
-                mount,
-                (0, 0, 0, 0),
-                px(x - sign * i, y - 160),
-                px(x - sign * (i - 50), y),
-                8,
-            )
-    elif mission == 3:
-        arm(-35, 0.72)
-        arm(16, 1.1)
-    else:
-        arm(-26, 0.86)
-        arm(24, 1.12)
-        arm(-3, 1)
-    bounds = mount.get_bounding_rect()
-    return mount.subsurface(bounds).copy(), bounds.centerx / S - x, bounds.centery / S - y
-
-
-@lru_cache(maxsize=5)
-def _escort(kind: str) -> pg.Surface:
-    """Give every escort a distinct silhouette, even in grayscale."""
-    if kind == "fighter":
-        return sprite("fighter")
-    im = pg.Surface(px(64, 64), pg.SRCALPHA)
-    if kind == "jammer":
-        for x in (21, 43):
-            wing = pg.transform.smoothscale_by(_panel(1, "fighter"), 0.72)
-            im.blit(wing, wing.get_rect(center=px(x, 33)))
-        pg.draw.circle(im, ORANGE, px(32, 32), 6)
-    elif kind == "salvager":
-        shell = _panel(2, "turret")
-        im.blit(pg.transform.smoothscale(shell, px(44, 44)), px(10, 10))
-    elif kind == "tracker":
-        hull = pg.transform.rotate(_panel(3, "pilot3"), 180)
-        im.blit(pg.transform.smoothscale(hull, px(40, 52)), px(12, 6))
-        pg.draw.circle(im, ORANGE, px(32, 31), 6)
-    else:
-        for sign in (-1, 1):
-            fin = pg.transform.rotozoom(_panel(4, "fighter"), 56 * sign, 0.58)
-            im.blit(fin, fin.get_rect(center=px(32 + sign * 15, 30)))
-        im.blit(_panel(4, "fighter"), px(8, 8))
-    return im
 
 
 @lru_cache(maxsize=21)
@@ -228,21 +143,39 @@ class Scene:
         ]
         self.sparks: list[tuple[int, float, float, float, float, Color, int]] = []
         self.rings: list[tuple[int, float, float, Color, int]] = []
+        self.debris: list[tuple[int, float, float, float, float, float]] = []
         self.impact = -100
         self.flash = -100
 
     def reset(self) -> None:
         self.sparks.clear()
         self.rings.clear()
+        self.debris.clear()
         self.impact = self.flash = -100
 
     def update(self, g: Game) -> None:
         for e in g.events:
+            chips = {"kill": 4, "destroy": 15, "unlock": 9, "node": 6, "breach": 20}.get(e.kind, 0)
+            if e.kind in ("turret", "core") and g.tick % 3 == 0:
+                chips = 1
+            if not self.prefs.reduced and chips:
+                for _ in range(chips):
+                    self.debris.append(
+                        (
+                            g.tick,
+                            e.x,
+                            e.y,
+                            self.rng.random() * 2 * pi,
+                            self.rng.uniform(60, 220),
+                            self.rng.uniform(2, 8) if chips > 1 else 2.0,
+                        )
+                    )
             count = {
                 "kill": 25,
                 "destroy": 56,
                 "death": 56,
                 "unlock": 65,
+                "breach": 49,
                 "won": 150,
                 "core": 4,
                 "turret": 3,
@@ -301,15 +234,26 @@ class Scene:
         slide = min(1, (g.tick - (g.opened or 0)) / 55) if opened else 0
         if self.prefs.reduced and opened:
             slide = 1
+        fleet.hull(
+            c,
+            g.mission,
+            motion,
+            CORE[1],
+            fold=fold,
+            link=fleet.ease(slide),
+            damage=1 - g.core_hp / CORE_HP,
+        )
         for i, sign in enumerate((-1, 1)):
             dx, dy = -sign * fold * 226, -fold * 83
             x, y = RELAYS[i][0] + dx, RELAYS[i][1] + dy
-            panel, shift_x, shift_y = _wing(g.mission, sign)
-            c.img(panel, x + shift_x, y + shift_y)
             if g.jammed:
                 for j in range(3):
                     c.arc(x, y, 50 + j * 10, sign * 0.25 - 0.13, 0.26, (64, 207, 157))
             if opened:
+                if g.opened and g.tick - g.opened >= HZ:
+                    c.disc(x, y, 23, DARK)
+                    c.disc(x, y, 17, (43, 90, 104), 2)
+                    continue
                 c.glow(x, y, 67, (14, 107, 130))
                 c.disc(x, y, 27, (6, 26, 39))
                 c.arc(x, y, 23, 0, 1, TEAL)
@@ -354,7 +298,6 @@ class Scene:
                     c.line((label_x, y - 88), (x - 40 * sign, y - 30), col)
                 c.box(label_x - 65, y - 99, 130, 23, DARK)
                 c.mono(f"{side}  /  {tag}", label_x, y - 88, col, 13, "center", 0)
-        c.img(_panel(g.mission, "body"), 640, 168)
         if not opened:
             for active, (x, y) in zip(g.lit, RELAYS):
                 if active:
@@ -373,9 +316,16 @@ class Scene:
             c.disc(*CORE, 16 + 2 * sin(motion * 8), WHITE)
         for sign, name in ((-1, "l"), (1, "r")):
             x = 640 + sign * (26 + 49 * (1 - (1 - slide) ** 3))
+            door = fleet.armor(g.mission, "door_" + name)
+            if g.breached is not None:
+                age = (g.tick - g.breached) / HZ
+                if not self.prefs.reduced and age < 0.57:
+                    panel = pg.transform.rotozoom(door, sign * age * 240, 1 - age)
+                    c.img(panel, x + sign * age * 399, 159 - 238 * age)
+                continue
             # Moving occlusion under each armored door.
             c.shade(95, (0, 4, 12), round(x - 25), 114, 50, 99)
-            c.img(_panel(g.mission, "door_" + name), x, 159)
+            c.img(door, x, 159)
         if not opened:
             c.disc(*CORE, 17, DARK)
             if g.mission == 2 and not g.turret_hp and g.tick >= OPEN:
@@ -396,16 +346,15 @@ class Scene:
             c.box(567, 76, 146, 9, DARK)
             c.box(570, 78, 140 * g.core_hp / CORE_HP, 5, GOLD)
             c.box(582, 88, 116, 20, DARK)
-            c.mono("CORE OPEN", 640, 98, GOLD, 13, "center")
+            c.mono("BREACHED" if g.breached else "CORE OPEN", 640, 98, GOLD, 13, "center")
         if g.turret_hp:
-            c.img(_panel(g.mission, "turret"), *TURRET)
+            c.img(fleet.armor(g.mission, "turret"), *TURRET)
             c.glow(*TURRET, 37, (131, 44, 2))
             if g.turret_hp < TURRET_HP or t > 1:
                 c.box(606, 284, 68, 6, DARK)
                 c.box(608, 285, 64 * g.turret_hp / TURRET_HP, 4, ORANGE)
-        else:
-            c.disc(*TURRET, 12, DARK)
-            c.glow(*TURRET, 27, (103, 38, 8))
+        fleet.damage(c, g, motion)
+        fleet.warnings(c, g)
 
     def _trail(self, track: Track, tick: int, owner: int) -> None:
         power = self.prefs.trails / 10
@@ -586,6 +535,18 @@ class Scene:
         c.mono(TIMEOUTS[mission], 640, 370, ORANGE, 23, "center", 3)
 
     def _effects(self, tick: int) -> None:
+        self.debris = [d for d in self.debris if 0 <= tick - d[0] < HZ]
+        if not self.prefs.reduced:
+            for start, x, y, angle, speed, size in self.debris:
+                age = (tick - start) / HZ
+                fleet.fragment(
+                    self.c,
+                    x + speed * age * cos(angle),
+                    y + speed * age * sin(angle),
+                    angle + age * speed / 15,
+                    size * (1 - age),
+                    1 - age,
+                )
         self.rings = [ring for ring in self.rings if 0 <= tick - ring[0] < 40]
         if not self.prefs.reduced:
             for start, x, y, col, radius in self.rings:
@@ -609,6 +570,46 @@ class Scene:
         if 0 <= tick - self.flash < 7 and self.prefs.flashes and not self.prefs.reduced:
             self.c.shade((7 - (tick - self.flash)) * self.prefs.flashes, WHITE)
 
+    def aftermath(self, g: Game, seconds: float) -> None:
+        """Let the wreck coast behind the controls while the score clock is stopped."""
+        self.background(g.tick / HZ + seconds, mission=g.mission)
+        if g.outcome == "won" and not self.prefs.reduced and seconds < 2.5:
+            fleet.breakup(self.c, g.mission, seconds, self.prefs.flashes)
+
+    def _escape(self, g: Game, seconds: float) -> None:
+        self.aftermath(g, seconds)
+        c = self.c
+        tick = g.tick + int(seconds * HZ)
+        self._effects(tick)
+        # The camera follows the winning pilot through the breach after time stops.
+        for f in g.fighters:
+            side = -1 if f.x < 640 else 1
+            c.img(sprite(f.kind), f.x + side * seconds * 365, f.y + seconds * 121)
+        coast = fleet.ease(seconds / 0.75)
+        y = g.pilot.y - (g.pilot.y + 80) * seconds**2 * 1.72
+        x = g.pilot.x + (640 - g.pilot.x) * coast
+        if self.prefs.trails:
+            for side in (-1, 1):
+                end = min(660.0, y + 48 + 340 * seconds)
+                c.line(
+                    (x + 10 * side, y + 24),
+                    (x + 10 * side, end),
+                    tint(TEAL, self.prefs.trails / 10),
+                    2,
+                )
+        self._ship(Pose(x, y, g.pilot.bank * (1 - coast)), 0, tick)
+        c.box(0, 0, 1280, 43, DARK)
+        c.box(0, 661, 1280, 59, DARK)
+        c.mono(f"{MISSIONS[g.mission].target.upper()} DESTROYED", 55, 691, GOLD, 16, tracking=2)
+        c.mono(
+            f"{g.tick / HZ:.2f} s   /   {MISSIONS[g.mission].result.upper()}",
+            1225,
+            691,
+            WHITE,
+            16,
+            "right",
+        )
+
     def flight(
         self,
         g: Game,
@@ -618,6 +619,9 @@ class Scene:
         reference: Track | None = None,
     ) -> None:
         c = self.c
+        if g.outcome == "won" and ending > 0 and not self.prefs.reduced:
+            self._escape(g, ending)
+            return
         self.background(g.tick / HZ, mission=g.mission)
         if not isinstance(g, Survival):
             self._carrier(g)
@@ -656,7 +660,7 @@ class Scene:
                 c.diamond(*f.lock, 11, GOLD, 1)
                 c.arc(f.x, f.y, 24, 0, f.charge, GOLD)
             c.glow(f.x, f.y - 13, 27, (159, 58, 4))
-            c.img(_escort(f.kind), f.x, f.y)
+            c.img(sprite(f.kind), f.x, f.y)
         for enemy in g.reflections:
             x, y = enemy.x, enemy.y
             if enemy.charge:
@@ -708,13 +712,24 @@ class Scene:
                 c.arc(g.pilot.x, g.pilot.y, 37, 0, g.rewind / REWIND, TEAL, 3)
         if g.beam:
             self._beam(g.beam)
-        if g.outcome == "won" and ending:
-            c.glow(*CORE, 250, (246, 129, 57))
-            c.arc(*CORE, 40 + ending * 330, 0, 1, tint(GOLD, max(0, 1 - ending)), 2)
         if g.outcome == "timeout" and rewind:
             self._timeout(g.mission, ending)
         for bullet in g.bullets:
             x, y = bullet.x, bullet.y
+            if bullet.barrage:
+                # The long twin tail distinguishes a wing gun from an escort.
+                for offset in (-3, 3):
+                    c.line(
+                        (x + offset, y),
+                        (x + offset - bullet.vx * 0.08, y - bullet.vy * 0.08),
+                        ORANGE,
+                        2,
+                    )
+                c.glow(x, y, 36, (220, 68, 10))
+                c.diamond(x, y, 12, DARK)
+                c.diamond(x, y, 9, ORANGE)
+                c.diamond(x, y, 5, WHITE)
+                continue
             if bullet.owner <= -2:
                 c.glow(x, y, 25, (162, 24, 45))
                 c.disc(x, y, 10, DARK)

@@ -1,3 +1,16 @@
+# Fleet
+
+Run these scripts from the project root after `make install-dev`. They use the original geometry, depth buffer and lighting routines in `tools/models.py`. The game loads the finished PNGs from `echo/assets` so players do not need the art tools.
+
+| Command | Parts |
+| --- | --- |
+| `.venv/bin/python tools/models.py` | Pilot fighter, base escort, Carrier, turret and doors |
+| `.venv/bin/python tools/armory.py` | Carrier launch bays and four specialist escorts |
+| `.venv/bin/python tools/stations.py` | Jammer dishes and Vault clamps with their separate hulls and wings |
+| `.venv/bin/python tools/flagships.py` | Hunter blades and Beacon vanes with their separate hulls and wings |
+
+`echo/fleet.py` positions the parts in the briefing, story and battle. The deployment finishes before relay activation. The dishes, clamps, bays, blades and vanes can then move independently while the relays, turret and core stay aligned with the simulation. The same parts spin apart during the escape.
+
 # Backgrounds
 
 Created with the built-in image generation tool. The two PNGs are bundled with the game.

@@ -202,6 +202,11 @@ class Audio:
                     self._play("relay" if length >= HZ else "ui", 800)
         for event in game.events:
             kind = event.kind
+            if kind == "breach":
+                # Each lock tears off on its own side of the cockpit mix.
+                self._play("destroy", 190, 0.5)
+                self._play("hit", 1090, 0.75)
+                continue
             if kind in ("hunter", "mirror", "shield", "strike", "node", "cross"):
                 cue = {
                     "hunter": "lock",

@@ -12,7 +12,12 @@ from typing import Any
 from .sim import HZ, LIMIT, MISSION_IDS, OPEN, Game, Input, Launch, Pose, Track
 
 MAX_BYTES = 8 * 1024 * 1024
-REVISED_IDS = tuple(mid.removesuffix("-1") + "-2" for mid in MISSION_IDS)
+RULES = 3
+MISSIONS = {
+    f"{key.removesuffix('-1')}-{v}": (mission, v)
+    for v in range(1, RULES + 1)
+    for mission, key in enumerate(MISSION_IDS)
+}
 
 
 @dataclass(frozen=True)
@@ -22,14 +27,19 @@ class Replay:
     seed: int
     mission: int = 0
     difficulty: int = 1
-    legacy: bool = False
+    version: int = RULES
+
+    @property
+    def legacy(self) -> bool:
+        return self.version != RULES
 
     @classmethod
     def from_game(cls, game: Game) -> "Replay":
         if game.outcome != "won":
             raise ValueError("only clears can be saved")
+        version = 1 if game.legacy else 2 if game.classic else RULES
         return cls(
-            tuple(game.inputs), game.echoes, game.seed, game.mission, game.difficulty, game.legacy
+            tuple(game.inputs), game.echoes, game.seed, game.mission, game.difficulty, version
         )
 
     def _start(self) -> Game:
@@ -38,7 +48,9 @@ class Replay:
             self.seed,
             mission=self.mission,
             difficulty=self.difficulty,
-            legacy=self.legacy,
+            # Only these v1 encounters predate the crossing, node and flanker rules.
+            legacy=self.version == 1 and (self.mission in (1, 3) or self.difficulty == 2),
+            classic=self.legacy,
         )
 
     @property
@@ -51,7 +63,7 @@ class Replay:
 
     def save(self, path: Path, *, previous: "Replay | None" = None) -> None:
         data = {
-            "mission": (MISSION_IDS if self.legacy else REVISED_IDS)[self.mission],
+            "mission": f"{MISSION_IDS[self.mission].removesuffix('-1')}-{self.version}",
             "difficulty": self.difficulty,
             "seed": self.seed,
             "inputs": self.inputs,
@@ -65,7 +77,7 @@ class Replay:
         with gzip.open(pending, "wt", compresslevel=3, encoding="utf-8") as out:
             json.dump(data, out, separators=(",", ":"))
         if previous and previous.legacy and path.is_file():
-            backup = path.with_suffix(".v1.gz")
+            backup = path.with_suffix(f".v{previous.version}.gz")
             temp = backup.with_suffix(".tmp")
             copyfile(path, temp)
             temp.replace(backup)
@@ -85,11 +97,10 @@ class Replay:
             if len(raw) > MAX_BYTES:
                 return None
             data = json.loads(raw)
-            original = data["mission"] in MISSION_IDS
-            mission = (MISSION_IDS if original else REVISED_IDS).index(data["mission"])
+            mission, version = MISSIONS[data["mission"]]
             # Split Gate saves from before the campaign used today's Arcade rules.
             difficulty = (
-                data.get("difficulty", 1) if original and mission == 0 else data["difficulty"]
+                data.get("difficulty", 1) if version == 1 and mission == 0 else data["difficulty"]
             )
             if (
                 type(difficulty) is not int
@@ -105,9 +116,7 @@ class Replay:
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
             tracks = tuple(_read_track(item) for item in data["echoes"])
-            # Earlier clears without a rules change still compete for the same best time.
-            legacy = original and (mission in (1, 3) or difficulty == 2)
-            replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty, legacy)
+            replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty, version)
             # Check the outcome before allowing an imported recording into attract mode.
             game = replay._start()
             for controls in inputs:

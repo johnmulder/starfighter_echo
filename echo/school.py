@@ -208,7 +208,10 @@ def _result(ui: "Interface") -> None:
     a, c = ui.a, ui.c
     drill = a.academy.drill
     g = a.game
-    a.scene.flight(g)
+    if drill:
+        a.scene.flight(g)
+    else:
+        a.scene.aftermath(g, a.page_time)
     c.shade(215)
     if drill:
         label = f"LESSON 0{drill.index + 1}   /   {LESSONS[drill.index].upper()}"
