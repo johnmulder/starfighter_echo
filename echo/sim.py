@@ -289,6 +289,7 @@ class Game:
         self.node_down = False
         self.reflections: list[Reflection] = []
         self.mirror_hit = False
+        self.fatal_source = ""
         self._bursts = tuple(_mirror_bursts(t) for t in echoes) if mission == 4 else ()
         self.silent_copy = (
             mission == 4 and not any(self._bursts) and any(sustained_relay(t) for t in echoes)
@@ -305,6 +306,7 @@ class Game:
         self.turret_hp = TURRET_HP
         self.core_hp = CORE_HP
         self.sync = 0
+        self.peak_sync = 0
         self.opened: int | None = None
         self.lit = [False, False]
         self.center_lit = False
@@ -578,6 +580,7 @@ class Game:
         if self.mission == 2:
             linked = linked and self.center_lit and self._relay_owner[0] != self._relay_owner[1]
         self.sync = self.sync + 1 if linked else 0
+        self.peak_sync = max(self.peak_sync, self.sync)
         if self.sync == SYNC:
             self.opened = self.tick
             self.events.append(Event("unlock", *CORE))
@@ -669,15 +672,18 @@ class Game:
         x, y = self.pilot.x, self.pilot.y
         damage = ""
         reflected = False
+        source = ""
         for shot in self.bullets:
             shot.advance()
             if shot.inside(x, y, COCKPIT + 5):
                 damage = "hit"
                 reflected |= shot.owner < -1
+                source = "flanker" if shot.flanker else "shot"
         self.bullets = [s for s in self.bullets if -10 <= s.x <= 1290 and 0 <= s.y <= 730]
         for f in self.fighters:
             if hypot(f.x - x, f.y - y) <= 18 + COCKPIT:
                 damage = "hit"
+                source = "collision"
         if self.beam and self.beam.touches(self.pilot):
             damage = "beam"
         if (
@@ -694,3 +700,5 @@ class Game:
             else:
                 self.outcome = damage
                 self.mirror_hit = reflected and damage == "hit"
+                if damage == "hit":
+                    self.fatal_source = "copy" if reflected else source

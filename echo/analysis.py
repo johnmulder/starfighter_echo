@@ -1,0 +1,223 @@
+"""Inspect the actual last flight and coach recurring problems within one sortie."""
+
+from typing import TYPE_CHECKING
+
+import pygame as pg
+
+from .campaign import DIFFICULTIES, MISSIONS, TIMEOUTS, coverage, next_plan
+from .graphics import DIM, GOLD, LINE, TEAL, WHITE, Canvas, px
+from .scene import Scene
+from .sim import CADENCE, HZ, OPEN, SYNC, Game, paired_window
+
+if TYPE_CHECKING:
+    from .ui import Interface
+
+
+def _coaching(g: Game) -> str:
+    """Use the repeated obstacle as the key, never the total number of attempts."""
+    if g.outcome in ("won", "flying") or (g.opened and g.outcome == "rewind"):
+        return ""
+    if g.outcome == "beam":
+        return "When the dashed line appears, release Focus and move off it."
+    if g.outcome == "strike":
+        return "Leave the ring within 1.5 s. The hunter aims at an old position."
+    if g.mirror_hit:
+        return "Stop firing during the 4 s and 12 s scans on a fresh recording."
+    if g.fatal_source == "flanker":
+        return "Once the flankers lock, release Focus and dodge out of their aim."
+    if g.fatal_source == "collision":
+        return "Move the white diamond clear of the hull. Echoes cannot block it."
+    if not g.track.volleys:
+        return "Fire from launch to clear the escorts. An unarmed echo cannot fire."
+    if g.outcome == "hit":
+        if g.mission == 3 and g.opened and not g.node_down:
+            return "Record over the tracking node at 8 s to disable a tracker wave."
+        return "Release Focus to dodge. Only the white cockpit diamond takes damage."
+    if g.opened:
+        return "Once linked, concentrate fire on the turret and core in the middle."
+    if g.tick < OPEN and not g.track.relay_windows:
+        return "Rewind around 18 s so your shots reach a relay after it opens."
+    if g.mission == 1:
+        if coverage(g.echoes, wing="left") and not g.crossed:
+            return "Start in the middle. Release Focus and fly right on the long light."
+        if not coverage((g.track,), wing="left"):
+            return "Only a saved echo can hold left. Only the live ship can hold right."
+    if g.mission == 2 and paired_window(g.echoes):
+        return "Stay in the middle. Break the turret and fire as both echoes link."
+    if wing := coverage((g.track,)):
+        if coverage(g.echoes, wing=wing[2]) and not paired_window((*g.echoes, g.track)):
+            return "You repeated a wing. Match its timing on the opposite relay."
+        if g.mission == 2 and coverage(g.echoes) and not paired_window((*g.echoes, g.track)):
+            return "Record both wings firing through 16–18 s so their hits overlap."
+        if g.outcome == "timeout":
+            return "Once you hold a relay, rewind and save the wing before time runs out."
+        # A useful wing is progress, including one held by airborne shots.
+        return ""
+    return "Line up under one relay and keep firing through 16–18 s."
+
+
+class Coach:
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self._last = ""
+        self._hint = ""
+
+    def record(self, game: Game) -> None:
+        advice = _coaching(game)
+        self._hint = advice if advice == self._last else ""
+        self._last = advice
+
+    def hint(self, game: Game) -> str:
+        return self._hint if self._hint and _coaching(game) == self._hint else ""
+
+
+def _cause(g: Game) -> tuple[str, str]:
+    if g.outcome == "rewind":
+        return "Manual rewind", "You ended the recording. Your echo fades at this time."
+    if g.outcome == "timeout":
+        return TIMEOUTS[g.mission], f"The deadline passed with {g.core_hp} core HP left."
+    if g.outcome == "strike":
+        mark = f"Echo {g.hunter.owner}" if g.hunter else "an echo"
+        return "Hunter strike", f"You were inside the strike zone marked on {mark}."
+    if g.outcome == "beam":
+        return "Turret sweep", "The sweeping beam passed through your cockpit."
+    if g.mirror_hit:
+        return "Reflected fire", "A red copy hit you with a recorded shot."
+    if g.fatal_source == "collision":
+        return "Collision", "Your cockpit touched an enemy ship."
+    if g.fatal_source == "flanker":
+        return "Flanking fire", "A flanker hit you after locking onto your position."
+    return "Escort fire", "An escort’s round hit the white cockpit diamond."
+
+
+def _evidence(g: Game) -> tuple[str, str]:
+    if g.opened:
+        return (
+            f"Armor opened at {g.opened / HZ:.2f} s.",
+            f"The core had {g.core_hp} HP left when the flight ended.",
+        )
+    if (
+        g.mission == 1
+        and not g.crossed
+        and g.tick >= g.cross_end
+        and coverage(g.echoes, wing="left")
+    ):
+        return "You missed the long light.", "The right switch stayed offline."
+    if wing := coverage((g.track,)):
+        start, end, side = wing
+        if g.mission == 1 and side == "right":
+            return "You reached the right switch.", "That switch rejects shots from recordings."
+        return (
+            f"Your echo can hold the {side} relay for {(end - start) / HZ:.2f} s.",
+            "Shots still in flight can land after you fade."
+            if end > g.tick
+            else "That gives you time to link for half a second.",
+        )
+    if g.peak_sync:
+        return (
+            "The link fell short of half a second.",
+            "The relays need uninterrupted fire together.",
+        )
+    if not g.track.volleys:
+        return "You fired no shots.", "This recording repeats only your movement."
+    if g.tick < OPEN:
+        return "The relays open at 16 s.", "Your recording ended before it could hold a wing."
+    if g.mission == 2 and paired_window(g.echoes):
+        return (
+            "The echoes had a shared firing window.",
+            "The center also needs live fire during that window.",
+        )
+    if g.stats[0].left or g.stats[0].right:
+        return (
+            "Your shots reached a relay.",
+            "Neither wing stayed lit for half a second from your fire.",
+        )
+    return "Your shots missed both relays.", "This recording cannot hold a wing."
+
+
+def _telemetry(c: Canvas, g: Game) -> None:
+    # Tick marks show when a volley actually launched, including gaps during scans.
+    c.mono("YOUR FIRE", 660, 266, TEAL, 14)
+    volleys = len(g.track.volleys)
+    c.mono("1 VOLLEY" if volleys == 1 else f"{volleys} VOLLEYS", 1196, 266, WHITE, 14, "right")
+    c.box(660, 287, 536, 15, LINE)
+    scale = 536 / max(1, g.tick)
+    for tick in g.track.volleys:
+        c.box(
+            660 + (tick - 1) * scale, 287, min(CADENCE, g.tick + 1 - tick) * scale * 0.75, 15, TEAL
+        )
+    # Show where firing lined up with the first scans and the opening.
+    marks = [(OPEN, "RELAY")]
+    if g.mission == 4:
+        marks += [(4 * HZ, "SCAN"), (12 * HZ, "SCAN")]
+    label_end = 690.0
+    for at, name in sorted(marks):
+        if at < g.tick:
+            x = 660 + scale * at
+            c.box(x - 1, 282, 2, 25, GOLD)
+            if label_end + 46 < x < 1080:
+                label_end = c.mono(f"{name} {at // HZ} s", x, 321, GOLD, 12, "center", 0)
+            elif x >= 1080 and label_end < 1052:
+                label_end = c.mono(f"{name} {at // HZ} s", min(x, 1128), 321, GOLD, 12, "right", 0)
+    c.mono("0 s", 660, 321)
+    c.mono(f"{g.tick / HZ:.2f} s", 1196, 321, DIM, 13, "right")
+    c.mono("HITS", 660, 358, DIM, 14)
+    c.text("Pilot", 660, 388, 19)
+    c.text("Echoes", 660, 417, 19, TEAL)
+    for i, field in enumerate(("left", "right", "turret", "core")):
+        x = 840 + 105 * i
+        c.mono(field.upper(), x, 358, DIM, 14, "center")
+        c.mono(str(getattr(g.stats[0], field)), x, 388, WHITE, 17, "center")
+        total = sum(getattr(s, field) for s in g.stats[1:])
+        c.mono(str(total), x, 417, TEAL, 17, "center")
+    c.mono("BEST LINK", 660, 457, DIM, 14)
+    c.box(775, 452, 218, 9, LINE)
+    c.box(775, 452, 218 * g.peak_sync / SYNC, 9, TEAL if g.opened else GOLD)
+    c.mono(f"{g.peak_sync / HZ:.2f} / {SYNC / HZ:.2f} s", 1196, 457, WHITE, 16, "right")
+
+
+def draw_analysis(ui: "Interface") -> None:
+    a, c = ui.a, ui.c
+    g = a.game
+    # The final battlefield without camera shake, death particles or flash.
+    Scene(c, a.settings).flight(g)
+    color = TEAL if g.outcome == "rewind" else GOLD
+    for n in range(4):
+        c.arc(g.pilot.x, g.pilot.y, 52, n / 4 + 0.03, 0.19, color, 4)
+    c.diamond(g.pilot.x, g.pilot.y, 12, WHITE, 3)
+    still = pg.transform.smoothscale(c.screen, px(544, 306))
+    a.scene.background(g.tick / HZ, mission=g.mission)
+    c.shade(210)
+    c.heading(
+        f"{MISSIONS[g.mission].name.upper()}   /   {DIFFICULTIES[g.difficulty].upper()}",
+        "FLIGHT ANALYSIS",
+        84,
+        63,
+    )
+    c.mono(f"FLIGHT {a.flight_no:02}", 1196, 63, TEAL, 15, "right", 2)
+    c.text(f"{g.tick / HZ:05.2f} s", 1196, 111, 39, WHITE, "display", "right")
+    c.img(still, 356, 321)
+    c.box(84, 168, 544, 306, LINE, 1)
+    title, reason = _cause(g)
+    c.text(title.upper(), 660, 185, 30, color, "display", max_w=536)
+    c.text(reason, 660, 225, 20, WHITE, max_w=536)
+    _telemetry(c, g)
+    c.line((84, 500), (1196, 500), LINE)
+    c.mono("FLIGHT RECORD", 84, 528, TEAL, 15)
+    c.mono("NEXT   /   " + a.analysis_choice.upper(), 660, 528, TEAL, 15)
+    plan = next_plan(g, a.analysis_echoes, a.rewinds_left)
+    if a.analysis_choice == "End sortie":
+        plan = "Clear this squadron and leave the sortie.", "Your campaign progress is safe."
+    elif a.analysis_choice == "End practice":
+        plan = "Leave the simulator.", "Practice flights do not affect the campaign."
+    for x, lines in ((84, _evidence(g)), (660, plan)):
+        for n, line in enumerate(lines):
+            c.text(line, x, 562 + n * 30, 20, WHITE if n == 0 else DIM, max_w=540)
+    c.line((84, 631), (1196, 631), LINE)
+    if a.settings.hints and a.rewinds_left != 0 and (hint := a.coach.hint(g)):
+        c.mono("COACH", 84, 667, GOLD, 15)
+        c.text(hint, 163, 667, 18, WHITE, max_w=670)
+    key = ui.key("fire") + " / " + ui.key("pause")
+    c.key(key, 1134 - 9 * len(key), 667, "Back")

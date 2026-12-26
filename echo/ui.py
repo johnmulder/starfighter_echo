@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import route
+from . import route, school
+from .academy import PAGES
+from .analysis import draw_analysis
 from .campaign import (
     DEADLINES,
     MISSIONS,
@@ -19,6 +21,7 @@ from .campaign import (
 )
 from .cinema import Cinema, art
 from .controls import ACTIONS, LEVELS
+from .drills import draw_drill
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
 from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
@@ -44,7 +47,11 @@ class Interface:
     def draw(self) -> None:
         a, c = self.a, self.c
         page = a.page
-        if page == "title":
+        if page in PAGES:
+            school.draw(self)
+        elif page == "analysis":
+            draw_analysis(self)
+        elif page == "title":
             self.home()
         elif page == "story":
             self.cutscene()
@@ -57,15 +64,23 @@ class Interface:
         elif page == "log":
             route.log(self)
         elif page == "play":
-            a.scene.flight(a.game)
-            self.hud(a.game)
+            if a.academy.drill:
+                draw_drill(self, a.academy.drill)
+            else:
+                a.scene.flight(a.game)
+                self.hud(a.game)
         elif page == "review":
             self.review()
         elif page in ("won", "lost"):
             won = page == "won"
             if a.transitioning:
                 a.scene.flight(a.game, ending=a.page_time, rewind=not won)
-                if a.settings.story and a.game.outcome == "timeout" and a.radio.loss[1]:
+                if (
+                    not a.academy.practice
+                    and a.settings.story
+                    and a.game.outcome == "timeout"
+                    and a.radio.loss[1]
+                ):
                     speaker, text = a.radio.loss
                     c.shade(220, DARK, 0, 671, 1280, 49)
                     c.mono(speaker, 24, 695, GOLD, 14)
@@ -173,7 +188,11 @@ class Interface:
             "right",
         )
         self.footer()
-        if a.best:
+        if a.report:
+            c.mono("GUEST PLAYTEST    /    LOCAL REPORT ON", 1204, 664, GOLD, 14, "right")
+        elif a.options()[a.selection] == "Flight Academy":
+            c.mono("LESSONS   /   SIMULATOR   /   PLAYTESTS", 1204, 664, TEAL, 14, "right")
+        elif a.best:
             c.mono("SPLIT GATE   /   BEST CLEAR", 1001, 665, TEAL, 13, "right")
             c.text(stamp(a.best.duration) + " s", 1204, 664, 24, WHITE, "display", "right")
         else:
@@ -332,6 +351,8 @@ class Interface:
             c.text(s, 139, y + 30, 18, DIM, max_w=555)
             c.text(t, 139, y + 54, 18, DIM, max_w=555)
         self.legend(724, 253)
+        if not a.mission:
+            c.key(self.key("focus"), 724, 568, "Try Flight Academy")
         self.menu(80, 626, 353, 60)
         route.difficulty(self, 481, 627)
         x = c.key(self.key("fire"), 1007, 627, "Launch")
@@ -347,12 +368,12 @@ class Interface:
             c.mono("KEYBOARD", 682, 152, TEAL, 14, "center")
             c.mono("CONTROLLER", 919, 152, TEAL, 14, "center")
         for i, choice in enumerate(a.options()):
-            y = 191 + i * (43 if bindings else 40)
+            y = 191 + i * (43 if bindings else 36)
             selected = i == a.selection
-            a.buttons.append((pg.Rect(px(228, y - 21), px(825, 42)), i))
+            a.buttons.append((pg.Rect(px(228, y - 18), px(825, 36)), i))
             if selected:
-                c.box(228, y - 20, 825, 41, (20, 45, 60))
-                c.box(228, y - 20, 4, 41, ORANGE)
+                c.box(228, y - 17, 825, 35, (20, 45, 60))
+                c.box(228, y - 17, 4, 35, ORANGE)
             c.text(choice, 256, y, 21, WHITE if selected else DIM)
             if bindings and i < len(ACTIONS):
                 for pad, x in ((False, 682), (True, 919)):
@@ -378,8 +399,12 @@ class Interface:
                     c.mono(f"{value * 10}%", 1015, y, WHITE, 16, "right")
                 elif i == len(LEVELS):
                     c.mono("ON" if a.settings.reduced else "OFF", 1015, y, TEAL, 16, "right")
-                elif choice in ("Story scenes", "Auto fire"):
-                    on = a.settings.story if choice == "Story scenes" else a.settings.auto_fire
+                elif choice in ("Story scenes", "Auto fire", "Adaptive hints"):
+                    on = {
+                        "Story scenes": a.settings.story,
+                        "Auto fire": a.settings.auto_fire,
+                        "Adaptive hints": a.settings.hints,
+                    }[choice]
                     c.mono("ON" if on else "OFF", 1015, y, TEAL, 16, "right")
                 elif choice == "Remap controls":
                     c.mono(">", 1015, y, TEAL, 18, "right")
@@ -415,7 +440,8 @@ class Interface:
         c.text(stamp(g.tick), 23, 30, 31, GOLD if g.tick > 50 * HZ else WHITE, "display")
         c.mono("/ 60s", 150, 34, DIM, 14)
         c.box(219, 16, 1, 32, LINE)
-        status = f"0{g.mission + 1}  /  FLIGHT {self.a.flight_no:02}"
+        mode = "PRACTICE" if self.a.academy.practice else f"0{g.mission + 1}"
+        status = f"{mode}  /  FLIGHT {self.a.flight_no:02}"
         if g.difficulty == 0:
             status += f"  /  SHIELD {g.shields}"
         if self.a.rewinds_left is not None:
@@ -451,7 +477,11 @@ class Interface:
                 c.mono("EMPTY", x + 158, 23, (111, 137, 158), 12, "right")
             c.box(x + 159 * g.tick / LIMIT, 36, 1, 13, WHITE)
         c.shade(213, DARK, 0, 671, 1280, 49)
-        call = self.a.radio.message(g) if self.a.settings.story else None
+        call = (
+            self.a.radio.message(g)
+            if self.a.settings.story and not self.a.academy.practice
+            else None
+        )
         # During a transmission, reserve the entire left and center for captions.
         # Even long remapped key names cannot push the text off the display.
         if call:
@@ -540,7 +570,9 @@ class Interface:
             "timeout": TIMEOUTS[g.mission],
         }
         c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", reason[g.outcome], 86, 96)
-        if a.options()[a.selection] == "End sortie":
+        if a.options()[a.selection] == "End practice":
+            lines = ("Return to the practice simulator.", "Your campaign progress stays unchanged.")
+        elif a.options()[a.selection] == "End sortie":
             lines = (
                 "End this sortie and clear the squadron.",
                 "Your best flight and campaign progress are safe.",
@@ -549,6 +581,8 @@ class Interface:
             lines = next_plan(g, a.next_echoes(), a.rewinds_left)
         for i, line in enumerate(lines):
             c.text(line, 88, 222 + 32 * i, 21, WHITE if not i else TEAL, max_w=550)
+        if tip := a.advice:
+            c.text(tip, 88, 292, 17, GOLD, max_w=560)
         full = len(g.echoes) == 3
         c.mono(
             "LAST REWIND   /   FINAL FLIGHT NEXT"
@@ -578,7 +612,7 @@ class Interface:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
             c.text("Shots keep flying after your echo fades.", 688, 559, 19, DIM)
         self.menu(80, 342, 394, 53)
-        if a.settings.story and a.radio.loss[1]:
+        if not a.academy.practice and a.settings.story and a.radio.loss[1]:
             speaker, message = a.radio.loss
             y = 610 if full else 543
             if speaker == "MARA":
@@ -587,6 +621,7 @@ class Interface:
                 c.mono("KIT  /  FLIGHT LOG", 88, y - 17, TEAL, 13)
             c.text(message, 88, min(y + 6, 609), 18, WHITE, max_w=540)
         self.footer()
+        c.key(self.key("focus"), 882, 664, "Flight analysis")
 
     def debrief(self) -> None:
         a, c = self.a, self.c

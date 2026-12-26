@@ -1,15 +1,19 @@
 """Session flow and fixed-step clocks, independent of display refresh."""
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pygame as pg
 
+from .academy import PAGES, Academy
+from .analysis import Coach
 from .campaign import ENDINGS, MISSIONS, Progress, best_file, budget
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
 from .dialogue import SCRIPT
 from .graphics import ASSETS, Canvas, S
 from .radio import Radio
 from .replay import Playback, Replay
+from .reports import Report
 from .scene import Scene
 from .sim import HZ, Game, Track
 from .sound import Audio
@@ -26,6 +30,7 @@ OPTIONS = (
     "Reduced motion",
     "Story scenes",
     "Auto fire",
+    "Adaptive hints",
     "Remap controls",
     "Back",
 )
@@ -36,6 +41,16 @@ TRANSITION = {"won": 0.75, "lost": 0.48}
 
 class App:
     def __init__(self, folder: Path):
+        self.owner = folder
+        self.guest: TemporaryDirectory[str] | None = None
+        self.report: Report | None = None
+        self.controls = Controls(Settings())
+        self.audio = Audio()
+        self.canvas = Canvas()
+        self.load_profile(folder)
+
+    def load_profile(self, folder: Path) -> None:
+        """Keep the same window and input devices across isolated guest sessions."""
         self.folder = folder
         self.settings_path = folder / "settings.json"
         self.settings = Settings.load(self.settings_path)
@@ -44,13 +59,18 @@ class App:
         self.mission = 0
         self.ending = ""
         self.best_path = best_file(folder, 0, self.settings.difficulty)
-        self.controls = Controls(self.settings)
-        self.audio = Audio()
+        self.controls.held.clear()
+        self.controls.settings = self.settings
+        self.audio.stop()
         self.mix()
-        self.canvas = Canvas()
         self.scene = Scene(self.canvas, self.settings)
         self.story = Story()
         self.radio = Radio()
+        self.coach = Coach()
+        self.analysis_choice = ""
+        self.analysis_echoes: tuple[Track, ...] = ()
+        self.academy = Academy(self)
+        self.logging_flight = False
         self._shock_remaining = 0.0
         self.seen: set[str] = set()
         self.ui = Interface(self)
@@ -83,6 +103,56 @@ class App:
         self.solo = -1
         self.buttons: list[tuple[pg.Rect, int]] = []
 
+    def start_guest(self) -> None:
+        if self.guest:
+            return
+        try:
+            self.guest = TemporaryDirectory()
+            self.report = Report(self.owner / "playtests")
+        except OSError:
+            if self.guest:
+                self.guest.cleanup()
+                self.guest = None
+            self.problem = "Could not create a local playtest. Check folder permissions."
+            return
+        self.load_profile(Path(self.guest.name))
+
+    def end_guest(self) -> None:
+        if self.guest:
+            self.abandon()
+            self.guest.cleanup()
+            self.guest = None
+            self.report = None
+            self.load_profile(self.owner)
+            self.academy.reports()
+
+    def log_activity(self, activity: str) -> None:
+        if not self.report:
+            return
+        try:
+            if activity == "launch":
+                self.report.launch(self.game, self.academy.practice)
+                self.logging_flight = True
+            elif activity == "finish":
+                if self.logging_flight:
+                    self.logging_flight = False
+                    hinted = self.game.outcome != "flying" and bool(self.advice)
+                    self.report.finish(self.game, self.academy.practice, hinted=hinted)
+            else:
+                self.report.academy(activity)
+        except OSError:
+            self.problem = "Could not save playtest data. This report may be incomplete."
+
+    def abandon(self) -> None:
+        if self.logging_flight:
+            self.log_activity("finish")
+
+    @property
+    def advice(self) -> str:
+        if self.settings.hints and self.rewinds_left != 0:
+            return self.coach.hint(self.game)
+        return ""
+
     def load_best(self) -> Replay | None:
         best = Replay.load(self.best_path)
         if best and best.mission == self.mission and best.difficulty == self.settings.difficulty:
@@ -98,6 +168,8 @@ class App:
 
     @property
     def rewinds_left(self) -> int | None:
+        if self.academy.training:
+            return None
         total = budget(self.mission, self.settings.difficulty)
         return None if total is None else total - max(0, self.flight_no - 1)
 
@@ -149,24 +221,35 @@ class App:
             self.audio.pause(False)
 
     def launch(self, echoes: tuple[Track, ...] = ()) -> None:
-        self.briefed = True
+        practice = self.academy.practice
+        if practice:
+            self.mission = self.academy.encounter
+        else:
+            self.briefed = True
         self.playback = None
         self.latest = None
         if not self.flight_no:
             self.ending = ""
             self.radio.reset()
+            self.coach.reset()
             # A new Fracture sortie can have its own question and answer.
-            self.seen.discard("nine")
+            if not practice:
+                self.seen.discard("nine")
             self._shock_remaining = 0
         self.pending_echoes = ()
         self.flight_no += 1
-        self.game = Game(echoes, mission=self.mission, difficulty=self.settings.difficulty)
-        self.radio.launch(self.game, shock=self._shock_remaining > 0, final=self.rewinds_left == 0)
+        difficulty = self.academy.difficulty if practice else self.settings.difficulty
+        self.game = Game(echoes, mission=self.mission, difficulty=difficulty)
+        self.log_activity("launch")
+        if not practice:
+            self.radio.launch(
+                self.game, shock=self._shock_remaining > 0, final=self.rewinds_left == 0
+            )
         self._shock_remaining = 0
         self.scene.reset()
         self.goto("play")
         self.audio.start(self.game)
-        if self.settings.story:
+        if self.settings.story and not practice:
             self.audio.say(self.radio.message(self.game))
 
     def finish(self) -> None:
@@ -175,6 +258,16 @@ class App:
         rewind = ACTIONS.index("rewind")
         self.controls.held.discard(self.settings.keys[rewind])
         self.controls.held.discard(self.settings.pad[rewind])
+        if self.academy.drill:
+            self.academy.finish_lesson()
+            return
+        self.coach.record(self.game)
+        self.log_activity("finish")
+        if self.academy.practice:
+            self.goto("practice_clear" if self.game.outcome == "won" else "lost")
+            if self.settings.reduced:
+                self.page_time = 1
+            return
         if self.game.outcome == "won":
             self.first_clear = self.progress.cleared == self.mission
             if self.mission < len(MISSIONS) - 1:
@@ -288,6 +381,8 @@ class App:
                 self.page_time = 1
 
     def options(self) -> tuple[str, ...]:
+        if self.page in PAGES:
+            return self.academy.options()
         if self.page == "title":
             replay = ("Best replay",) if self.best else ()
             returning = bool(self.progress.cleared)
@@ -297,11 +392,12 @@ class App:
                 else "Launch sortie",
                 "Campaign",
                 *(("Replay Split Gate",) if returning else ()),
+                "Flight Academy",
                 "Settings",
                 "Story scenes",
                 "How to play",
                 *replay,
-                "Quit",
+                "End playtest" if self.report else "Quit",
             )
         if self.page == "campaign":
             return (*MISSION_NAMES, "Back")
@@ -314,6 +410,10 @@ class App:
         if self.page == "brief":
             return ("Launch flight",)
         if self.page == "pause":
+            if self.academy.drill:
+                return ("Resume", "Restart lesson", "Settings", "Flight Academy")
+            if self.academy.practice:
+                return ("Resume", "Reset practice", "Settings", "Change encounter")
             if self.rewinds_left == 0:
                 return ("Resume", "Restart sortie", "Settings", "End sortie")
             return ("Resume", "Settings", "End sortie")
@@ -324,6 +424,7 @@ class App:
         if self.page == "bindings":
             return (*(k.capitalize() for k in ACTIONS), "Restore defaults", "Back")
         if self.page == "lost":
+            end = "End practice" if self.academy.practice else "End sortie"
             if self.rewinds_left == 0:
                 return ("Restart sortie", "End sortie")
             if len(self.game.echoes) == 3:
@@ -332,9 +433,9 @@ class App:
                     "Replace echo 1",
                     "Replace echo 2",
                     "Replace echo 3",
-                    "End sortie",
+                    end,
                 )
-            return ("Save echo & fly", "Discard & fly", "End sortie")
+            return ("Save echo & fly", "Discard & fly", end)
         if self.page == "won":
             if self.first_clear and self.mission < len(MISSIONS) - 1:
                 return ("Next mission", "Review flight", "New sortie", "Main menu")
@@ -345,7 +446,7 @@ class App:
     def next_echoes(self, choice: str | None = None) -> tuple[Track, ...]:
         """Preview the exact squadron the selected retry action would launch."""
         choice = choice or self.options()[self.selection]
-        if choice in ("End sortie", "Restart sortie"):
+        if choice in ("End sortie", "End practice", "Restart sortie"):
             return ()
         echoes = list(self.game.echoes)
         if choice == "Save echo & fly":
@@ -367,6 +468,12 @@ class App:
         elif self.page == "story":
             if self.story.update(dt, self.audio):
                 self.end_story()
+        elif self.page == "demo":
+            demo = self.academy.demo
+            if demo and not demo.paused:
+                self.accumulator += dt * HZ
+                demo.seek(demo.tick + int(self.accumulator))
+                self.accumulator %= 1
         elif self.page == "title" and self.best and self.idle > 15 and not self.settings.reduced:
             if not self.playback or self.playback.game.outcome == "won":
                 self.playback = Playback(self.best)
@@ -387,25 +494,37 @@ class App:
             controls = self.controls.flight()
             while self.accumulator >= 1:
                 self.accumulator -= 1
-                self.game.step(controls)
-                self.radio.step(self.game, enabled=self.settings.story, rewinds=self.rewinds_left)
+                drill = self.academy.drill
+                if drill:
+                    drill.step(controls)
+                else:
+                    self.game.step(controls)
+                if not self.academy.training:
+                    self.radio.step(
+                        self.game, enabled=self.settings.story, rewinds=self.rewinds_left
+                    )
                 self.scene.update(self.game)
                 self.audio.step(self.game)
-                if self.game.outcome != "flying":
+                if self.game.outcome != "flying" or (drill and drill.done):
                     self.finish()
                     break
-            if self.page == "play" and self.settings.story:
+            if self.page == "play" and self.settings.story and not self.academy.training:
                 self.audio.say(self.radio.message(self.game))
         self.audio.update(dt)
 
     def event(self, e: pg.event.Event) -> None:
         if e.type == pg.QUIT:
+            self.abandon()
+            if self.guest:
+                self.guest.cleanup()
             self.running = False
             return
         if self.page == "story" and e.type in (pg.WINDOWFOCUSLOST, pg.WINDOWFOCUSGAINED):
             self.story.paused = e.type == pg.WINDOWFOCUSLOST
             self.audio.pause(self.story.paused)
         if e.type in (pg.WINDOWFOCUSLOST, pg.JOYDEVICEREMOVED):
+            if self.academy.demo:
+                self.academy.demo.paused = True
             if self.page == "play":
                 self.goto("pause")
             self.binding = False
@@ -442,6 +561,17 @@ class App:
             self.playback = None
             self.idle = 0
         x, y = e.pos
+        if (
+            self.page in ("demo", "reports", "analysis")
+            and e.type == pg.MOUSEBUTTONDOWN
+            and e.button == 1
+        ):
+            if self.page == "demo" and (demo := self.academy.demo) and y > 640 * S:
+                demo.paused = True
+                demo.seek(round((x / S - 48) / 1184 * demo.duration))
+            else:
+                self.handle("fire")
+            return
         if self.page == "story":
             if (
                 e.type == pg.MOUSEBUTTONDOWN
@@ -483,6 +613,22 @@ class App:
                 break
 
     def handle(self, action: str) -> None:
+        if self.page in PAGES and self.academy.handle(action):
+            return
+        if self.page == "analysis":
+            if action in ("fire", "focus", "pause"):
+                self.goto("lost")
+                self.selection = self.options().index(self.analysis_choice)
+                self.page_time = 1
+            return
+        if self.page == "lost" and action == "focus":
+            self.analysis_choice = self.options()[self.selection]
+            self.analysis_echoes = self.next_echoes()
+            self.goto("analysis")
+            return
+        if self.page == "brief" and not self.mission and action == "focus":
+            self.academy.hub()
+            return
         if self.page in ("campaign", "brief") and action in ("left", "right"):
             self.settings.difficulty = (
                 self.settings.difficulty + (1 if action == "right" else -1)
@@ -554,6 +700,8 @@ class App:
             self.selection = self.options().index("Story scenes")
         elif self.page == "pause":
             self.goto("play")
+        elif self.page == "lost" and self.academy.practice:
+            self.academy.simulator()
         elif self.page == "lost":
             self.parent = "lost"
             self.goto("end")
@@ -570,7 +718,17 @@ class App:
             self.selection = len(self.options()) - 1
 
     def activate(self, choice: str) -> None:
-        if choice == "Campaign":
+        if self.page in PAGES or choice in (
+            "Restart lesson",
+            "Reset practice",
+            "Change encounter",
+            "End practice",
+            "End playtest",
+        ):
+            self.academy.activate(choice)
+        elif choice == "Flight Academy":
+            self.academy.hub(self.academy.drill.index if self.academy.drill else 0)
+        elif choice == "Campaign":
             self.goto("campaign", self.progress.current)
         elif choice.startswith("Continue · "):
             self.begin(self.progress.current)
@@ -603,6 +761,7 @@ class App:
             else:
                 self.goto("brief")
         elif choice in ("Launch flight", "Launch sortie", "New sortie", "Restart sortie"):
+            self.abandon()
             self.flight_no = 0
             self.launch()
         elif choice == "Settings":
@@ -625,6 +784,7 @@ class App:
             self.parent = self.page
             self.goto("end")
         elif choice in ("Main menu", "End sortie"):
+            self.abandon()
             self.goto("title")
         elif choice == "Quit":
             self.running = False
@@ -643,6 +803,9 @@ class App:
             self.adjust(1)
         elif self.page == "lost":
             echoes = self.next_echoes(choice)
+            if self.academy.practice:
+                self.launch(echoes)
+                return
             if not self.mission and not self.game.echoes and echoes:
                 if not self.progress.first_echo:
                     self.progress.first_echo = True
@@ -671,7 +834,9 @@ class App:
             self.problem = "Could not save settings to disk."
 
     def adjust(self, amount: int) -> None:
-        if OPTIONS[self.selection] == "Auto fire":
+        if OPTIONS[self.selection] == "Adaptive hints":
+            self.settings.hints = not self.settings.hints
+        elif OPTIONS[self.selection] == "Auto fire":
             self.settings.auto_fire = not self.settings.auto_fire
         elif OPTIONS[self.selection] == "Story scenes":
             self.settings.story = not self.settings.story

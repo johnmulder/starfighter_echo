@@ -52,6 +52,16 @@ def main(profile: Path, smoke: bool = False) -> None:
             if frame == 36:
                 if not game.game.track.volleys or not game.game.tick:
                     raise RuntimeError("Launch or fire failed")
+                game.event(pg.event.Event(pg.KEYUP, key=game.settings.keys[4]))
+                game.goto("title")
+                game.selection = game.options().index("Flight Academy")
+                game.handle("fire")
+                game.draw()
+                game.handle("fire")
+                game.advance(1 / 60)
+                game.draw()
+                if not game.academy.drill or game.page != "play" or not game.game.tick:
+                    raise RuntimeError("Flight Academy lesson failed")
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
@@ -61,6 +71,8 @@ def main(profile: Path, smoke: bool = False) -> None:
                     (y - dest.y) * SIZE[1] / max(dest.h, 1),
                 )
             game.event(event)
+        if not game.running:
+            break
         game.advance(min(now - before, 0.1))
         before = now
         pg.mouse.set_visible(game.page != "play")

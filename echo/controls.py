@@ -28,6 +28,8 @@ class Settings:
     reduced: bool = False
     story: bool = True
     auto_fire: bool = False
+    hints: bool = True
+    lessons: list[int] = field(default_factory=list)
     difficulty: int = 1
 
     @classmethod
@@ -49,6 +51,10 @@ class Settings:
                 or type(s.reduced) is not bool
                 or type(s.story) is not bool
                 or type(s.auto_fire) is not bool
+                or type(s.hints) is not bool
+                or not isinstance(s.lessons, list)
+                or not all(type(n) is int and n in range(3) for n in s.lessons)
+                or len(set(s.lessons)) != len(s.lessons)
                 or type(s.difficulty) is not int
                 or s.difficulty not in range(3)
                 or not all(type(getattr(s, k)) is int and 0 <= getattr(s, k) <= 10 for k in LEVELS)

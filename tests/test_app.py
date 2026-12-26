@@ -175,8 +175,8 @@ def test_full_slots_and_discard(app: App) -> None:
 
 
 def test_remap_swaps_conflicts_and_saves_mix(app: App) -> None:
-    tap(app, pg.K_DOWN)
-    tap(app, pg.K_DOWN)
+    for _ in range(app.options().index("Settings")):
+        tap(app, pg.K_DOWN)
     tap(app, pg.K_RETURN)
     tap(app, pg.K_LEFT)
     assert app.settings.music == 5

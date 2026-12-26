@@ -2,6 +2,30 @@
 
 **On an Apple Silicon Mac, double-click Starfighter Echo.app in Finder.** It includes the game, Python, pygame-ce, art and sound. You can move it anywhere and play offline with just the keyboard. If you cloned this repository, follow [Development](#development) to run from source or build the app.
 
+## Learn to fly
+
+Choose **Flight Academy** on the title screen or press **X** on the Split Gate flight plan. Use the arrows to navigate, **Z** to select and **Esc** to go back. If you remap controls, follow the labels on screen.
+
+| Activity | What to try |
+| --- | --- |
+| Flight controls | Move the white cockpit diamond into the ring. Hold Focus and fire together for one second. |
+| Record a wing | Fire under the left relay as it opens at 16 seconds. Hold **R** to rewind once the recording can hold the relay. |
+| Link the relays | Choose **Save echo & link** to fly alongside your own recording. Hold the right relay while the echo holds the left. Starting this lesson directly provides an instructor recording if you haven't saved one this session. |
+| Watch demonstration | Follow both flights from the first shot to the exposed core. **X** pauses at the next maneuver, **Z** plays or pauses, **Left / Right** seek two seconds and **R** returns to the start. This annotated replay is silent. Reduced motion starts it paused. |
+| Practice simulator | Pick any of the five encounters, including missions you haven't reached yet. Change difficulty with **Left / Right** and formation with **X**. Use prepared recordings or start empty. Last Light also offers a silent recording. Pause to reset the starting formation or change encounters. |
+
+Lessons shield you from damage and remember completion on this Mac. Practice uses the selected combat rules with unlimited retries. Training does not change campaign unlocks, best flights, story memories or rewind counts.
+
+**After a flight ends**, press **X** on the retry screen for **Flight analysis**. Inspect the last frame, incoming threat, shots fired, hits and best relay overlap. The next-flight advice follows the highlighted save, discard or replacement action. **Esc** returns to that selection. Repeating the same mistake can trigger an extra tip. Toggle **Settings → Adaptive hints** to control those tips independently of warnings and radio captions.
+
+### Run a local playtest
+
+Choose **Flight Academy → Playtests → Start guest session** with the participant's consent. The guest starts with default controls, Arcade difficulty and a fresh campaign. The title screen shows when reporting is active. Choose **End playtest → Finish session** to restore the usual profile and open the report. The guest's temporary saves are removed at session end. Closing the game during a flight records an incomplete attempt.
+
+**View reports** opens previous sessions. Switch reports with **Left / Right** and difficulties with **Up / Down**. Split Gate milestones count campaign launches on that difficulty. Practice clears and launches are shown separately. Normal play creates no playtest report.
+
+Reports stay in `~/Library/Application Support/Starfighter Echo/playtests/`. Each numbered JSON file contains training use and flight summaries. It excludes raw inputs, recordings and player names. To remove a report, move its file to the Trash in Finder. See the [Academy plan and five-pilot observation sheet](FLIGHT_ACADEMY.md) for the uncoached study.
+
 ## Start or resume the campaign
 
 Mara is flying the last ferry out of Lumen with 86 people aboard. You play her brother Kit. Every time the Echo drive rewinds a minute, you remember the previous flights. Mara only knows what she's seen on this pass. Beyond the gate, something else starts remembering too.
@@ -65,7 +89,7 @@ The included app runs on its own. For source changes, use Python 3.13, uv and Ma
 - `make install-dev` installs the locked project environment.
 - `make play` starts the game from source.
 - `make check` runs Ruff, strict mypy and pytest, including all 15 mission and difficulty combinations, keyboard navigation and both endings.
-- `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch and firing with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
+- `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch, firing and first Academy lesson with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
 
 The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. Earlier recordings play under their original rules. Where encounter rules changed, a new clear starts a fresh best and the previous file is backed up with a `.v1.gz` suffix. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
 
