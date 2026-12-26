@@ -8,7 +8,7 @@ from time import perf_counter
 from pygame import mixer
 
 from .dialogue import VOICES
-from .sim import HZ, Game
+from .sim import BLACKOUT_PULSES, HZ, Game
 
 _BANK = Path(__file__).parent / "assets" / "audio"
 _SPEECH = _BANK.parent / "voices"
@@ -196,14 +196,20 @@ class Audio:
         if game.opened is not None and game.tick == game.opened + HZ // 2:
             mixer.Channel(_ENGINE).set_volume(1)
 
+        if game.jammed and not game.legacy:
+            for at, length in BLACKOUT_PULSES:
+                if game.tick == at:
+                    self._play("relay" if length >= HZ else "ui", 800)
         for event in game.events:
             kind = event.kind
-            if kind in ("hunter", "mirror", "shield", "strike"):
+            if kind in ("hunter", "mirror", "shield", "strike", "node", "cross"):
                 cue = {
                     "hunter": "lock",
                     "mirror": "bullet",
                     "shield": "relay",
                     "strike": "destroy",
+                    "node": "unlock",
+                    "cross": "relay",
                 }[kind]
                 if game.tick >= self.next_cue.get(kind, 0):
                     self._play(cue, event.x, 0.85)

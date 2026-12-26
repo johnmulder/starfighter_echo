@@ -5,9 +5,10 @@ from math import cos, pi, sin, tau
 
 import pygame as pg
 
-from .cinema import Cinema, art, ease, hologram, resized
+from .cinema import Cinema, art, ease, resized
 from .graphics import (
     DARK,
+    DIM,
     ECHO,
     GOLD,
     ORANGE,
@@ -21,15 +22,29 @@ from .graphics import (
     sprite,
     tint,
 )
-from .scene import ghost, mark, reflection
+from .scene import ghost, mark, node, reflection
+from .sim import (
+    COPY_LENGTH,
+    CROSS_START,
+    CROSS_X,
+    HUNTER_STRIKE,
+    HUNTER_WINDUP,
+    HZ,
+    NODE,
+    NODE_LOCK,
+    SPEED,
+    Track,
+)
 from .skies import sky
-from .story import TIMES
+from .story import SIGNALS, TIMES
 
 STILLS = {
-    "blackout": (2.4, 5.9, 10.6, 14.8),
+    "blackout": (2.4, 5.9, 11.6, 12.8),
     "graveyard": (2.5, 5.8, 10.7, 14.9),
-    "fracture": (2.9, 6.7, 10.5, 13.8),
-    "lastlight": (2.8, 6.7, 10.2, 14.1),
+    "recorder": (3.3, 6.7, 10.8),
+    "fracture": (2.9, 6.7, 10.8, 13.8),
+    "nine": (2.9, 6.7, 10.1),
+    "lastlight": (2.8, 6.7, 10.2, 13.1),
     "burn": (3.3, 5.8, 10.8, 13.7),
     "keep": (2.9, 7.1, 10.9, 14.3),
 }
@@ -72,30 +87,54 @@ def _formation(camera: Cinema, t: float, center: bool) -> None:
     for u in range(0, 1280, 64):
         for row in range(96, 521, 64):
             c.disc(u, row, 1, (45, 68, 85))
-    sync = ease((t - 14.1) / 0.5)
+    sync = ease((t - 14.0) / 0.5)
     camera.carrier(t, 165, sync=sync, turret=not center)
+    launch, length = SIGNALS["blackout"][-1]
+    if not center:
+        # In the projection, the long flash begins at flight second fourteen.
+        opened = launch <= t < launch + length
+        if t < launch + length:
+            for line_y in range(272, 447, 16):
+                if not opened or line_y < 304 or line_y > 400:
+                    c.box(CROSS_X - 1, line_y, 3, 10, TEAL if opened else ORANGE)
+        camera.ferry(457, 419, 0.32, t)
+        camera.signal(544, 392, t, "blackout")
+        for i, (at, _) in enumerate(SIGNALS["blackout"]):
+            c.box(382 + i * 34, 481, 64 if i == 2 else 24, 6, GOLD if t >= at else DIM)
+        if opened:
+            text = "LONG FLASH   /   CROSS RIGHT"
+        elif t < launch:
+            text = "TWO SHORT   /   HOLD CENTER"
+        else:
+            text = "KIT   /   RIGHT SWITCH"
+        c.mono(text, 1210, 103, GOLD, 15, "right")
     for side in (-1, 1, 0) if center else (-1, 1):
         slot = 1 if side < 0 else 2 if center and side > 0 else 0
         col = ECHO[slot]
         move = ease((t - (8.1 if slot else 12)) / 1.77)
         target = 640 + 417 * side
         start = 640 + 90 * side
+        if not center:
+            start = 640
+            move = 1.0 if slot else min(1.0, max(0.0, (t - launch) * SPEED / (target - start)))
         x = start + (target - start) * move
-        y = 458 - 97 * move
-        if not slot and t < 12:
+        y = 361 if not center and not slot else 458 - 97 * move
+        if center and not slot and t < 12:
             continue
         c.glow(x, y + 28, 62, (24, 118, 195))
         c.img(ghost(3, slot) if slot else sprite("pilot3"), x, y)
-        if move == 1:
-            for i in range(4):
-                v = y - 33 - ((t * 420 + i * 30) % 120)
-                c.line((x, v), (x, v - 17), col, 3)
+        for i in range(4):
+            v = y - 33 - ((t * 420 + i * 30) % 120)
+            c.line((x, v), (x, v - 17), col, 3)
+        if move == 1 or move == 0:
             label = f"ECHO {slot}" if slot else "KIT"
             c.box(x - 52, y + 55, 104, 27, DARK)
             c.mono(label, x, y + 68, col, 16, "center", 2)
-    c.mono("FLIGHT PLAN   /   16 s", 58, 103, TEAL, 15)
     if center:
+        c.mono("FLIGHT PLAN   /   16 s", 58, 103, TEAL, 15)
         c.mono("TURRET DOWN", 1222, 103, GOLD, 15, "right")
+    else:
+        c.mono(f"FLIGHT PLAN   /   {CROSS_START / HZ + t - launch:05.2f} s", 58, 103, TEAL, 15)
 
 
 @lru_cache(maxsize=1)
@@ -133,8 +172,8 @@ def _blackout(camera: Cinema, t: float) -> None:
                 y = 65 + (j * 77 + t * 160) % 457
                 c.line((left, y), (1280, y), (12, 42, 47))
             if front < 720:
-                c.box(56, 106, 258, 30, DARK)
-                c.mono("MARIGOLD   /   SIGNAL LOST", 67, 121, GOLD, 14)
+                c.box(56, 106, 309, 30, DARK)
+                c.mono("MARIGOLD   /   INTERFERENCE", 67, 121, GOLD, 14)
 
 
 @lru_cache(maxsize=1)
@@ -192,42 +231,163 @@ def _recorder() -> pg.Surface:
     return body
 
 
-def _fracture(camera: Cinema, t: float) -> None:
+def _trace(
+    c: Canvas,
+    tr: Track,
+    slot: int,
+    tick: int,
+    duration: int,
+    color: Color,
+) -> Point:
+    """Project the flight onto a tilted scope, with elapsed time running into the screen."""
+
+    def point(i: int) -> Point:
+        p = tr.poses[i]
+        depth = (i + 1) / duration
+        return 400 + (p.x - 640) * (0.5 - 0.14 * depth), 384 - 182 * depth + (p.y - 478) * 0.24
+
+    tick = max(1, min(tick, tr.duration))
+    x, y = point(tick - 1)
+    # Sample long paths for drawing, but always land on the exact recorded endpoint.
+    points = [px(*point(i)) for i in range(0, tick, 5)]
+    points.append(px(x, y))
+    pg.draw.lines(c.screen, tint(color, 0.26), False, points, 8)
+    pg.draw.aalines(c.screen, color, False, points)
+    c.glow(x, y, 47, tint(color, 0.46))
+    if tick == tr.duration:
+        c.diamond(x, y, 8, color, 2)
+        c.disc(x, y, 2.5, color)
+    else:
+        bank = round(3 + tr.poses[tick - 1].bank * 3)
+        c.img(ghost(bank, slot) if slot else sprite(f"pilot{bank}"), x, y)
+    return x, y
+
+
+def _scope(c: Canvas) -> None:
+    c.shade(226, DARK, 52, 89, 696, 399)
+    for i in range(-4, 5):
+        c.line((400 + i * 80, 428), (400 + i * 54, 147), (35, 63, 83))
+    for i in range(9):
+        d = i / 8
+        r = 320 - 104 * d
+        y = 428 - 281 * d
+        c.line((400 - r, y), (400 + r, y), (35, 63, 83))
+
+
+def _endpoint(tr: Track) -> str:
+    if tr.cause == "rewind":
+        return "MANUAL REWIND"
+    if tr.cause in ("beam", "hit", "strike"):
+        return "PILOT LOST"
+    if tr.cause == "timeout":
+        return "TIME EXPIRED"
+    return "END OF TRACK"
+
+
+def _recovered(camera: Cinema, t: float, tracks: tuple[Track, ...]) -> None:
     c = camera.c
-    if t < TIMES["fracture"][2]:
+    camera.wreckage(t)
+    _scope(c)
+    _, breach, reveal, _ = TIMES["recorder"]
+    c.mono("E–07   /   RECOVERED FLIGHT", 84, 118, TEAL, 16, tracking=2)
+    endpoint = (400.0, 292.0)
+    if len(tracks) > 1 and tracks[1].duration:
+        tr = tracks[1]
+        tick = round(tr.duration * min(1.0, t / (breach - 0.8)))
+        endpoint = _trace(c, tr, 1, tick, tr.duration, TEAL)
+        c.mono(f"{tick / HZ:05.2f} s", 712, 118, WHITE, 19, "right")
+        status = _endpoint(tr) if tick == tr.duration else "PLAYBACK"
+        c.mono(status, 84, 459, WHITE, 16)
+        p = tr.poses[max(0, tick - 1)]
+        c.mono(f"X {p.x:06.1f}    Y {p.y:06.1f}", 712, 459, DIM, 16, "right")
+    else:
+        c.mono("E–07   /   FLIGHT RECORDER", *endpoint, TEAL, 15, "center")
+    # The recorder is still transmitting. The shape behind the interference resolves
+    # into a hostile fighter and locks its reticle on the very same coordinates.
+    steal = ease((t - breach) / (reveal - breach))
+    box_x, box_y = 985 + 21 * sin(t) - 128 * steal, 266 + 14 * cos(t) + 152 * steal
+    target = (1020 + 42 * sin(t * 0.6), 213 + 24 * sin(t))
+    if t >= breach:
+        _trail(c, endpoint, (box_x, box_y), 62, ORANGE, 2 * t)
+        _trail(c, (box_x, box_y), target, -91, ORANGE, t)
+        c.img(resized(reflection(3), (0.6 + 2.6 * steal) / S), *target)
+        mark(c, *endpoint, steal, False, r=42)
+    c.img(pg.transform.rotozoom(_recorder(), 28 - 14 * t, S * (2.1 - 1.44 * steal)), box_x, box_y)
+    _beacon(c, box_x, box_y, t, ORANGE if t >= breach else TEAL)
+    if t >= breach:
+        label = (
+            "HUNTER   /   ROUTE COPIED"
+            if t >= reveal
+            else f"UNAUTHORIZED COPY   {int(100 * steal)}%"
+        )
+        c.box(939, 446, 306, 34, DARK)
+        c.mono(label, 1092, 463, GOLD, 16, "center")
+
+
+def _nine(camera: Cinema, t: float) -> None:
+    c = camera.c
+    if t < TIMES["nine"][2]:
         # Kit's answer leaves his ship before the question travels back.
-        x, y = 318 + t * 52, 282 - t * 18
+        x, y = 318 + t * 52, 282 - t * 13
         fx, fy = 766 + t * 28, 395 - t * 7
         camera.ferry(fx, fy, 0.85, t)
         camera.dart(x, y, 0.93 - 0.064 * t, 4 + 2 * sin(0.8 * t), t)
-        if t < TIMES["fracture"][1]:
+        if t < TIMES["nine"][1]:
             _beacon(c, x - 70, y, t, TEAL)
         else:
             _beacon(c, fx + 205, fy - 45, t, GOLD)
         return
-    # The hunter commits to the recorded position. The cyan ship leaves the
-    # reticle, and the pilot following it has just enough time to turn away.
-    u = t - 8
-    x, y = 567.0, 342.0
-    aim = ease((u - 1.2) / 4.3)
-    hx, hy = 410 + 110 * sin(u * 0.54), 155 + 19 * cos(u)
-    ex = x + 340 * sin((u - 1.2) * 0.43)
-    ey = y + 37 * sin((u - 1.2) * 1.05)
-    avoid = ease((u - 3.8) / 1.55)
-    kx, ky = x - 268 * (1 - ease(u / 3.6)) + 314 * avoid, y + 53 * sin(u * 0.72)
-    c.img(resized(sprite("fighter"), 2.4 / S), hx, hy)
+    u = t - TIMES["nine"][2]
+    f = ease(u / 2)
+    camera.dart(417 + u * 99 - f * 215, 294 - 96 * f, 0.75 - f * 0.17, 3 - 3 * f, t, 1)
+    camera.dart(417 + u * 99, 294 + 56 * f, 0.75, 3 + 5 * f, t)
+    camera.ripple(ease(u / 2.4))
+
+
+def _fracture(camera: Cinema, t: float) -> None:
+    c = camera.c
+    if t < TIMES["fracture"][2]:
+        # The hunter siphons a charge, pulling light out of both annuli.
+        f = ease((t - 2.0) / 4.3)
+        dx, dy = 387 + 45 * sin(t * 0.7), 294 + 18 * cos(t * 0.8)
+        hx, hy = 1077 - 145 * f, 268 + 38 * sin(t)
+        _trail(c, (dx, dy), (hx, hy), -85, ORANGE, 2 * t)
+        _trail(c, (dx, dy), (hx, hy), 85, GOLD, 2 * t)
+        _drive(c, dx, dy, t, 105 - 38 * f)
+        c.arc(dx, dy, 132, 0, 1, DARK, 10)
+        c.arc(dx, dy, 132, 0, 1 - 0.72 * f, TEAL, 6)
+        c.img(resized(reflection(3), 3.9 / S), hx, hy)
+        c.glow(hx, hy, 137, tint(ORANGE, 0.7 * f))
+        c.mono("ECHO DRIVE   /   CHARGE DRAIN", dx, 470, TEAL, 16, "center")
+        c.mono("HUNTER", hx, 470, GOLD, 16, "center")
+        return
+    # The same target radius, lock position, and warning duration as the playable strike.
+    u = t - 10
+    impact = HUNTER_WINDUP / HZ
+    x, y = NODE[0], NODE[1] - 193
+    aim = max(0.0, min(1.0, u / impact))
+    hx, hy = 487 + 67 * sin(u * 0.54), 155 + 19 * cos(u)
+    ex = x + 340 * (1 - ease((u + 2) / 1.88))
+    avoid = ease((u - 0.12) / 2.8)
+    kx, ky = x + 72 + 734 * avoid, y + 34 * sin(u * 1.12)
+    c.img(resized(reflection(3), 2.1 / S), hx, hy)
     c.glow(hx, hy + 9, 44, (222, 58, 23))
-    if 1.2 < u < 6.16:
+    node(c, x, y, u >= impact)
+    c.mono(f"FLIGHT PLAN   /   {NODE_LOCK / HZ + u:05.2f} s", 58, 103, TEAL, 15)
+    if 0 <= u < impact + HUNTER_STRIKE / HZ:
         c.line((hx, hy), (x, y), ORANGE, 2)
-        mark(c, x, y, aim, u >= 5.5)
-        if u >= 5.5:
+        mark(c, x, y, aim, u >= impact)
+        if u >= impact:
             c.line((hx, hy), (x, y), ORANGE, 15)
             c.line((hx, hy), (x, y), WHITE, 5)
-        c.mono("HUNTER   /   ECHO 1", 988, 139, GOLD, 16)
-    if u > 5.5:
-        age = u - 5.5
+    c.mono("NODE OFFLINE" if u >= impact else "TRACKING NODE", x, y - 132, GOLD, 16, "center")
+    if u < impact:
+        c.mono("ECHO 1   /   BAIT", 1222, 103, GOLD, 16, "right")
+    else:
+        c.mono("TRACKER WAVE   /   CANCELLED", 1222, 103, TEAL, 16, "right")
+        age = u - impact
         f = max(0.0, 1 - age * 0.65)
-        for i in range(32):
+        for i in range(32 if f else 0):
             a = i * 2.4
             r = 16 + age * (80 + (99 * i) % 140)
             c.line(
@@ -237,7 +397,7 @@ def _fracture(camera: Cinema, t: float) -> None:
                 2,
             )
     _trail(c, (kx - 30 - 279 * avoid, ky + 127), (kx, ky), -27, TEAL, u)
-    c.img(ghost(3, 1), ex, ey)
+    c.img(ghost(3, 1), ex, y)
     c.img(sprite("pilot6" if 0 < avoid < 1 else "pilot3"), kx, ky)
 
 
@@ -275,35 +435,50 @@ def _lastlight(camera: Cinema, t: float) -> None:
                 dy = y + f * 84
                 _trail(c, (x, y), (dx, dy), -128 * f, ORANGE, t)
                 c.img(resized(reflection(3), 1.9 * f / S), dx, dy)
-                for i in range(3):
-                    age = t - 6.1 - i * 0.53
+                for i in range(2):
+                    age = t - 6.1 - i * 0.5
                     if 0 < age < 0.75:
                         c.glow(dx, dy + 47 + 280 * age, 43, (239, 43, 11))
                         c.diamond(dx, dy + 47 + 280 * age, 10, ORANGE)
                         c.diamond(dx, dy + 47 + 280 * age, 5, WHITE)
         return
-    u = t - 8
-    camera.carrier(u, 118)
-    for i, sign in enumerate((-1, 1), start=1):
-        x = 640 + sign * (366 + 99 * cos(u * 1.6))
-        y = 422 + sign * 36 * sin(u * 1.1)
-        rx, ry = 1280 - x, 240 - (y - 422) * 0.47
-        c.img(ghost(3, i), x, y)
-        c.glow(rx, ry, 77, (141, 25, 29))
-        c.img(reflection(3), rx, ry)
-        for k in range(3):
-            age = u - 4.5 - k * 1.1
+    # Identical flight path, opposite trigger choices. Each shot is copied
+    # across the center line in the first window. The second stays dark.
+    quiet = t >= TIMES["lastlight"][3]
+    u = t - (13 if quiet else 9)
+    c.shade(133)
+    camera.carrier(t, 148)
+    c.box(43, 88, 230, 30, DARK)
+    c.mono("COPY WINDOW   /   " + ("12 s" if quiet else "4 s"), 58, 103, TEAL, 15)
+    length = COPY_LENGTH / HZ
+    firing = not quiet or u < -0.3 or u > length + 0.17
+    x = 242 + 51 * sin(0.8 * u)
+    c.img(ghost(3, 1), x, 415)
+    if firing:
+        for i in range(4):
+            v = 378 - ((u * 491 + i * 37) % 153)
+            c.line((x, v), (x, v - 22), TEAL, 3)
+    label = "CEASE FIRE DURING SCAN" if quiet else "FIRING"
+    c.mono(label, x, 478, TEAL, 16, "center")
+    rx = 1280 - x
+    c.img(reflection(3), rx, 259)
+    if not quiet:
+        c.glow(rx, 270, 83, (134, 38, 27))
+        for k in (0, 0.5):
+            age = u - k
             if 0 <= age < 1.35:
-                ox = 640 - sign * (366 + 99 * cos((u - age) * 1.6))
-                oy = 240 - sign * 17 * sin((u - age) * 1.1)
+                ox = 1280 - (242 + 51 * sin(0.8 * k))
                 for j in (-1, 0, 1):
-                    bx, by = ox + j * (13 + 44 * age), oy + 16 + 314 * age
+                    bx, by = ox + j * (13 + 44 * age), 279 + 314 * age
                     c.glow(bx, by, 38, (159, 28, 14))
                     c.diamond(bx, by, 7, ORANGE)
                     c.diamond(bx, by, 3, WHITE)
-    kx = 640 + sin(u) * 125
-    c.glow(kx, 430, 70, (32, 139, 199))
-    c.img(sprite(f"pilot{round(3 + 3 * cos(u))}"), kx, 409)
+    c.mono("SILENT" if quiet else "RETURN FIRE", rx, 478, GOLD, 16, "center")
+    # Keep the interval marker legible with flashes disabled.
+    c.mono("BEACON SCAN", 640, 357, WHITE, 16, "center", 2)
+    c.box(503, 386, 274, 6, (40, 66, 89))
+    c.box(503, 386, 274 * min(1, max(0, u / length)), 6, TEAL if quiet else ORANGE)
+    c.mono("12.00 – 12.75 s" if quiet else "04.00 – 04.75 s", 640, 423, WHITE, 17, "center")
 
 
 def _drive(c: Canvas, x: float, y: float, t: float, size: float) -> None:
@@ -321,7 +496,33 @@ def _drive(c: Canvas, x: float, y: float, t: float, size: float) -> None:
     c.disc(x, y, size * 0.23, WHITE)
 
 
-def _burn(camera: Cinema, t: float) -> None:
+def _memories(
+    c: Canvas, u: float, tracks: tuple[Track, ...], deaths: int, rewinds: int, *, sharing: bool
+) -> None:
+    """Replay the final squadron on a single clock. Every trail has its own endpoint."""
+    _scope(c)
+    c.mono(
+        "MARIGOLD   /   MEMORY LINK" if sharing else "E–07   /   FINAL FLIGHT", 84, 118, TEAL, 16
+    )
+    duration = max((tr.duration for tr in tracks), default=0)
+    tick = round(duration * min(1.0, u / (3.1 if sharing else 1.65)))
+    c.mono(f"{tick / HZ:05.2f} s", 712, 118, WHITE, 18, "right")
+    for i, tr in enumerate(tracks):
+        if not tr.duration:
+            continue
+        fade = 1.0 if sharing else 1 - ease((u - 1.7 - 0.3 * (len(tracks) - 1 - i)) / 0.84)
+        if fade <= 0:
+            continue
+        color = tint(ECHO[i], fade)
+        _trace(c, tr, i, tick, duration, color)
+        if i:
+            x = 93 + (i - 1) * 209
+            c.stripes(x, 457, color, i)
+            c.mono(f"{_endpoint(tr)} {tr.duration / HZ:.2f}s", x + 25, 457, color, 13)
+    c.mono(f"REWINDS   {rewinds:02}     LIVES LOST   {deaths:02}", 1005, 459, WHITE, 16, "center")
+
+
+def _burn(camera: Cinema, t: float, tracks: tuple[Track, ...], deaths: int, rewinds: int) -> None:
     c = camera.c
     if t < TIMES["burn"][1]:
         camera.wreckage(t)
@@ -330,13 +531,9 @@ def _burn(camera: Cinema, t: float) -> None:
         _drive(c, x - 53 - 136 * u, y + 22 + 89 * u, t, 32)
         camera.dart(x, y, 1.18, 4 - 3 * sin(t), t, power=0.56)
     elif t < TIMES["burn"][2]:
-        u = t - 4
-        x, y = 835 - 75 * u, 228 + 40 * u
+        u = t - TIMES["burn"][1]
+        x, y = 918 + 35 * u, 203 + 25 * u
         f = ease((u - 1) / 1.8)
-        for i in (1, 2, 3):
-            echo = resized(hologram(2 * i, i), 0.68)
-            echo.set_alpha(round((1 - f) * 220))
-            c.img(echo, 242 + (i - 1) * 381 + 47 * u, 295 - i * 44)
         c.glow(x, y, 170, (130, 51, 9))
         if u < 2.6:
             _drive(c, x, y, u * 1.8, 66 - 16 * u)
@@ -345,7 +542,8 @@ def _burn(camera: Cinema, t: float) -> None:
                 dy = d * (0.48 + 0.13 * sin(i * 13))
                 c.line((x + d, y - dy), (x + d + 45, y - dy - 22), tint(GOLD, (1 - d / 300) * f), 2)
         else:
-            camera.breakup(u - 2.6, 332)
+            camera.breakup(u - 2.6, 268, 1009)
+        _memories(c, u, tracks, deaths, rewinds, sharing=False)
     else:
         u = t - TIMES["burn"][2]
         camera.background(u, True)
@@ -356,7 +554,7 @@ def _burn(camera: Cinema, t: float) -> None:
         camera.dart(190 + 71 * u, 235 - 8 * u, k * 0.74, 4 + 3 * sin(u * 0.82), t)
 
 
-def _keep(camera: Cinema, t: float) -> None:
+def _keep(camera: Cinema, t: float, tracks: tuple[Track, ...], deaths: int, rewinds: int) -> None:
     c = camera.c
     if t < TIMES["keep"][2]:
         camera.wreckage(t)
@@ -374,33 +572,43 @@ def _keep(camera: Cinema, t: float) -> None:
         if u == 1:
             _beacon(c, hx, hy, t, GOLD)
         return
-    u = t - TIMES["keep"][2]
+    if t < TIMES["keep"][3]:
+        u = t - TIMES["keep"][2]
+        x, y = 976 - 38 * u, 257 + 16 * sin(u)
+        camera.ferry(x, y, 0.99 - 0.066 * u, t)
+        _trail(c, (661, 301), (x + 86, y - 4), 91, GOLD, t)
+        _beacon(c, x + 86, y - 4, t, GOLD)
+        _memories(c, u, tracks, deaths, rewinds, sharing=True)
+        return
+    u = t - TIMES["keep"][3] + 4
     sky(c, 1, u)
     c.glow(981, 207, 250, (105, 63, 47))
     x, y = 395 + 75 * u, 376 - 4 * u
     fx, fy = 574 + 51 * u, 191 - 2 * u
     _trail(c, (0, 375 - 64 * sin(u)), (x, y), -124 * cos(u * 0.7), TEAL, u * 2)
     _trail(c, (0, 194 + 61 * sin(u)), (fx, fy), 117 * cos(u * 0.7), GOLD, u * 2)
-    if u < 5:
-        for i in (3, 2, 1):
-            f = ease((u - 1 - 0.53 * i) / 2)
-            ship = resized(hologram(i * 2, i), 0.52)
-            ship.set_alpha(round(255 * (1 - f)))
-            c.img(ship, x + 282 * (i - 2) * (1 - f), y + 91 * (-1 if i == 2 else 0.6) * (1 - f))
     camera.dart(x, y, 0.56, 4 + 3 * sin(u), t)
     camera.ferry(fx, fy, 0.64, t)
 
 
-def draw_film(camera: Cinema, clip: str, t: float) -> None:
-    renderers = {
-        "blackout": (1, _blackout),
-        "graveyard": (2, _graveyard),
-        "fracture": (3, _fracture),
-        "lastlight": (4, _lastlight),
-        "burn": (4, _burn),
-        "keep": (4, _keep),
-    }
-    mission, render = renderers[clip]
-    if clip not in {"burn", "keep"} or t < TIMES[clip][2]:
-        sky(camera.c, mission, 0 if camera.settings.reduced else t)
-    render(camera, t)
+def draw_film(
+    camera: Cinema, clip: str, t: float, tracks: tuple[Track, ...], deaths: int, rewinds: int
+) -> None:
+    mission = {"blackout": 1, "graveyard": 2, "recorder": 2, "fracture": 3, "nine": 3}
+    if (clip != "burn" or t < TIMES["burn"][2]) and (clip != "keep" or t < TIMES["keep"][3]):
+        sky(camera.c, mission.get(clip, 4), 0 if camera.settings.reduced else t)
+    if clip == "recorder":
+        _recovered(camera, t, tracks)
+    elif clip == "burn":
+        _burn(camera, t, tracks, deaths, rewinds)
+    elif clip == "keep":
+        _keep(camera, t, tracks, deaths, rewinds)
+    else:
+        render = {
+            "blackout": _blackout,
+            "graveyard": _graveyard,
+            "fracture": _fracture,
+            "nine": _nine,
+            "lastlight": _lastlight,
+        }
+        render[clip](camera, t)

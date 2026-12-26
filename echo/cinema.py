@@ -236,14 +236,14 @@ class Cinema:
         for i in range(3):
             c.arc(640, y + 90, 46, i / 3 + t * 0.16, 0.18, ORANGE)
 
-    def breakup(self, t: float, y: float) -> None:
+    def breakup(self, t: float, y: float, x: float = 640) -> None:
         c = self.c
         for angle, speed, start in self.fragments:
             time = t - start
             if time < 0:
                 continue
             dx, dy = cos(angle) * speed, sin(angle) * speed * 0.61
-            x1, y1 = 640 + dx * time, y + dy * time + 20 * time**2
+            x1, y1 = x + dx * time, y + dy * time + 20 * time**2
             if 0 < x1 < 1280 and 0 < y1 < 540:
                 col = WHITE if speed > 370 else GOLD
                 c.line(
@@ -252,7 +252,7 @@ class Cinema:
         for i in range(7):
             age = t - i * 0.22
             if age >= 0:
-                x1, y1 = 640 + (-1) ** i * i * 52, y + 32 * sin(i * 11)
+                x1, y1 = x + (-1) ** i * i * 52, y + 32 * sin(i * 11)
                 f = max(0, 1 - age / 2.5)
                 if f:
                     radius = int(12 * f) + 1
@@ -260,7 +260,7 @@ class Cinema:
                     c.glow(x1, y1, radius * 10, (251, 161, 55))
                     c.glow(x1, y1, radius * 5, (255, 204, 131))
         if t < 2.4:
-            c.arc(640, y, 35 + 200 * t, 0, 1, tint(GOLD, 1 - t / 2.4))
+            c.arc(x, y, 35 + 200 * t, 0, 1, tint(GOLD, 1 - t / 2.4))
         if t < 0.5 and self.settings.flashes:
             c.shade(int(15 * self.settings.flashes * (1 - 2 * t)), WHITE)
 
@@ -468,7 +468,14 @@ class Cinema:
             self.dart(338 + 140 * u, 234 - 20 * u, 0.45 - 0.06 * u, 4, u, damaged=True, power=0.65)
 
     def draw(
-        self, clip: str, elapsed: float, tracks: tuple[Track, ...] = (), side: str | None = None
+        self,
+        clip: str,
+        elapsed: float,
+        tracks: tuple[Track, ...] = (),
+        side: str | None = None,
+        *,
+        deaths: int = 0,
+        rewinds: int = 0,
     ) -> None:
         if clip not in STILLS:
             from .films import STILLS as film_stills
@@ -476,7 +483,7 @@ class Cinema:
 
             if self.settings.reduced:
                 elapsed = film_stills[clip][bisect_right(TIMES[clip], elapsed) - 1]
-            draw_film(self, clip, elapsed)
+            draw_film(self, clip, elapsed, tracks, deaths, rewinds)
             return
         t = elapsed
         if self.settings.reduced:

@@ -6,6 +6,7 @@ import pytest
 
 from echo.replay import Playback, Replay
 from echo.sim import HZ, Game, Input
+from tests.test_missions import campaign_clear, campaign_inputs
 from tests.test_sim import winning_game
 
 
@@ -49,6 +50,44 @@ def test_bad_save_cannot_break_startup(tmp_path: Path, replay: Replay) -> None:
     data["mission"] = "other"
     path.write_bytes(gzip.compress(json.dumps(data).encode()))
     assert Replay.load(path) is None
+
+
+def test_v1_blackout_uses_original_rules_and_is_archived_on_replacement(tmp_path: Path) -> None:
+    path = tmp_path / "blackout-arcade.gz"
+    # The first campaign let Kit fly right immediately without a crossing signal.
+    new = campaign_clear(1)
+    old = Game(new.echoes, mission=1, legacy=True)
+    while old.outcome == "flying":
+        old.step(campaign_inputs(0, 1, old.tick))
+    assert old.outcome == "won" and not old.crossed
+    Replay.from_game(old).save(path)
+    data = json.loads(gzip.decompress(path.read_bytes()))
+    assert data["mission"] == "blackout-1"
+    del data["echoes"][0]["cause"]
+    original = gzip.compress(json.dumps(data).encode())
+    path.write_bytes(original)
+    prior = Replay.load(path)
+    assert prior and prior.legacy and not prior.echoes[0].cause
+    player = Playback(prior)
+    assert player.seek(prior.duration).outcome == "won"
+    player.seek(14 * HZ)
+    assert player.seek(prior.duration).stats == old.stats
+    Replay.from_game(new).save(path, previous=prior)
+    assert path.with_suffix(".v1.gz").read_bytes() == original
+    updated = Replay.load(path)
+    assert updated and not updated.legacy and updated.echoes[0].cause == "rewind"
+    assert Playback(updated).seek(updated.duration).crossed
+
+
+def test_legacy_ace_survives_without_new_flank_dodge(tmp_path: Path) -> None:
+    path = tmp_path / "intro-ace.gz"
+    old = Game(campaign_clear(0, 2).echoes, mission=0, difficulty=2, legacy=True)
+    while old.outcome == "flying":
+        old.step(campaign_inputs(0, 1, old.tick))
+    assert old.outcome == "won"
+    Replay.from_game(old).save(path)
+    replay = Replay.load(path)
+    assert replay and replay.legacy and Playback(replay).seek(replay.duration).stats == old.stats
 
 
 @pytest.mark.parametrize("fps", [30, 60, 120])

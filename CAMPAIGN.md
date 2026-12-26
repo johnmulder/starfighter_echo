@@ -36,7 +36,7 @@ Later missions limit rewinds per sortie. Exhaustion offers a clean restart witho
 3. Inspect HUD and animation frames at laptop size. Listen to new speech in context, check clip lengths and verify captions, scene skipping, pause and reduced motion.
 4. Run the repository checks, build and launch the native Mac app, restore the ZIP, verify its signature and packaged assets, and document play instructions and remaining human-test needs.
 
-## Verification results
+## Original campaign verification
 
 The original 63 tests passed before implementation. The campaign build passed Ruff, strict mypy and all 106 tests. All five missions cleared on all three difficulties with keyboard-equivalent inputs. Each saved recording reached the same outcome after seeking backward and replaying. Separate keyboard event tests navigated the menus, continued from disk, ran out of rewinds, restarted a sortie and reached both endings. The tests also cover a pre-campaign Split Gate recording and automatic fire with story scenes disabled.
 
@@ -52,6 +52,31 @@ Clear times cover the winning flight only. They demonstrate one workable route i
 
 The packaged app opened the campaign board, played the intro, launched and fired in a native Mac window with a temporary profile. A separate copy extracted from the ZIP passed signature and startup checks. All 71 voice clips and nine chapter scores matched their source files and decoded successfully.
 
+## Revised campaign
+
+The first flight teaches continuous fire. In Blackout the player has to recognize the family signal and cross on its long flash. The Graveyard asks the player to coordinate two separate recordings. Its recovered flight ends at the actual recorded position, where the hunter acquires the route. Fracture lets the pilot turn that information against the hunter. In Last Light, a pilot can deny the beacon its weapons by withholding fire during scans, or dodge what the beacon copies.
+
+The route remembers what happened. Mara must finish asking about the signal in Fracture before a retry can trigger Kit's answer. Ending replays save that event, manual rewinds, lives lost and the formation used for the decision. Each ending can have a different flight from the personal best. Older profiles lack these snapshots, so the gallery uses an available best flight until the next clear.
+
+### Verification of the revision
+
+At 60 updates per second, scripted keyboard events took three fresh profiles through the campaign board, all five missions, automatic story scenes, retries, Next mission and the final decision. Each used 11 launches, six deliberate rewinds and zero deaths. Story used the dodge route in Last Light. Arcade and Ace used the silent recording. Both choices were exercised. The active flight times were 231.27, 233.91 and 234.18 seconds respectively, excluding scenes and menus. These are rehearsed routes.
+
+The timing sweep varied the start of the right-to-center turn from 16.500 through 20.500 seconds in 125 ms steps. It kept all other actions fixed, including the Ace dodge and the Fracture node tactic. Last Light used the dodge route. The Graveyard has no return turn. The table counts successful clears out of 33 turn times per cell.
+
+| Mission | Story | Arcade | Ace |
+| --- | ---: | ---: | ---: |
+| Split Gate | 33 | 28 | 21 |
+| Blackout | 33 | 31 | 25 |
+| Fracture | 33 | 25 | 12 |
+| Last Light | 33 | 33 | 23 |
+
+The sweep measures timing tolerance for one plan. Arcade Fracture previously cleared 11 of the 33 timings. Ace remains tightest there. All 15 mission and difficulty combinations also cleared with keyboard inputs sampled at 30, 60 and 120 Hz. Replays from the previous build (`ce89720`) matched their original paths, shots, hits and results across all 15 combinations.
+
+Regression tests cover the selected squadron on discard or replacement, expiring overlaps, volleys already in flight, missed lights, tracker locks, reflected fire, exhausted rewinds, long bindings, muted captions, reduced motion, interrupted questions and saved endings. Both Last Light approaches remain playable with a keyboard.
+
+Ruff, strict mypy and 136 tests passed. The revised Apple Silicon app passed a native startup and keyboard smoke test with a temporary profile. A copy restored from the ZIP passed signature and startup checks. All 98 voice recordings and 11 chapter scores in the restored app matched the source files and decoded successfully.
+
 ## First-time player study • pending
 
 Use the standalone app with a fresh profile for each of five players. Start on Arcade with default controls. Give one instruction, “Get the ferry through Split Gate.” Let each person use the in-game help. Offer no tactical coaching during the first three launches.
@@ -59,3 +84,5 @@ Use the standalone app with a fresh profile for each of five players. Start on A
 Record the first successful link, whether the pilot switched wings after saving a useful recording, any loss of visual contact with the white cockpit, and the cause of each failed flight. Ask the player what opened the armor and what they would change on the next flight. Also note whether they can review the clear and find Blackout without help.
 
 The target is four of five pilots linking within three launches. If players keep duplicating a recording, revisit the handoff cue. If they lose the cockpit, adjust its contrast before changing the enemy pattern. Repeat with new players after a change. No human success rate has been measured.
+
+Before a retry, ask what the saved ship will do and when it will disappear. Record the pilot's prediction before showing the result. After returning pilots finish the campaign, ask how the hunter learned the route, what made Kit answer early and which flights Mara will remember in each ending. Keep their own words separate from the observer's interpretation.

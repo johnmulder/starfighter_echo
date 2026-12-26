@@ -12,10 +12,15 @@ from echo.radio import Radio
 from echo.replay import Playback, Replay
 from echo.sim import (
     CADENCE,
+    COPY_LENGTH,
     CORE,
+    CROSS_START,
+    CROSS_X,
     HUNTER_START,
     HUNTER_WINDUP,
     HZ,
+    NODE,
+    NODE_LOCK,
     OPEN,
     RELAY_HOLD,
     RELAYS,
@@ -28,33 +33,48 @@ from echo.sim import (
     Shot,
     Track,
     paired_relays,
+    paired_window,
     sustained_relay,
 )
 
 
-def campaign_inputs(mission: int, flight: int, tick: int) -> Input:
+def campaign_inputs(
+    mission: int, flight: int, tick: int, difficulty: int = 1, *, silent: bool = False
+) -> Input:
     """Zero-based flights. Hold fire, moving at full speed only while changing lanes."""
     recording = flight == 0 or (mission == 2 and flight == 1)
     side = (-1, 1, 0)[flight]
     start, back = 0, 2020
-    if mission == 3:
+    if mission == 1 and not recording:
+        start = CROSS_START
+    elif mission == 3:
         # Draw the trackers toward the middle, then out to the right before the final cut.
         start, back = 2 * HZ, 19 * HZ
-    elif mission == 4 and not recording:
+    elif mission == 4 and not recording and not silent:
         # Let the reflection fire into an empty right lane twice before crossing over.
         start = 14 * HZ
     dx = side if start <= tick < start + 125 else 0
     if not recording and back <= tick < back + 125:
         dx = -side
-    return Input(dx=dx, fire=True, focus=not dx, rewind=recording and tick >= 18 * HZ - REWIND)
+    # On Ace a flanking pair locks onto the pilot's position after the link.
+    # The conventional Fracture route already clears their lock while crossing.
+    dy = -1 if difficulty == 2 and mission != 3 and 19.5 * HZ <= tick < 19.75 * HZ else 0
+    cut = mission == 4 and silent and recording and 0 <= tick % (8 * HZ) - 4 * HZ < COPY_LENGTH
+    return Input(
+        dx=dx,
+        dy=dy,
+        fire=not cut,
+        focus=not (dx or dy),
+        rewind=recording and tick >= 18 * HZ - REWIND,
+    )
 
 
-def campaign_clear(mission: int, difficulty: int = 1) -> Game:
+def campaign_clear(mission: int, difficulty: int = 1, *, silent: bool = False) -> Game:
     echoes: list[Track] = []
     for flight in range(3 if mission == 2 else 2):
         game = Game(echoes, mission=mission, difficulty=difficulty)
         while game.outcome == "flying":
-            game.step(campaign_inputs(mission, flight, game.tick))
+            game.step(campaign_inputs(mission, flight, game.tick, difficulty, silent=silent))
         if game.outcome == "won":
             return game
         assert game.outcome == "rewind" and sustained_relay(game.track)
@@ -101,6 +121,10 @@ def test_blackout_needs_the_recording_on_the_left() -> None:
     assert not game.jammed
     game.step(Input())
     assert game.jammed
+    game.tick = CROSS_START - 1
+    game.pilot = Pose(CROSS_X - 1, 570)
+    game.step(Input(dx=1))
+    assert game.crossed and any(e.kind == "cross" for e in game.events)
     game.tick = OPEN - 1
     for left, right in ((0, 1), (1, 0)):
         for _ in range(SYNC):
@@ -110,6 +134,28 @@ def test_blackout_needs_the_recording_on_the_left() -> None:
             assert game.jammed and not game.sync and not any(game.lit)
             assert sustained_relay(game.track) == (OPEN, "left")
     assert game.opened and not game.jammed
+
+
+@pytest.mark.parametrize("difficulty", range(3))
+def test_blackout_needs_a_live_rightward_crossing_on_the_long_flash(difficulty: int) -> None:
+    game = Game(mission=1, difficulty=difficulty)
+    for tick, expected in (
+        (CROSS_START - 1, False),
+        (CROSS_START, True),
+        (game.cross_end - 1, True),
+        (game.cross_end, False),
+    ):
+        attempt = Game(mission=1, difficulty=difficulty)
+        attempt.tick = tick - 1
+        attempt.pilot = Pose(CROSS_X - 1, 570)
+        attempt.step(Input(dx=1))
+        assert attempt.crossed == expected
+    clear = campaign_clear(1, difficulty)
+    assert clear.crossed
+    early = Game(clear.echoes, mission=1, difficulty=difficulty)
+    for tick in range(17 * HZ):
+        early.step(campaign_inputs(0, 1, tick, difficulty))
+    assert early.stats[0].right and not early.crossed and early.jammed
 
 
 def test_graveyard_needs_two_distinct_echoes_and_live_fire_down_the_middle() -> None:
@@ -141,6 +187,27 @@ def test_hunter_marks_the_recorded_location_then_keeps_its_target(x: int) -> Non
     assert game.hunter.active and (game.outcome == "strike") == (x == 640)
 
 
+@pytest.mark.parametrize("bait", [True, False])
+def test_optional_node_hit_removes_tracker_wave_but_both_routes_work(bait: bool) -> None:
+    first = Game(mission=3)
+    while first.outcome == "flying":
+        tick = first.tick
+        c = campaign_inputs(3, 0, tick)
+        if not bait and NODE_LOCK - 30 <= tick < NODE_LOCK + 30:
+            c = c._replace(dx=1 if tick < NODE_LOCK else -1, focus=False)
+        first.step(c)
+    assert first.outcome == "rewind"
+    game = Game([first.track], mission=3)
+    while game.outcome == "flying":
+        game.step(campaign_inputs(3, 1, game.tick))
+        if game.tick == NODE_LOCK + HUNTER_WINDUP:
+            assert game.node_down == bait
+            assert any(e.kind == "node" and (e.x, e.y) == NODE for e in game.events) == bait
+        if game.tick == 18 * HZ:
+            assert any(f.kind == "tracker" and f.age == 1 for f in game.fighters) != bait
+    assert game.outcome == "won"
+
+
 def test_last_light_only_reflects_recorded_fire() -> None:
     source = Game()
     for _ in range(4 * HZ):
@@ -158,6 +225,49 @@ def test_last_light_only_reflects_recorded_fire() -> None:
     assert [e.owner for e in game.events if e.kind == "mirror"] == [2]
     game.step(Input())
     assert not game.reflections and game.bullets
+
+
+@pytest.mark.parametrize("difficulty", range(3))
+def test_last_light_withholding_two_windows_allows_an_early_crossing(difficulty: int) -> None:
+    clear = campaign_clear(4, difficulty, silent=True)
+    assert clear.silent_copy and clear.inputs[0].dx == 1
+    replay = Game(clear.echoes, mission=4, difficulty=difficulty)
+    for controls in clear.inputs:
+        replay.step(controls)
+        assert not replay.mirror_lanes
+        assert not any(e.kind == "mirror" for e in replay.events)
+
+
+def test_last_light_forecasts_actual_paths_and_tracks_incoming_rounds() -> None:
+    late = Game(mission=4)
+    while late.outcome == "flying":
+        t = late.tick
+        # Fire down the middle for the first five seconds, then record left.
+        dx = -1 if 5 * HZ <= t < 5 * HZ + 125 else 0
+        late.step(campaign_inputs(4, 0, t)._replace(dx=dx, focus=not dx))
+    assert sustained_relay(late.track) == (OPEN, "left")
+    other = campaign_clear(4).echoes[0]
+    game = Game([late.track, other], mission=4)
+    while game.outcome == "flying":
+        game.step(campaign_inputs(4, 1, game.tick))
+        if game.tick == 7 * HZ // 2:
+            assert 640 in game.mirror_lanes and any(x > 1000 for x in game.mirror_lanes)
+        if game.tick == 5 * HZ:
+            assert 640 in game.mirror_lanes
+            assert not any(r.charge or r.active for r in game.reflections)
+    assert game.outcome == "hit" and game.mirror_hit and game.tick == 632
+
+
+def test_ace_flankers_punish_staying_on_the_lock() -> None:
+    clear = campaign_clear(2, 2)
+    pilot = Game(clear.echoes, mission=2, difficulty=2)
+    while pilot.outcome == "flying":
+        pilot.step(Input(fire=True, focus=True))
+        if pilot.tick == 19 * HZ + HZ // 2:
+            assert pilot.flank_danger
+            assert sum(f.flanker and f.lock is not None for f in pilot.fighters) == 2
+    assert pilot.outcome == "hit"
+    assert any(b.flanker and b.inside(640, 570, 9) for b in pilot.bullets)
 
 
 def test_story_absorbs_two_hits_with_grace_and_resets_only_at_launch() -> None:
@@ -190,6 +300,8 @@ def test_graveyard_advice_requires_a_full_overlap() -> None:
     assert not radio.message(missed)
     linked = Game([left, recording(latest, "right")], mission=2)
     assert paired_relays(linked.echoes) == latest
+    assert paired_window(linked.echoes) == (latest, latest + SYNC)
+    assert paired_window(linked.echoes, latest + 1) is None
     assert "center" in plan_hint(linked)
     radio.launch(linked)
     assert radio.message(linked) == SCRIPT["kit_middle"]
@@ -197,7 +309,12 @@ def test_graveyard_advice_requires_a_full_overlap() -> None:
 
 @pytest.mark.parametrize(
     ("mission", "calls"),
-    [(1, ("kit_blind", "mara_back")), (3, ("kit_mark",)), (4, ("kit_copies",))],
+    [
+        (1, ("mara_cross", "kit_blind", "kit_count", "mara_back")),
+        (2, ("kit_middle", "kit_vault")),
+        (3, ("kit_mark", "mara_age", "kit_node")),
+        (4, ("kit_copies", "kit_signal")),
+    ],
 )
 def test_campaign_calls_match_live_hazards(mission: int, calls: tuple[str, ...]) -> None:
     clear = campaign_clear(mission)

@@ -75,6 +75,8 @@ class App:
             if legacy and legacy.mission == 0:
                 self.progress.cleared = 1
         self.latest: Replay | None = None
+        self.pending_echoes: tuple[Track, ...] = ()
+        self.first_clear = False
         self.record = False
         self.playback: Playback | None = None
         self.playing = True
@@ -153,10 +155,13 @@ class App:
         if not self.flight_no:
             self.ending = ""
             self.radio.reset()
+            # A new Fracture sortie can have its own question and answer.
+            self.seen.discard("nine")
             self._shock_remaining = 0
+        self.pending_echoes = ()
         self.flight_no += 1
         self.game = Game(echoes, mission=self.mission, difficulty=self.settings.difficulty)
-        self.radio.launch(self.game, shock=self._shock_remaining > 0)
+        self.radio.launch(self.game, shock=self._shock_remaining > 0, final=self.rewinds_left == 0)
         self._shock_remaining = 0
         self.scene.reset()
         self.goto("play")
@@ -171,19 +176,26 @@ class App:
         self.controls.held.discard(self.settings.keys[rewind])
         self.controls.held.discard(self.settings.pad[rewind])
         if self.game.outcome == "won":
+            self.first_clear = self.progress.cleared == self.mission
             if self.mission < len(MISSIONS) - 1:
                 self.progress.cleared = max(self.progress.cleared, self.mission + 1)
                 self.save_progress()
             self.latest = Replay.from_game(self.game)
-            self.record = self.best is None or self.latest.rank < self.best.rank
+            previous = self.best
+            self.record = previous is None or previous.legacy or self.latest.rank < previous.rank
             if self.record:
                 self.best = self.latest
                 try:
-                    self.best.save(self.best_path)
+                    self.best.save(self.best_path, previous=previous)
                 except OSError:
                     self.problem = "Could not save the replay to disk."
+            if self.mission == 2:
+                self.save_memory("recorder")
             self.goto("won")
         else:
+            if self.game.outcome == "rewind":
+                self.progress.rewinds += 1
+                self.save_progress()
             if self.game.outcome in ("beam", "hit", "strike"):
                 self.progress.deaths += 1
                 self.save_progress()
@@ -206,6 +218,8 @@ class App:
             self.goto("choice")
         elif self.page == "won" and self.mission == 0 and self.settings.story:
             self.start_story("home", "won")
+        elif self.page == "won" and self.mission == 2 and self.settings.story:
+            self.start_story("recorder", "won")
         elif (
             self.page == "lost"
             and self.settings.story
@@ -213,6 +227,14 @@ class App:
             and self.game.outcome != "timeout"
         ):
             self.audio.say(self.radio.loss)
+
+    def save_memory(self, name: str) -> None:
+        # The fastest flight may be a completely different formation.
+        if self.latest:
+            try:
+                self.latest.save(self.folder / f"memory-{name}.gz")
+            except OSError:
+                self.problem = "Could not save this flight to Story scenes."
 
     def start_story(self, clip: str, destination: str) -> None:
         if destination != "chapters":
@@ -225,17 +247,41 @@ class App:
             replay = self.best or Replay.load(ASSETS / "story" / "approach.gz")
             if replay:
                 flight = Playback(replay).seek(replay.duration)
+        if destination == "chapters" and (clip == "recorder" or clip in ENDINGS):
+            replay = Replay.load(self.folder / f"memory-{clip}.gz")
+            mission = 2 if clip == "recorder" else 4
+            if replay is None:
+                for level in (self.settings.difficulty, 1, 0, 2):
+                    replay = Replay.load(best_file(self.folder, mission, level))
+                    if replay:
+                        break
+            if replay and replay.mission == mission:
+                flight = Playback(replay).seek(replay.duration)
         prologue = destination == "play" and self._shock_remaining > 0
-        losses = self.progress.deaths if destination == "brief" else None
-        self.story.start(clip, self.audio, flight, prologue=prologue, losses=losses)
+        progress = self.progress
+        losses, rewinds, answered = progress.memories.get(
+            clip, [progress.deaths, progress.rewinds, int(progress.answered)]
+        )
+        self.story.start(
+            clip,
+            self.audio,
+            flight,
+            prologue=prologue,
+            losses=losses,
+            rewinds=rewinds,
+            remembered=bool(answered),
+        )
         self._shock_remaining = 0
 
     def end_story(self) -> None:
         self.audio.stop()
         if self.parent == "play":
-            self.launch((self.game.track,))
+            self.launch(self.pending_echoes)
         elif self.parent == "chapters":
-            self.goto("chapters", self.progress.chapters.index(self.story.clip))
+            chapters = self.progress.chapters
+            self.goto(
+                "chapters", chapters.index(self.story.clip) if self.story.clip in chapters else 0
+            )
         else:
             self.goto(self.parent)
             if self.page == "won":
@@ -244,9 +290,13 @@ class App:
     def options(self) -> tuple[str, ...]:
         if self.page == "title":
             replay = ("Best replay",) if self.best else ()
+            returning = bool(self.progress.cleared)
             return (
-                "Launch sortie",
+                f"Continue · {MISSION_NAMES[self.progress.current]}"
+                if returning
+                else "Launch sortie",
                 "Campaign",
+                *(("Replay Split Gate",) if returning else ()),
                 "Settings",
                 "Story scenes",
                 "How to play",
@@ -264,6 +314,8 @@ class App:
         if self.page == "brief":
             return ("Launch flight",)
         if self.page == "pause":
+            if self.rewinds_left == 0:
+                return ("Resume", "Restart sortie", "Settings", "End sortie")
             return ("Resume", "Settings", "End sortie")
         if self.page == "end":
             return ("Keep flying", "End sortie")
@@ -284,9 +336,23 @@ class App:
                 )
             return ("Save echo & fly", "Discard & fly", "End sortie")
         if self.page == "won":
+            if self.first_clear and self.mission < len(MISSIONS) - 1:
+                return ("Next mission", "Review flight", "New sortie", "Main menu")
             advance = ("Next mission",) if self.mission < len(MISSIONS) - 1 else ("Campaign",)
             return ("Review flight", *advance, "New sortie", "Main menu")
         return ()
+
+    def next_echoes(self, choice: str | None = None) -> tuple[Track, ...]:
+        """Preview the exact squadron the selected retry action would launch."""
+        choice = choice or self.options()[self.selection]
+        if choice in ("End sortie", "Restart sortie"):
+            return ()
+        echoes = list(self.game.echoes)
+        if choice == "Save echo & fly":
+            echoes.append(self.game.track)
+        elif choice.startswith("Replace echo"):
+            echoes[int(choice[-1]) - 1] = self.game.track
+        return tuple(echoes)
 
     def advance(self, dt: float) -> None:
         if self.page == "story" and self.story.paused:
@@ -506,6 +572,10 @@ class App:
     def activate(self, choice: str) -> None:
         if choice == "Campaign":
             self.goto("campaign", self.progress.current)
+        elif choice.startswith("Continue · "):
+            self.begin(self.progress.current)
+        elif choice == "Replay Split Gate":
+            self.begin(0)
         elif self.page == "campaign" and choice in MISSION_NAMES:
             self.begin(MISSION_NAMES.index(choice))
         elif self.page == "choice":
@@ -513,6 +583,12 @@ class App:
             if self.ending not in self.progress.endings:
                 self.progress.endings.append(self.ending)
             self.progress.cleared = len(MISSIONS)
+            self.progress.memories[self.ending] = [
+                self.progress.deaths,
+                self.progress.rewinds,
+                int(self.progress.answered),
+            ]
+            self.save_memory(self.ending)
             self.save_progress()
             if self.settings.story:
                 self.start_story(self.ending, "won")
@@ -566,20 +642,27 @@ class App:
         elif self.page == "settings":
             self.adjust(1)
         elif self.page == "lost":
-            echoes = list(self.game.echoes)
-            if choice == "Save echo & fly":
-                if (
-                    not self.mission
-                    and not echoes
-                    and self.settings.story
-                    and "echo" not in self.seen
-                ):
+            echoes = self.next_echoes(choice)
+            if not self.mission and not self.game.echoes and echoes:
+                if not self.progress.first_echo:
+                    self.progress.first_echo = True
+                    self.save_progress()
+                if self.settings.story and "echo" not in self.seen:
+                    self.pending_echoes = echoes
                     self.start_story("echo", "play")
                     return
-                echoes.append(self.game.track)
-            elif choice.startswith("Replace"):
-                echoes[self.selection - 1] = self.game.track
-            self.launch(tuple(echoes))
+            if (
+                self.mission == 3
+                and self.settings.story
+                and self.radio.question_asked
+                and "nine" not in self.seen
+            ):
+                self.pending_echoes = echoes
+                self.progress.answered = True
+                self.save_progress()
+                self.start_story("nine", "play")
+                return
+            self.launch(echoes)
 
     def save_settings(self) -> None:
         try:
@@ -611,6 +694,8 @@ class App:
         assert pb
         if action == "pause":
             self.goto(self.parent, self.mission if self.parent == "campaign" else 0)
+            if self.parent == "won":
+                self.selection = self.options().index("Review flight")
             self.page_time = 1
         elif action == "fire":
             if pb.game.tick == pb.replay.duration:

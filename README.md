@@ -6,19 +6,21 @@
 
 Mara is flying the last ferry out of Lumen with 86 people aboard. You play her brother Kit. Every time the Echo drive rewinds a minute, you remember the previous flights. Mara only knows what she's seen on this pass. Beyond the gate, something else starts remembering too.
 
-Press **Down** once and **Z** on the title screen to open **Campaign**. The board selects your furthest unlocked mission. Press **Z** to start it, then **Z** on the flight plan to fly. **Launch sortie** on the title screen always starts Split Gate. Both routes count toward campaign progress.
+Press **Z** on the title screen to launch Split Gate. After your first clear, **Continue** names your furthest unlocked mission and **Replay Split Gate** takes you back to the beginning. To pick a mission or difficulty, press **Down** once and **Z** to open **Campaign**. Press **Z** to start the selected mission, then **Z** on the flight plan to fly.
 
 - Use **Up / Down** to revisit a mission. Press **X** for Kit's private log or **R** to watch your best flight for the selected difficulty. **Esc** goes back.
-- Use **Left / Right** on the board or flight plan to change difficulty. **Story** absorbs two hits per flight. **Arcade** keeps the original one-hit rule. **Ace** adds waves and faster incoming fire. Each difficulty has its own best flights. Unlocks carry across all three.
-- Choose **Next mission** after a win to continue. Leaving a sortie clears the active recordings. Completed missions, discovered endings, best flights and settings persist. An existing Arcade clear of Split Gate unlocks Blackout.
+- Use **Left / Right** on the board or flight plan to change difficulty. **Story** absorbs two hits per flight. **Arcade** keeps the original one-hit rule. **Ace** adds faster fire and flankers after the link. When they lock on, release Focus and cross lanes or tap Up if you're in the middle. Each difficulty has its own best flights. Unlocks carry across all three.
+- **Next mission** is selected after your first clear of each stage. **Review flight** is next to it. Leaving a sortie clears the active recordings. Completed missions, discovered endings, best flights and settings persist. An existing Arcade clear of Split Gate unlocks Blackout.
 
 ### Story scenes
 
 **Last ferry** opens Split Gate. **Afterimage** plays the first time you save an echo there each session. Mara's plan depends on your recording. **Porch light** uses the paths and timings of your winning flight. The story gallery uses a personal best or a bundled clear to replay that scene.
 
-Four more animated briefings follow Kit and Mara along the escape route. Kit's response before the last fight depends on how often you've lost a ship. After the fight you decide what happens to the drive, even with automatic scenes disabled. Clear Last Light again to make a different decision. Both endings can be kept in **Story scenes**.
+Four more animated briefings follow Kit and Mara along the escape route. **Stolen coordinates** plays back a recording you used to clear The Graveyard. Listen to Mara during Fracture. If she finishes her question, retrying the flight unlocks **Nine** and the rest of Kit's log.
 
-Kit and Mara speak in the nine scenes, during combat and on the retry screen. Radio calls react to events in flight. Captions stay on screen while music and effects dip under the dialogue. Set **Settings → Voice** to adjust speech independently or choose **0%** for captions alone. All dialogue is bundled for offline play.
+After Last Light you decide what happens to the drive, even with automatic scenes disabled. Clear it again to make a different decision. **Story scenes** keeps the most recent winning formation for each ending, along with separate counts for deliberate rewinds and ships lost. Both choices are always available.
+
+Kit and Mara speak in 11 scenes, during combat and on the retry screen. Radio calls react to events in flight. Captions stay on screen while music and effects dip under the dialogue. Set **Settings → Voice** to adjust speech independently or choose **0%** for captions alone. All dialogue is bundled for offline play.
 
 Scenes advance automatically. Use **Z** or **Right** for the next line, **Left** to hear the previous line again and **Esc** to skip a scene. Switching to another window pauses the scene and audio. In **Settings**, enable **Reduced motion** for still shots or turn **Story scenes** off to skip all automatic scenes and radio dialogue.
 
@@ -27,8 +29,8 @@ Scenes advance automatically. Use **Z** or **Right** for the next line, **Left**
 | Key | In flight |
 | --- | --- |
 | Arrows | Move. Only the white cockpit diamond can take a hit. |
-| Z | Hold to fire or enable **Settings → Auto fire** to fire continuously. |
-| X | Hold to move slowly and tighten your shots. Keep holding Z to fire. |
+| Z | Hold to fire. With **Settings → Auto fire** enabled, hold Z to stop firing and release to resume. |
+| X | Hold to move slowly and tighten your shots. Release to cross at full speed. |
 | R | Hold for 0.6 seconds to end this recording. Release early to cancel. |
 | Esc | Pause, see controls, change settings or leave the sortie. |
 
@@ -49,12 +51,12 @@ Every sortie starts with a fresh squadron. Release X when crossing between lanes
 | Mission | Flight plan |
 | --- | --- |
 | Split Gate | Record one wing and take the other yourself. Once linked, move to the center and focus fire through the turret into the core. |
-| Blackout | Only an echo can operate the left switch. Record it even though it stays dark on your first pass. Fly right yourself. The radio cuts out at 4 seconds and returns when you link both switches. |
-| The Graveyard | Save a left recording and a separate right recording. Fire from 16 to 18 seconds in both. On your third flight stay in the middle, destroy the turret early and keep firing during the link. |
-| Fracture | Start both passes with two seconds of fire down the middle. Record the left, then fly right. The hunter marks a recorded position every five seconds. Leave the ring before the strike. Cut back to center around 19 seconds. |
-| Last Light | Record one wing. On the next pass start in the middle and let the red copies fire into the empty lane. Move to the opposite wing around 14 seconds. Return to center after the link. |
+| Blackout | Only an echo can hold left. Record it through 18 seconds. Start the next pass in the middle. Watch for two short flashes. On the long light at 14 seconds, release Focus and fly right. Only your live ship can cross and hold right. The radio returns on the link. |
+| The Graveyard | Fire from launch through 18 seconds on the left, then do the same on the right. Check the overlap on the retry screen. Shoot down the middle on the third pass to destroy the turret and complete the link. |
+| Fracture | Fire down the middle for two seconds on each pass. Record over the left tracking node at 8 seconds. Fly right next time so the hunter strikes the node and disables a tracker wave. If you miss the node, draw the trackers' aim and cross at about 19 seconds. Leave any marked ring within 1.5 seconds. |
+| Last Light | Record the left wing. Stop firing during the scans at 4.00–4.75 and 12.00–12.75 seconds to leave a silent copy, then take the right wing immediately on the next pass. If you fired through the scans, dodge the marked lanes until the red shots pass. Aim for the right wing at 14 seconds. |
 
-The first three missions allow unlimited rewinds. On Arcade, Fracture allows six and Last Light allows five. Story adds three to each limit and Ace subtracts one. Relaunching costs a rewind even if you discard the flight. At zero you can still win on the current flight. **Restart sortie** restores the full allowance and empties the echo slots.
+The first three missions allow unlimited rewinds. On Arcade, Fracture allows six and Last Light allows five. Story adds three to each limit and Ace subtracts one. Relaunching costs a rewind even if you discard the flight. At zero you can still win on the current flight. If a link is impossible, press **Esc** and choose **Restart sortie** to restore the full allowance and empty the echo slots.
 
 ## Development
 
@@ -65,7 +67,7 @@ The included app runs on its own. For source changes, use Python 3.13, uv and Ma
 - `make check` runs Ruff, strict mypy and pytest, including all 15 mission and difficulty combinations, keyboard navigation and both endings.
 - `make build` runs the checks, builds `dist/Starfighter Echo.app`, verifies its local signature and tests the campaign menu, opening, launch and firing with a temporary profile. The local build is ad-hoc signed and has no Apple notarization.
 
-The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
+The simulation in `echo/sim.py` advances at 120 ticks per second. Replay files pair the winning inputs with independent echo poses and volleys, the mission version and seed. Replays play silently so they can be scrubbed in either direction. Earlier recordings play under their original rules. Where encounter rules changed, a new clear starts a fresh best and the previous file is backed up with a `.v1.gz` suffix. The chapter menu's sample recording, `echo/assets/story/approach.gz`, uses this same format. It contains a clear with three echoes lasting 18, 20 and 7 seconds.
 
 [Art notes](ART.md) include the prompts for the backgrounds and portraits. Run `.venv/bin/python tools/models.py`, `.venv/bin/python tools/cinema_models.py` and `.venv/bin/python tools/model_icon.py` to re-render the gameplay ships, cinematic models and icon. The animated sequences in `echo/cinema.py` and `echo/films.py` follow the dialogue and audio clock in `echo/story.py`. See the [campaign plan and verification notes](CAMPAIGN.md) for the scope and playtest protocol.
 

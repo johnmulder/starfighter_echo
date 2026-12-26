@@ -108,7 +108,7 @@ class Controls:
         return Input(
             int(self.down("right")) - self.down("left"),
             int(self.down("down")) - self.down("up"),
-            self.settings.auto_fire or self.down("fire"),
+            self.settings.auto_fire != self.down("fire"),
             self.down("focus"),
             self.down("rewind"),
         )

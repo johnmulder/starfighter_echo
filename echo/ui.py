@@ -6,11 +6,21 @@ from typing import TYPE_CHECKING
 import pygame as pg
 
 from . import route
-from .campaign import MISSIONS, RESOLUTIONS, budget, left_switch, plan_hint
+from .campaign import (
+    DEADLINES,
+    MISSIONS,
+    RESOLUTIONS,
+    TIMEOUTS,
+    budget,
+    coverage,
+    interval,
+    next_plan,
+    plan_hint,
+)
 from .cinema import Cinema, art
 from .controls import ACTIONS, LEVELS
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
-from .sim import HZ, LIMIT, OPEN, Game, Track, paired_relays, sustained_relay
+from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
 from .title import title
 
@@ -20,10 +30,6 @@ if TYPE_CHECKING:
 
 def stamp(tick: int) -> str:
     return f"{tick / HZ:05.2f}"
-
-
-def other_lane(side: str) -> str:
-    return "right" if side == "left" else "left"
 
 
 class Interface:
@@ -154,7 +160,10 @@ class Interface:
         else:
             a.scene.background(a.page_time, True)
         title(c)
-        self.menu(74, 346 if not a.best else 328, 320, 44)
+        count = len(a.options())
+        self.menu(
+            74, 346 if count < 7 else 328, 403 if count > 6 else 320, min(44, 282 // (count - 1))
+        )
         c.mono(
             f"CAMPAIGN   /   {a.progress.cleared} OF {len(MISSIONS)} CLEARED",
             1204,
@@ -165,23 +174,38 @@ class Interface:
         )
         self.footer()
         if a.best:
-            c.mono("BEST CLEAR", 1001, 665, TEAL, 13, "right")
+            c.mono("SPLIT GATE   /   BEST CLEAR", 1001, 665, TEAL, 13, "right")
             c.text(stamp(a.best.duration) + " s", 1204, 664, 24, WHITE, "display", "right")
         else:
-            c.stripes(935, 664, ORANGE, h=13)
-            c.mono("01  /  SPLIT GATE", 1204, 664, WHITE, 16, "right", 3)
+            index = 0 if a.options()[a.selection] == "Replay Split Gate" else a.progress.current
+            c.mono(
+                f"{index + 1:02}  /  {MISSIONS[index].name.upper()}",
+                1204,
+                664,
+                WHITE,
+                16,
+                "right",
+                3,
+            )
 
     def cutscene(self) -> None:
         a, c = self.a, self.c
         story = a.story
         clip = story.clip
-        self.cinema.draw(clip, story.scene_time, story.tracks, story.side)
+        self.cinema.draw(
+            clip,
+            story.scene_time,
+            story.tracks,
+            story.side,
+            deaths=story.deaths,
+            rewinds=story.rewinds,
+        )
         if not a.settings.reduced and story.duration - story.elapsed < 0.48:
             c.shade(round(255 * (1 - (story.duration - story.elapsed) / 0.48)))
         index = tuple(CHAPTERS).index(clip)
         c.box(0, 0, 1280, 64, DARK)
         c.stripes(57, 32, ORANGE, h=12)
-        c.mono(f"0{index + 1}   /   {CHAPTERS[clip].upper()}", 95, 32, WHITE, 15, tracking=2)
+        c.mono(f"{index + 1:02}   /   {CHAPTERS[clip].upper()}", 95, 32, WHITE, 15, tracking=2)
         skip = self.key("pause")
         self.skip_x = 1103 - max(0, len(skip) - 3) * 9
         c.key(skip, self.skip_x, 32, "Skip scene")
@@ -196,7 +220,11 @@ class Interface:
         c.text(speaker, 236, 564, 23, color, "display", tracking=2)
         c.mono(role, 343, 565, DIM, 14, tracking=1)
         # Let the wing light answer first. The pattern stays legible with flashes or sound off.
-        if (clip in ("home", "burn") and story.beat == 3) or (clip == "intro" and story.beat == 0):
+        if (
+            (clip in ("home", "burn") and story.beat == 3)
+            or (clip == "intro" and story.beat == 0)
+            or (clip == "blackout" and story.beat >= 2)
+        ):
             for i, (at, length) in enumerate(SIGNALS[clip]):
                 lit = a.settings.reduced or story.elapsed >= at
                 c.box(945 + i * 44, 563, 76 if length > 1 else 23, 6, GOLD if lit else LINE)
@@ -242,10 +270,14 @@ class Interface:
         c.heading("CAMPAIGN   /   TRANSMISSIONS", "STORY SCENES", 82, 85)
         count = len(a.options())
         step = min(62, 430 // count)
-        self.menu(78, 384 - step * (count - 1) // 2, 332, step)
+        self.menu(78, 384 - step * (count - 1) // 2, 390, step)
         c.img(preview, 851, 372)
         c.mono(
-            f"0{tuple(CHAPTERS).index(clip) + 1}   /   {CHAPTERS[clip].upper()}", 501, 527, TEAL, 15
+            f"{tuple(CHAPTERS).index(clip) + 1:02}   /   {CHAPTERS[clip].upper()}",
+            501,
+            527,
+            TEAL,
+            15,
         )
         c.mono(f"{TIMES[clip][-1]:.0f} s", 1200, 527, WHITE, 15, "right")
         self.footer(True)
@@ -262,7 +294,10 @@ class Interface:
             movement = " / ".join(self.key(k) for k in ACTIONS[:4])
         actions = (
             (movement, "Move"),
-            (self.key("fire"), "Auto fire enabled" if a.settings.auto_fire else "Hold to fire"),
+            (
+                self.key("fire"),
+                "Hold to stop auto fire" if a.settings.auto_fire else "Hold to fire",
+            ),
             (self.key("focus"), "Hold to slow down and aim"),
             (self.key("rewind"), "Hold to end a recording"),
             (self.key("pause"), "Pause"),
@@ -368,30 +403,9 @@ class Interface:
             c.key(self.key("pause"), end, 658, "Back")
 
     def hint(self, g: Game) -> str:
-        if g.beam and not g.beam.active:
-            direction = "right" if g.beam.target[0] < 640 else "left"
-            return f"Beam locked! Move {direction} of the dashed line."
-        if g.opened is not None:
-            if g.turret_hp:
-                return "Core open!  Hold Fire + Focus on the center turret."
-            return "Core open!  Hold Fire + Focus in the middle."
-        if tip := plan_hint(g):
-            return tip
-        if paired_relays(g.echoes, g.tick - g.sync):
-            return "Echoes cover both relays. Attack the center."
-        routes = [sustained_relay(tr, g.tick - g.sync) for tr in g.echoes]
-        if first := min((r for r in routes if r), default=None):
-            side = first[1]
-            return f"Echo on the {side}. Fire at the {other_lane(side)} relay."
-        if g.tick < OPEN:
-            if not g.turret_hp and g.tick < 4 * HZ:
-                return "Turret down. Let the orange volley pass."
-            if g.tick < 9 * HZ and g.turret_hp and abs(g.pilot.x - 640) < 125:
-                return "Hold Fire + Focus to disable the beam turret."
-            return f"Pick a wing. Relays open in {(OPEN - g.tick) / HZ:.1f} s."
-        if sustained_relay(g.track):
-            return f"Route recorded. Hold {self.key('rewind')} to rewind."
-        return "Hold Fire under a wing to record relay hits."
+        return plan_hint(
+            g, last=self.a.rewinds_left == 0, fire=self.key("fire"), auto=self.a.settings.auto_fire
+        )
 
     def hud(self, g: Game) -> None:
         c = self.c
@@ -405,11 +419,18 @@ class Interface:
         if g.difficulty == 0:
             status += f"  /  SHIELD {g.shields}"
         if self.a.rewinds_left is not None:
-            status += f"  /  {self.a.rewinds_left} REWINDS"
+            left = self.a.rewinds_left
+            status += (
+                "  /  FINAL FLIGHT"
+                if not left
+                else "  /  LAST REWIND"
+                if left == 1
+                else f"  /  {left} REWINDS"
+            )
         if g.jammed:
             status += "  /  JAMMED"
-        c.mono(status, 239, 20, GOLD if g.jammed else TEAL, 12)
-        c.text(self.hint(g), 239, 42, 18, GOLD if g.beam else WHITE, max_w=456)
+        c.mono(status, 239, 20, GOLD if g.jammed or self.a.rewinds_left in (0, 1) else TEAL, 12)
+        c.text(self.hint(g), 239, 42, 18, GOLD if g.beam or g.mirror_lanes else WHITE, max_w=456)
         for i in range(3):
             x = 720 + i * 184
             tr = g.echoes[i] if i < len(g.echoes) else None
@@ -430,27 +451,36 @@ class Interface:
                 c.mono("EMPTY", x + 158, 23, (111, 137, 158), 12, "right")
             c.box(x + 159 * g.tick / LIMIT, 36, 1, 13, WHITE)
         c.shade(213, DARK, 0, 671, 1280, 49)
-        end = 23.0
-        for key, txt in (
-            ("fire", "Auto" if self.a.settings.auto_fire else "Fire"),
-            ("focus", "Focus"),
-            ("rewind", "Hold to rewind"),
-            ("pause", "Pause"),
-        ):
-            end = c.key(self.key(key), end, 695, txt)
         call = self.a.radio.message(g) if self.a.settings.story else None
-        if call and end < 630:
+        # During a transmission, reserve the entire left and center for captions.
+        # Even long remapped key names cannot push the text off the display.
+        if call:
             speaker, text = call
-            call_x = max(438, end)
-            c.mono(speaker, call_x, 695, GOLD if speaker == "MARA" else TEAL, 14)
-            c.text(text, call_x + 54, 695, 17, WHITE, max_w=913 - call_x)
+            c.mono(speaker, 24, 695, GOLD if speaker == "MARA" else TEAL, 15)
+            c.text(text, 88, 695, 19, WHITE, max_w=802)
+        else:
+            end = 23.0
+            for key, txt in (
+                ("fire", "Hold to stop" if self.a.settings.auto_fire else "Fire"),
+                ("focus", "Focus"),
+                ("rewind", "End flight" if self.a.rewinds_left == 0 else "Hold to rewind"),
+                ("pause", "Pause"),
+            ):
+                end = c.key(self.key(key), end, 695, txt)
         if g.beam:
             status = (
                 "DODGE THE SWEEP" if g.beam.active else f"BEAM IN {2 * (1 - g.beam.charge):.1f} s"
             )
             c.mono(status, 1255, 695, GOLD, 16, "right")
         elif g.tick > 50 * HZ:
-            c.mono("MAIN GUN FIRING SOON", 1255, 695, ORANGE, 16, "right")
+            c.mono(
+                f"{DEADLINES[g.mission]}   /   {(LIMIT - g.tick) / HZ:.1f} s",
+                1255,
+                695,
+                ORANGE,
+                16,
+                "right",
+            )
         elif g.opened:
             c.mono("ARMOR OPEN   /   CORE " + str(g.core_hp) + " HP", 1255, 695, TEAL, 14, "right")
         else:
@@ -485,8 +515,9 @@ class Interface:
         points = [px(x + p.x * 0.105, y + p.y * 0.105) for p in tr.poses[::4]]
         if len(points) > 1:
             pg.draw.aalines(c.screen, color, False, points)
-        p = tr.poses[-1]
-        c.diamond(x + p.x * 0.105, y + p.y * 0.105, 3, color)
+        if tr.poses:
+            p = tr.poses[-1]
+            c.diamond(x + p.x * 0.105, y + p.y * 0.105, 3, color)
         c.mono(stamp(tr.duration) + " s", x + 470, y + 19, WHITE, 16, "right")
         hits = dict[str, int]()
         for tick, kind in tr.hits:
@@ -494,94 +525,35 @@ class Interface:
         tags = [f"{key.upper()} {value / HZ:.1f}s" for key, value in hits.items() if key != "kill"]
         kills = sum(1 for _, kind in tr.hits if kind == "kill")
         tag = "    ".join(tags) if tags else f"Fighters down  /  {kills}"
+        if wing := coverage((tr,)):
+            tag = f"{wing[2].upper()}  /  {interval(*wing[:2])}"
         c.text(tag, x + 160, y + 54, 16, DIM, "mono", max_w=320)
 
     def retry(self) -> None:
         a, c = self.a, self.c
         g = a.game
         reason = {
-            "hit": "PILOT DOWN",
+            "hit": "COPY STRIKE" if g.mirror_hit else "PILOT DOWN",
             "strike": "HUNTER STRIKE",
             "beam": "BEAM STRIKE",
             "rewind": "REWOUND",
-            "timeout": "TIME UP",
+            "timeout": TIMEOUTS[g.mission],
         }
         c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", reason[g.outcome], 86, 96)
-        route = sustained_relay(g.track)
-        if a.rewinds_left == 0:
+        if a.options()[a.selection] == "End sortie":
             lines = (
-                "No rewinds left. Restart with a full charge.",
-                "Your campaign progress is safe.",
-            )
-        elif g.opened:
-            lines = (
-                "All three linked. Stay in the middle."
-                if g.mission == 2
-                else "Both relays synced. Fly down the middle.",
-                "Use Fire + Focus on the turret and core.",
-            )
-        elif g.mission == 1:
-            if left := left_switch((*g.echoes, g.track)):
-                lines = (
-                    "Keep the echo on the left switch.",
-                    f"Fly right yourself. Fire at {left / HZ:.1f} s.",
-                )
-            else:
-                lines = (
-                    "Only an echo can power the left switch.",
-                    "Record left, then fly right yourself.",
-                )
-        elif g.mission == 2:
-            tracks = (*g.echoes, g.track)
-            if link := paired_relays(tracks):
-                lines = (
-                    "Keep one echo on each wing.",
-                    f"Destroy the turret. Fire at center at {link / HZ:.1f} s.",
-                )
-            else:
-                first = min((r for tr in tracks if (r := sustained_relay(tr))), default=None)
-                side = other_lane(first[1]) if first else "left"
-                lines = (
-                    f"Record the {side} wing at {first[0] / HZ:.1f} s."
-                    if first
-                    else "Record the left wing from 16 to 18 s.",
-                    "Two echoes must overlap for half a second.",
-                )
-        elif g.outcome == "strike":
-            lines = (
-                "The hunter fired at your recording.",
-                "Leave the marked circle before it fills.",
-            )
-        elif g.mission == 4 and g.outcome == "hit" and g.echoes:
-            lines = (
-                "Red copies mirror your recorded shots.",
-                "Stay central until 14 s, then change lanes.",
-            )
-        elif route:
-            lines = (
-                f"Your echo can hold the {route[1]} relay at {route[0] / HZ:.1f} s.",
-                f"Keep this echo and take the {other_lane(route[1])} side.",
-            )
-        elif g.stats[0].left or g.stats[0].right:
-            lines = (
-                "The relay went dark too soon.",
-                "Keep firing at one wing for half a second.",
-            )
-        elif g.outcome == "beam":
-            lines = (
-                "Shoot the center turret before it fires.",
-                "Hold Fire + Focus to break it faster.",
+                "End this sortie and clear the squadron.",
+                "Your best flight and campaign progress are safe.",
             )
         else:
-            lines = (
-                "At 16 seconds, fire into one wing relay.",
-                "Let your echo cover it on the next flight.",
-            )
+            lines = next_plan(g, a.next_echoes(), a.rewinds_left)
         for i, line in enumerate(lines):
-            c.text(line, 88, 222 + 32 * i, 21, WHITE if not i else TEAL)
+            c.text(line, 88, 222 + 32 * i, 21, WHITE if not i else TEAL, max_w=550)
         full = len(g.echoes) == 3
         c.mono(
-            f"REWINDS LEFT   /   {a.rewinds_left}"
+            "LAST REWIND   /   FINAL FLIGHT NEXT"
+            if a.rewinds_left == 1
+            else f"REWINDS LEFT   /   {a.rewinds_left}"
             if a.rewinds_left is not None
             else "SLOTS FULL   /   REPLACE OR DISCARD"
             if full
@@ -593,18 +565,18 @@ class Interface:
         )
         for i in range(3):
             tr = g.echoes[i] if i < len(g.echoes) else None
-            new = not full and i == len(g.echoes)
+            new = not full and i == len(g.echoes) and a.rewinds_left != 0
             self._track(
                 g.track if new else tr,
                 i + 1,
                 164 + 111 * i,
-                a.selection == i + 1 if full else new and a.selection == 0,
+                a.selection == i + 1 and a.rewinds_left != 0 if full else new and a.selection == 0,
             )
         if full:
-            self._track(g.track, 0, 510, a.selection == 0)
+            self._track(g.track, 0, 510, a.selection == 0 and a.rewinds_left != 0)
         else:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
-            c.text("It disappears when the recording ends.", 688, 559, 19, DIM)
+            c.text("Shots keep flying after your echo fades.", 688, 559, 19, DIM)
         self.menu(80, 342, 394, 53)
         if a.settings.story and a.radio.loss[1]:
             speaker, message = a.radio.loss
@@ -613,7 +585,7 @@ class Interface:
                 c.mono("MARA  /  LAST TRANSMISSION", 88, y - 17, GOLD, 13)
             else:
                 c.mono("KIT  /  FLIGHT LOG", 88, y - 17, TEAL, 13)
-            c.text(message, 88, y + 6, 18, WHITE, max_w=540)
+            c.text(message, 88, min(y + 6, 609), 18, WHITE, max_w=540)
         self.footer()
 
     def debrief(self) -> None:

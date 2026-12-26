@@ -9,6 +9,7 @@ from echo.app import App
 from echo.controls import Settings
 from echo.dialogue import SCRIPT
 from echo.graphics import SIZE, px
+from echo.radio import call_ticks
 from echo.replay import Replay
 from echo.sim import HZ, OPEN, REWIND, Game, Input
 from echo.sound import _VOICE
@@ -82,6 +83,8 @@ def test_keyboard_only_sortie_and_playback(app: App) -> None:
     app.advance(app.story.duration)
     assert app.page == "won" and not app.transitioning
     app.draw()
+    assert app.options()[0] == "Next mission"
+    tap(app, pg.K_DOWN)
     tap(app, pg.K_z)
     app.advance(3)
     pb = app.playback
@@ -100,6 +103,12 @@ def test_keyboard_only_sortie_and_playback(app: App) -> None:
     app.advance(16)
     assert app.playback and app.playback.game.tick > 0
     app.draw()
+    assert app.options()[0] == "Continue · Blackout"
+    tap(app, pg.K_DOWN)
+    tap(app, pg.K_DOWN)
+    assert app.options()[app.selection] == "Replay Split Gate"
+    tap(app, pg.K_z)
+    tap(app, pg.K_ESCAPE)
     tap(app, pg.K_z)
     assert app.game.echoes == () and app.flight_no == 1
 
@@ -256,9 +265,13 @@ def test_story_setting_does_not_hide_chapters(app: App) -> None:
     tap(app, pg.K_DOWN)
     tap(app, pg.K_z)
     assert app.page == "chapters"
-    assert app.options() == ("Last ferry", "Afterimage", "Porch light", "Back")
+    assert app.options() == ("Last ferry", "Back")
+    app.progress.first_echo = True
+    assert app.options() == ("Last ferry", "Afterimage", "Back")
+    app.progress.cleared = 1
+    assert app.options() == ("Last ferry", "Afterimage", "Porch light", "Blackout", "Back")
     app.draw()
-    for i, clip in enumerate(("intro", "echo", "home")):
+    for i, clip in enumerate(("intro", "echo", "home", "blackout")):
         tap(app, pg.K_z)
         assert app.page == "story" and app.story.clip == clip
         app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=px(640, 360)))
@@ -283,6 +296,7 @@ def test_story_animation_and_reduced_motion(app: App, clip: str) -> None:
         return pg.image.tobytes(pg.transform.smoothscale(frame, (160, 57)), "RGB")
 
     app.progress.cleared = 5
+    app.progress.answered = True
     app.progress.endings = ["burn", "keep"]
     app.start_story(clip, "chapters")
     for beat in range(len(LINES[clip])):
@@ -432,10 +446,13 @@ def test_every_caption_has_a_recording_that_fits(app: App) -> None:
     limits[SCRIPT["mara_relief"]] = TIMES["home"][4] - ANSWER
     for name in ("kit_homeward", "kit_many"):
         limits[SCRIPT[name]] = limits[SCRIPT["kit_end"]]
+    limits[SCRIPT["kit_wrecked"]] = limits[SCRIPT["kit_playback"]]
+    for name in ("mara_remember", "mara_loss", "mara_clean"):
+        limits[SCRIPT[name]] = limits[SCRIPT["mara_feel"]]
     for branch in ("left", "right", "unarmed", "longer", "missed"):
         limits[SCRIPT["mara_" + branch]] = limits[SCRIPT["mara_plan"]]
     for line, sample in voices.items():
-        assert 0.5 < sample.get_length() < limits.get(line, 3), line
+        assert 0.5 < sample.get_length() < limits.get(line, call_ticks(line) / HZ), line
     assert voices[SCRIPT["kit_alive"]].get_length() < PROLOGUE
     assert (
         TIMES["echo"][4] < UNLOCK < TIMES["echo"][4] + voices[SCRIPT["kit_together"]].get_length()

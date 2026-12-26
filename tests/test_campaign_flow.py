@@ -8,8 +8,9 @@ import pytest
 
 from echo.app import App
 from echo.campaign import ENDINGS, MISSIONS, Progress, budget
+from echo.dialogue import SCRIPT
 from echo.graphics import ASSETS
-from echo.sim import HZ, LIMIT, REWIND
+from echo.sim import HZ, LIMIT, REWIND, Track
 from tests.test_app import key, tap
 from tests.test_missions import campaign_inputs
 
@@ -29,14 +30,16 @@ def launch(app: App, mission: int) -> None:
     assert app.page == "play" and app.game.mission == mission
 
 
-def fly(app: App, mission: int) -> None:
-    keys = (pg.K_LEFT, pg.K_RIGHT, pg.K_z, pg.K_x, pg.K_r)
+def fly(app: App, mission: int, *, silent: bool = False) -> None:
+    keys = (pg.K_LEFT, pg.K_RIGHT, pg.K_z, pg.K_x, pg.K_r, pg.K_UP)
     for flight in range(3 if mission == 2 else 2):
         assert app.page == "play" and len(app.game.echoes) == flight
         for tick in range(LIMIT):
-            c = campaign_inputs(mission, flight, tick)
-            firing = c.fire and not app.settings.auto_fire
-            for code, pressed in zip(keys, (c.dx < 0, c.dx > 0, firing, c.focus, c.rewind)):
+            c = campaign_inputs(mission, flight, tick, app.settings.difficulty, silent=silent)
+            firing = c.fire != app.settings.auto_fire
+            for code, pressed in zip(
+                keys, (c.dx < 0, c.dx > 0, firing, c.focus, c.rewind, c.dy < 0)
+            ):
                 if pressed != (code in app.controls.held):
                     key(app, code, pressed)
             app.advance(1 / HZ)
@@ -50,13 +53,16 @@ def fly(app: App, mission: int) -> None:
             assert app.game.outcome == "rewind"
             app.advance(0.6)
             tap(app, pg.K_z)
-            if mission == 0:
-                assert app.page == "story" and app.story.clip == "echo"
+            if mission in (0, 3) and app.settings.story:
+                assert app.page == "story" and app.story.clip == (
+                    "echo" if mission == 0 else "nine"
+                )
                 tap(app, pg.K_ESCAPE)
     assert app.game.outcome == "won"
     app.advance(0.8)
-    if mission == 0:
-        assert app.page == "story" and app.story.clip == "home"
+    if mission in (0, 2) and app.settings.story:
+        assert app.page == "story" and app.story.clip == ("home" if mission == 0 else "recorder")
+        assert app.story.tracks[1:] == app.game.echoes
         tap(app, pg.K_ESCAPE)
     assert app.page == ("choice" if mission == 4 else "won")
 
@@ -88,23 +94,78 @@ def test_campaign_from_fresh_profile_through_both_endings(tmp_path: Path) -> Non
         tap(app, pg.K_ESCAPE)
         assert app.page == "title"
 
+    memories: dict[str, tuple[tuple[Track, ...], int, int]] = {}
     for ending in ("burn", "keep"):
         app = App(tmp_path)
         assert app.progress.current == 4
         launch(app, 4)
-        fly(app, 4)
+        # The second route is slower. Its movie must not use the personal best.
+        fly(app, 4, silent=ending == "keep")
         app.draw()
         for _ in range(app.options().index(ENDINGS[ending])):
             tap(app, pg.K_DOWN)
         tap(app, pg.K_z)
         assert app.page == "story" and app.story.clip == ending
+        assert app.story.tracks == (app.game.track, *app.game.echoes)
+        memories[ending] = (app.story.tracks, app.progress.deaths, app.progress.rewinds)
+        if ending == "keep":
+            assert not app.record and app.story.lines[2] == "mara_remember"
         app.draw()
         tap(app, pg.K_ESCAPE)
         assert app.page == "won" and app.progress.cleared == 5
         assert ending in app.progress.endings
         tap(app, pg.K_ESCAPE)
         assert app.page == "title"
-    assert set(App(tmp_path).progress.endings) == set(ENDINGS)
+    gallery = App(tmp_path)
+    assert set(gallery.progress.endings) == set(ENDINGS)
+    assert memories["burn"] != memories["keep"]
+    for clip, saved in memories.items():
+        gallery.start_story(clip, "chapters")
+        assert (gallery.story.tracks, gallery.story.deaths, gallery.story.rewinds) == saved
+        tap(gallery, pg.K_ESCAPE)
+
+
+@pytest.mark.usefixtures("desktop")
+def test_nine_waits_for_a_completed_question_and_keeps_the_selected_squadron(
+    tmp_path: Path,
+) -> None:
+    app = App(tmp_path)
+    app.progress.cleared = 3
+    launch(app, 3)
+    assert "nine" not in app.progress.chapters
+
+    def rewind_after_turn(side: int, seconds: int) -> None:
+        key(app, pg.K_z)
+        key(app, pg.K_x)
+        app.advance(2)
+        key(app, pg.K_x, False)
+        key(app, side)
+        app.advance(125 / HZ)
+        key(app, side, False)
+        key(app, pg.K_x)
+        app.advance(seconds)
+        assert app.radio.question_asked or app.radio.message(app.game) == SCRIPT["mara_age"]
+        key(app, pg.K_r)
+        app.advance(REWIND / HZ)
+        for code in (pg.K_z, pg.K_x, pg.K_r):
+            key(app, code, False)
+        app.advance(0.6)
+        assert app.page == "lost" and app.game.outcome == "rewind"
+
+    # Rewind mid-sentence. Saving this echo must not trigger Kit's answer yet.
+    rewind_after_turn(pg.K_LEFT, 3)
+    tap(app, pg.K_z)
+    assert app.page == "play" and not app.progress.answered
+    saved = app.game.echoes
+    assert len(saved) == 1
+    # Hear the complete question on the next pass. Discard the new recording.
+    rewind_after_turn(pg.K_RIGHT, 8)
+    tap(app, pg.K_DOWN)
+    tap(app, pg.K_z)
+    assert app.page == "story" and app.story.clip == "nine"
+    tap(app, pg.K_ESCAPE)
+    assert app.page == "play" and app.game.echoes == saved
+    assert "nine" in Progress.load(app.progress_path).chapters
 
 
 @pytest.mark.usefixtures("desktop")
@@ -155,13 +216,14 @@ def test_no_story_still_has_decision_and_automatic_fire(tmp_path: Path) -> None:
     tap(app, pg.K_z)
     assert app.page == "brief"
     tap(app, pg.K_z)
-    fly(app, 4)
+    fly(app, 4, silent=True)
+    assert app.game.silent_copy
     tap(app, pg.K_DOWN)
     tap(app, pg.K_z)
     assert app.page == "won" and app.ending == "keep"
     app.activate("Main menu")
     tap(app, pg.K_z)
-    assert app.page == "play" and app.mission == 0 and not app.ending
+    assert app.page == "brief" and app.mission == 4 and not app.ending
 
 
 @pytest.mark.usefixtures("desktop")
@@ -170,7 +232,7 @@ def test_next_mission_and_last_light_memory(tmp_path: Path) -> None:
     app.progress.cleared = 3
     launch(app, 3)
     fly(app, 3)
-    tap(app, pg.K_DOWN)
+    assert app.options()[app.selection] == "Next mission"
     tap(app, pg.K_z)
     assert app.page == "story" and app.story.clip == "lastlight"
     assert app.story.lines[-1] == "kit_homeward"
@@ -180,6 +242,30 @@ def test_next_mission_and_last_light_memory(tmp_path: Path) -> None:
         app.progress.deaths = count
         tap(app, pg.K_z)
         assert app.story.lines[-1] == response
+
+
+@pytest.mark.usefixtures("desktop")
+def test_dialogue_only_recalls_events_the_pilot_experienced(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    for cause, line in (
+        ("rewind", "kit_playback"),
+        ("hit", "kit_wrecked"),
+        ("timeout", "kit_voice"),
+        ("", "kit_voice"),
+    ):
+        app.launch((Track(cause=cause),))
+        app.start_story("recorder", "won")
+        assert app.story.lines[0] == line
+    for deaths, answered, line in (
+        (0, False, "mara_clean"),
+        (2, False, "mara_feel"),
+        (0, True, "mara_remember"),
+        (4, True, "mara_loss"),
+    ):
+        app.progress.deaths = deaths
+        app.progress.answered = answered
+        app.start_story("keep", "won")
+        assert app.story.lines[2] == line
 
 
 @pytest.mark.parametrize(

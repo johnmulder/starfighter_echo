@@ -1,11 +1,15 @@
 """Short transmissions tied to live flights. Only Kit remembers earlier attempts."""
 
 from .dialogue import SCRIPT
-from .sim import HZ, SYNC, Game, Track, paired_relays, sustained_relay
+from .sim import BLACKOUT_PULSES, HZ, SYNC, Game, Track, paired_relays, sustained_relay
 
 type Line = tuple[str, str]
 _QUIET = ("KIT", "")
 _CALL_TICKS = 3 * HZ
+
+
+def call_ticks(line: Line) -> int:
+    return 7 * HZ // 2 if line in (SCRIPT["mara_cross"], SCRIPT["kit_red"]) else _CALL_TICKS
 
 
 class Radio:
@@ -20,7 +24,12 @@ class Radio:
         self._deaths = 0
         self.loss: Line = _QUIET
 
-    def launch(self, game: Game, *, shock: bool = False) -> None:
+    @property
+    def question_asked(self) -> bool:
+        """A rewind during the question leaves it eligible for the next pass."""
+        return "question" in self._heard
+
+    def launch(self, game: Game, *, shock: bool = False, final: bool = False) -> None:
         self._lines.clear()
         self.loss = _QUIET
         # Only saved tracks survive a relaunch. Identical inputs can end in different ways.
@@ -31,8 +40,16 @@ class Radio:
         ]
         if shock:
             self._say(game, "shock", SCRIPT["kit_alive"])
+        elif final:
+            self._say(game, "last", SCRIPT["kit_last"])
+        elif game.mission == 1 and any(
+            side == "left" for tr in game.echoes for _, _, side in tr.relay_windows
+        ):
+            self._say(game, "promise", SCRIPT["mara_cross"])
         elif game.mission == 2 and paired_relays(game.echoes):
             self._say(game, "middle", SCRIPT["kit_middle"])
+        elif game.silent_copy:
+            self._say(game, "quiet", SCRIPT["kit_quiet"])
         elif len(game.echoes) == 3:
             self._say(game, "formation", SCRIPT["kit_formation"])
 
@@ -50,13 +67,13 @@ class Radio:
         # out its half-second window to avoid cutting Kit off mid-word.
         if game.sync and not game.opened and "sync" not in self._heard:
             start = max(start, game.tick + SYNC - game.sync)
-        self._lines.append((start + _CALL_TICKS, event, line))
+        self._lines.append((start + call_ticks(line), event, line))
 
     def message(self, game: Game) -> Line | None:
         if game.outcome != "flying" or not self._lines:
             return None
         end, _, line = self._lines[0]
-        return line if end - _CALL_TICKS <= game.tick < end else None
+        return line if end - call_ticks(line) <= game.tick < end else None
 
     def step(self, game: Game, *, enabled: bool = True, rewinds: int | None = None) -> None:
         if game.outcome != "flying":
@@ -77,13 +94,24 @@ class Radio:
                 self._heard.add("fade")
         if game.jammed and game.tick == 4 * HZ:
             self._say(game, "blind", SCRIPT["kit_blind"])
+        if game.jammed and game.tick == BLACKOUT_PULSES[0][0] and game.echoes:
+            self._say(game, "count", SCRIPT["kit_count"])
+        if game.mission == 3 and game.tick == 5 * HZ:
+            self._say(game, "question", SCRIPT["mara_age"])
         for event in game.events:
             if event.kind == "unlock":
-                self._say(game, "sync", SCRIPT["mara_back" if game.mission == 1 else "kit_opening"])
+                # Give Kit a beat of silence after Mara's realization in Fracture.
+                cue = ("kit_opening", "mara_back", "kit_vault", "", "kit_signal")[game.mission]
+                if cue:
+                    self._say(game, "sync", SCRIPT[cue])
+            elif event.kind == "node":
+                self._say(game, "node", SCRIPT["kit_node"])
             elif event.kind == "hunter":
                 self._say(game, "mark", SCRIPT["kit_mark"])
             elif event.kind == "mirror":
-                self._say(game, "copies", SCRIPT["kit_copies"])
+                self._say(
+                    game, "copies", SCRIPT["kit_red" if len(game.echoes) > 1 else "kit_copies"]
+                )
             elif event.kind == "fade":
                 echo = game.echoes[event.owner - 1]
                 cause = next((why for track, why in self._endings if track is echo), None)
@@ -98,10 +126,13 @@ class Radio:
 
     def _loss(self, game: Game, rewinds: int | None) -> Line:
         if game.outcome == "timeout":
-            return _QUIET if game.jammed else SCRIPT["mara_timeout"]
+            cue = ("mara_timeout", "mara_nav", "kit_purge", "mara_lock", "kit_sent")[game.mission]
+            return _QUIET if game.jammed else SCRIPT[cue]
         if rewinds == 0:
             return _QUIET
-        if rewinds == 1 and not game.jammed:
+        if game.mirror_hit:
+            line = SCRIPT["kit_avoid"]
+        elif rewinds == 1 and not game.jammed:
             line = SCRIPT["mara_few"]
         elif game.outcome == "rewind":
             if not game.track.volleys:
@@ -112,8 +143,18 @@ class Radio:
                 if game.mission == 1 and route[1] == "right":
                     return _QUIET
                 if game.mission == 2 and any(sustained_relay(tr) for tr in game.echoes):
+                    squad = (*game.echoes, game.track)
+                    if (
+                        paired_relays(squad)
+                        or len({s for tr in squad for _, _, s in tr.relay_windows}) < 2
+                    ):
+                        return _QUIET
+                    line = SCRIPT["kit_gap"]
+                elif game.mission in (3, 4):
                     return _QUIET
-                line = SCRIPT["kit_keep"]
+                else:
+                    cue = ("kit_keep", "kit_wait", "kit_voice")[game.mission]
+                    line = SCRIPT[cue]
             elif game.stats[0].left or game.stats[0].right:
                 line = SCRIPT["kit_short"]
             else:

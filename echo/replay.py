@@ -6,11 +6,13 @@ import zlib
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+from shutil import copyfile
 from typing import Any
 
 from .sim import HZ, LIMIT, MISSION_IDS, OPEN, Game, Input, Launch, Pose, Track
 
 MAX_BYTES = 8 * 1024 * 1024
+REVISED_IDS = tuple(mid.removesuffix("-1") + "-2" for mid in MISSION_IDS)
 
 
 @dataclass(frozen=True)
@@ -20,15 +22,24 @@ class Replay:
     seed: int
     mission: int = 0
     difficulty: int = 1
+    legacy: bool = False
 
     @classmethod
     def from_game(cls, game: Game) -> "Replay":
         if game.outcome != "won":
             raise ValueError("only clears can be saved")
-        return cls(tuple(game.inputs), game.echoes, game.seed, game.mission, game.difficulty)
+        return cls(
+            tuple(game.inputs), game.echoes, game.seed, game.mission, game.difficulty, game.legacy
+        )
 
     def _start(self) -> Game:
-        return Game(self.echoes, self.seed, mission=self.mission, difficulty=self.difficulty)
+        return Game(
+            self.echoes,
+            self.seed,
+            mission=self.mission,
+            difficulty=self.difficulty,
+            legacy=self.legacy,
+        )
 
     @property
     def duration(self) -> int:
@@ -38,20 +49,26 @@ class Replay:
     def rank(self) -> tuple[int, int]:
         return self.duration, len(self.echoes)
 
-    def save(self, path: Path) -> None:
+    def save(self, path: Path, *, previous: "Replay | None" = None) -> None:
         data = {
-            "mission": MISSION_IDS[self.mission],
+            "mission": (MISSION_IDS if self.legacy else REVISED_IDS)[self.mission],
             "difficulty": self.difficulty,
             "seed": self.seed,
             "inputs": self.inputs,
             "echoes": [
-                {"poses": t.poses, "volleys": t.volleys, "hits": t.hits} for t in self.echoes
+                {"poses": t.poses, "volleys": t.volleys, "hits": t.hits, "cause": t.cause}
+                for t in self.echoes
             ],
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         pending = path.with_suffix(".tmp")
         with gzip.open(pending, "wt", compresslevel=3, encoding="utf-8") as out:
             json.dump(data, out, separators=(",", ":"))
+        if previous and previous.legacy and path.is_file():
+            backup = path.with_suffix(".v1.gz")
+            temp = backup.with_suffix(".tmp")
+            copyfile(path, temp)
+            temp.replace(backup)
         pending.replace(path)
 
     @classmethod
@@ -62,9 +79,12 @@ class Replay:
             if len(raw) > MAX_BYTES:
                 return None
             data = json.loads(raw)
-            mission = MISSION_IDS.index(data["mission"])
+            original = data["mission"] in MISSION_IDS
+            mission = (MISSION_IDS if original else REVISED_IDS).index(data["mission"])
             # Split Gate saves from before the campaign used today's Arcade rules.
-            difficulty = data.get("difficulty", 1) if mission == 0 else data["difficulty"]
+            difficulty = (
+                data.get("difficulty", 1) if original and mission == 0 else data["difficulty"]
+            )
             if (
                 type(difficulty) is not int
                 or difficulty not in range(3)
@@ -79,7 +99,9 @@ class Replay:
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
             tracks = tuple(_read_track(item) for item in data["echoes"])
-            replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty)
+            # Earlier clears without a rules change still compete for the same best time.
+            legacy = original and (mission in (1, 3) or difficulty == 2)
+            replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty, legacy)
             # Check the outcome before allowing an imported recording into attract mode.
             game = replay._start()
             for controls in inputs:
@@ -102,7 +124,10 @@ class Replay:
 def _read_track(data: dict[str, Any]) -> Track:
     if not 1 <= len(data["poses"]) <= LIMIT:
         raise ValueError("bad duration")
-    track = Track()
+    cause = data.get("cause", "")
+    if cause not in ("", "hit", "beam", "strike", "rewind", "timeout"):
+        raise ValueError("invalid recording outcome")
+    track = Track(cause=cause)
     for x, y, bank, focus in data["poses"]:
         if not (32 <= x <= 1248 and 305 <= y <= 640 and -1 <= bank <= 1):
             raise ValueError("invalid position")
@@ -139,7 +164,9 @@ def _snapshot(game: Game) -> Game:
         {
             id(game.echoes): game.echoes,
             id(game.inputs): game.inputs.copy(),
-            id(pilot): Track(pilot.poses.copy(), pilot.volleys.copy(), pilot.hits.copy()),
+            id(pilot): Track(
+                pilot.poses.copy(), pilot.volleys.copy(), pilot.hits.copy(), pilot.cause
+            ),
         },
     )
 

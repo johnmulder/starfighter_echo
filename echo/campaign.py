@@ -2,12 +2,25 @@
 
 import json
 from dataclasses import asdict, dataclass, field
+from math import hypot
 from pathlib import Path
 
-from .sim import HZ, Game, Track, paired_relays, sustained_relay
+from .sim import (
+    COPY_LENGTH,
+    CROSS_START,
+    CROSS_X,
+    HZ,
+    NODE_LOCK,
+    OPEN,
+    SYNC,
+    Game,
+    Track,
+    paired_window,
+    sustained_relay,
+)
 
 DIFFICULTIES = ("Story", "Arcade", "Ace")
-ASSISTS = ("Two shields per flight", "One hit ends the flight", "Faster fire and extra waves")
+ASSISTS = ("Two shields per flight", "One hit ends the flight", "Flankers after the link")
 ENDINGS = {"burn": "Destroy the drive", "keep": "Share the drive"}
 RESOLUTIONS = {
     "burn": "The drive is gone. Kit carries the memories home.",
@@ -37,24 +50,24 @@ MISSIONS = (
         (
             (
                 "Record one wing",
-                "Fly left. Hold Fire and Focus under the relay at 16 s.",
-                "Keep firing until 18 s. Hold Rewind and save the echo.",
+                "Fire from launch. Fly left. Hold Focus under the relay.",
+                "Fire through 16–18 s. Hold Rewind and save the echo.",
             ),
             (
                 "Change sides",
-                "On the next flight, take the right wing at 16 s.",
-                "Fire together for half a second. The armor will open.",
+                "Fly right on the next flight. Keep firing at 16 s.",
+                "Half a second together opens the armor.",
             ),
             (
                 "Finish the carrier",
-                "Move to the middle. Hold Fire and Focus to destroy",
-                "the beam turret and core. Dodge with the white diamond.",
+                "Release Focus to cross. Dodge with the white diamond.",
+                "Focus in the middle to break the turret and core.",
             ),
         ),
         "The porch light",
         (
             "Dad worked the night shift on the landing field.",
-            "By nine I could pick out his light from a mile up.",
+            "I could pick out his light from a mile up.",
             "Two short, one long. Supper was getting cold.",
             "Mara still does it when she wants me home.",
         ),
@@ -68,18 +81,18 @@ MISSIONS = (
         (
             (
                 "Record the left switch",
-                "Only a recording can power the left switch.",
-                "Hold fire there from 16 to 18 s. Rewind and save.",
+                "Fly left and fire from launch. The radio dies at 4 s.",
+                "Keep firing through 18 s. Save the left echo.",
             ),
             (
-                "Fly right in silence",
-                "The radio cuts out at 4 s. Watch the relay lights.",
-                "Only your live fighter can power the right switch.",
+                "Follow Mara’s signal",
+                "Next flight, wait in the middle. Two short flashes.",
+                "On the long light at 14 s, release Focus and fly right.",
             ),
             (
                 "Restore contact",
-                "Hold both switches together for half a second.",
-                "Move to the center and destroy the jammer core.",
+                "Only you can hold right. Fire together for half a second.",
+                "Return to the center and destroy the jammer core.",
             ),
         ),
         "No answer",
@@ -100,11 +113,11 @@ MISSIONS = (
             (
                 "Save two recordings",
                 "Record the left wing, then the right on another flight.",
-                "On each, fire from 16 to 18 s. Rewind and save.",
+                "Fire from launch through 18 s. Save each recording.",
             ),
             (
                 "Stay in the middle",
-                "Both wings need echoes. The center needs you.",
+                "Check that the wings overlap for half a second.",
                 "Use Fire and Focus to take out the turret early.",
             ),
             (
@@ -135,13 +148,13 @@ MISSIONS = (
             ),
             (
                 "Avoid your old route",
-                "The hunter marks a recorded position every 5 s.",
-                "Leave the ring before the strike. Your echo is safe.",
+                "Record over the node at 8 s to bait a strike next flight.",
+                "Leave the ring within 1.5 s. A node hit cuts trackers.",
             ),
             (
                 "Break the lock",
-                "Go right on the next flight. Draw fire to the side.",
-                "Cut back around 19 s. Hold Focus and fire at the core.",
+                "Go right next. Draw tracker fire until the cue to cross.",
+                "Release Focus to cross. Each retry drains the drive.",
             ),
         ),
         "The question",
@@ -162,13 +175,13 @@ MISSIONS = (
         (
             (
                 "Record one wing",
-                "Save a pass firing into one relay from 16 to 18 s.",
-                "The beacon mirrors recorded fire across the field.",
+                "Fire from launch. Fly left. Save a pass through 18 s.",
+                "Red copies mirror your shots during each scan.",
             ),
             (
-                "Watch the red copies",
-                "Stay in the middle while the first two volleys pass.",
-                "Around 14 s, move to the wing opposite your echo.",
+                "Choose what to record",
+                "Stop firing during scans at 4 and 12 s to silence them.",
+                "Or dodge the marked lanes. Cross right around 14 s.",
             ),
             (
                 "Silence the beacon",
@@ -205,6 +218,11 @@ class Progress:
     cleared: int = 0
     deaths: int = 0
     endings: list[str] = field(default_factory=list)
+    rewinds: int = 0
+    first_echo: bool = False
+    answered: bool = False
+    # A later playthrough must not rewrite what Mara saw in an earlier ending.
+    memories: dict[str, list[int]] = field(default_factory=dict)
 
     @property
     def current(self) -> int:
@@ -212,13 +230,18 @@ class Progress:
 
     @property
     def chapters(self) -> tuple[str, ...]:
-        return (
-            "intro",
-            "echo",
-            "home",
-            *(m.clip for m in MISSIONS[1 : self.current + 1]),
-            *(ending for ending in ENDINGS if ending in self.endings),
-        )
+        clips = ["intro"]
+        if self.first_echo or self.cleared:
+            clips.append("echo")
+        if self.cleared:
+            clips.append("home")
+        for m in MISSIONS[1 : self.current + 1]:
+            if m.clip == "fracture":
+                clips.append("recorder")
+            clips.append(m.clip)
+            if m.clip == "fracture" and self.answered:
+                clips.append("nine")
+        return (*clips, *(ending for ending in ENDINGS if ending in self.endings))
 
     @classmethod
     def load(cls, path: Path) -> "Progress":
@@ -229,13 +252,27 @@ class Progress:
                 and 0 <= data.cleared <= len(MISSIONS)
                 and type(data.deaths) is int
                 and data.deaths >= 0
+                and type(data.rewinds) is int
+                and data.rewinds >= 0
+                and type(data.first_echo) is bool
+                and type(data.answered) is bool
+                and (not data.answered or data.cleared >= 3)
+                and isinstance(data.memories, dict)
                 and isinstance(data.endings, list)
+                and all(
+                    key in data.endings
+                    and isinstance(counts, list)
+                    and len(counts) == 3
+                    and all(type(v) is int and v >= 0 for v in counts)
+                    and counts[2] <= 1
+                    for key, counts in data.memories.items()
+                )
                 and all(key in ENDINGS for key in data.endings)
                 and len(set(data.endings)) == len(data.endings)
                 and bool(data.endings) == (data.cleared == len(MISSIONS))
             ):
                 return data
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError, RecursionError):
             pass
         return cls()
 
@@ -246,40 +283,198 @@ class Progress:
         tmp.replace(path)
 
 
-def left_switch(tracks: tuple[Track, ...]) -> int | None:
+DEADLINES = ("MAIN GUN", "NAV FAILURE", "RECORDER PURGE", "FERRY LOCK", "BROADCAST")
+TIMEOUTS = ("MAIN GUN FIRED", "NAV LOST", "RECORDER ERASED", "FERRY LOCKED", "ROUTES SENT")
+
+
+def coverage(
+    tracks: tuple[Track, ...], start: int = 0, wing: str = ""
+) -> tuple[int, int, str] | None:
+    """First usable interval, including hits from shots still airborne at rewind."""
     return min(
-        (start for tr in tracks for start, _, wing in tr.relay_windows if wing == "left"),
+        (
+            (a, b, side)
+            for tr in tracks
+            for a, b, side in tr.relay_windows
+            if (not wing or wing == side) and max(a, start) + SYNC <= b
+        ),
         default=None,
     )
 
 
-def plan_hint(g: Game) -> str:
-    """Explain the next part of a mission when the usual two-wing advice would mislead."""
-    if g.mission == 3 and g.hunter:
-        return "Get clear of the hunter’s marked circle!"
-    if g.mission == 4 and any(r.charge or r.active for r in g.reflections):
-        return "Dodge the red copies’ firing lanes!"
+def interval(begin: int, end: int) -> str:
+    return f"{begin / HZ:.1f}–{end / HZ:.1f} s"
+
+
+def other_lane(side: str) -> str:
+    return "right" if side == "left" else "left"
+
+
+def plan_hint(g: Game, *, last: bool = False, fire: str = "Z", auto: bool = False) -> str:
+    """The next action for the current ship, taking account of time already spent linked."""
+    start = g.tick + 1 - g.sync
+    wing = coverage(g.echoes, start)
+    middle = abs(g.pilot.x - 640) < 50
+    if last and not g.opened and not wing:
+        return "No link possible. Pause and choose Restart sortie."
+    if g.beam and not g.beam.active:
+        direction = "right" if g.beam.target[0] < 640 else "left"
+        return f"Beam locked! Move {direction} of the dashed line."
+    if g.hunter and hypot(g.pilot.x - g.hunter.x, g.pilot.y - g.hunter.y) < g.hunter.radius + 48:
+        return "Release Focus. Leave the marked circle!"
+    if g.mission == 4 and g.mirror_lanes:
+        if any(abs(x - g.pilot.x) < 65 for x in g.mirror_lanes):
+            return "Red shots on your lane! Release Focus and dodge."
+        return "Keep clear of the red firing lanes."
+    if g.flank_danger:
+        if not middle:
+            return "Flankers locked! Release Focus and cross."
+        return "Flankers locked! Release Focus and tap UP to dodge."
     if g.opened:
-        return ""
+        if (
+            g.mission == 3
+            and (not g.node_down or g.difficulty == 2)
+            and g.tick < 19 * HZ
+            and not any(f.lock and f.kind == "tracker" for f in g.fighters)
+        ):
+            return "Trackers inbound. Hold the wing and draw their aim."
+        if g.difficulty == 2 and not middle and g.tick < g.opened + HZ // 3:
+            return "Link complete. Hold the wing a moment."
+        if middle and any(f.flanker and f.age < HZ for f in g.fighters):
+            return "Flankers closing. Tap Up when they lock."
+        if not middle:
+            return "Release Focus and cross to the center."
+        return (
+            "Focus fire on the turret." if g.turret_hp else "Keep firing. Hold Focus on the core."
+        )
     if g.mission == 1:
-        if left := left_switch(g.echoes):
-            return f"Fire at the right switch at {left / HZ:.1f} s. Your echo takes left."
-        if left_switch((g.track,)):
+        if left := coverage(g.echoes, start, "left"):
+            if not g.crossed:
+                if g.tick >= g.cross_end:
+                    return "Missed the light. Rewind and keep your left echo."
+                if g.pilot.x >= CROSS_X:
+                    return "Return to center. Cross right on the long light."
+                if g.tick < CROSS_START:
+                    return "Fire from center. Fly right on Mara’s long light."
+                return "Long light! Release Focus and fly RIGHT now."
+            return f"Fire at the right switch. Left echo holds {interval(*left[:2])}."
+        if coverage((g.track,), wing="left"):
             return "Left switch recorded. Rewind and save this echo."
-        return "Record LEFT from 16 to 18 s. Save it as an echo."
+        if coverage(g.echoes, wing="left"):
+            return "Missed the link. Rewind and keep your left echo."
+        return "Fire now. Record LEFT through 18 s and save."
     if g.mission == 2:
-        if paired_relays(g.echoes):
-            return "Both wings recorded. Hold Focus and Fire in the center."
-        if paired_relays((*g.echoes, g.track)):
+        if shared := paired_window(g.echoes, start):
+            return f"Fire down the center. Wings overlap {interval(*shared)}."
+        if paired_window(g.echoes):
+            return "Missed the link. Rewind and keep both wing echoes."
+        if paired_window((*g.echoes, g.track)):
             return "Wings aligned. Rewind and save. Fly center next."
-        if first := min((r for tr in g.echoes if (r := sustained_relay(tr))), default=None):
-            side = "RIGHT" if first[1] == "left" else "LEFT"
-            return f"Record {side} at {first[0] / HZ:.1f} s to match your echo."
+        if wing:
+            return f"Record {other_lane(wing[2]).upper()} to match {interval(*wing[:2])}."
         if sustained_relay(g.track):
-            return "First wing recorded. Rewind and save this echo."
-        return "Record LEFT from 16 to 18 s. Save each wing."
-    if g.mission == 3 and g.tick < 2 * HZ:
-        return "Fire down the middle for 2 s before moving."
-    if g.mission == 4 and g.tick < 14 * HZ and any(sustained_relay(tr) for tr in g.echoes):
-        return "Stay central until 14 s. Let the red shots pass."
-    return ""
+            return "Wing recorded. Rewind and save this echo."
+        if coverage(g.echoes):
+            return "Missed the overlap. Rewind to line up the next pass."
+        return "Fire now. Record LEFT through 18 s and save."
+    if g.mission == 3:
+        if g.tick < 2 * HZ:
+            return "Fire down the middle for 2 s before moving."
+        if not wing and g.tick <= NODE_LOCK:
+            return "Fly left. Record over the node at 8 s to cut trackers."
+        if g.node_down and g.tick < 12 * HZ:
+            return "Node down. The tracker wave is disabled."
+    if g.mission == 4 and not wing and -HZ <= g.copy_age < COPY_LENGTH:
+        action = "Hold" if auto else "Release"
+        return f"{action} {fire} through the scan to silence your copy."
+    if paired_window(g.echoes, start):
+        return "Echoes cover both relays. Focus fire on the center."
+    if wing:
+        target = other_lane(wing[2])
+        if g.mission == 4 and g.tick < 14 * HZ:
+            if g.silent_copy:
+                return f"Silent copy. Take the {target} relay."
+            return f"Watch for red lanes. Take the {target} relay at 14 s."
+        return f"Fire at the {target} relay. Echo holds {interval(*wing[:2])}."
+    if sustained_relay(g.track):
+        return "Route recorded. Hold Rewind to save this wing."
+    if coverage(g.echoes):
+        return "Link missed. Keep your echo and try again."
+    if g.tick < OPEN:
+        if middle or not g.inputs or not g.inputs[-1].fire:
+            return "Fire from launch. Release Focus and fly left."
+        return f"Keep firing. Focus under a wing. Relays in {(OPEN - g.tick) / HZ:.1f} s."
+    return "Keep firing under a wing to record relay hits."
+
+
+def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[str, str]:
+    """Preview the selected squadron, even when discarding or replacing a recording."""
+    if rewinds == 0:
+        return "Drive empty. Restart with a full charge.", "Your campaign progress is safe."
+    wing = coverage(tracks)
+    if g.mission == 1:
+        if left := coverage(tracks, wing="left"):
+            return (
+                f"Left echo holds {interval(*left[:2])}.",
+                "Fly right on the long light. Only you can link right.",
+            )
+        return (
+            "Only a recording can hold left.",
+            "Fire at the left switch through 18 s and save it.",
+        )
+    if g.mission == 2:
+        if shared := paired_window(tracks):
+            return (
+                f"Wings overlap {interval(*shared)}.",
+                "Fly center. Focus on the turret, then the core.",
+            )
+        if wing:
+            side = other_lane(wing[2])
+            first = (
+                "Your wings do not overlap for half a second."
+                if coverage(tracks, wing=side)
+                else "One wing covered. Save another recording."
+            )
+            return first, f"Record the {side} wing during {interval(*wing[:2])}."
+        return "Record the left wing through 18 s.", "Both wings need separate echoes."
+    if rewinds == 1 and not wing:
+        return (
+            "Last rewind. This selection cannot link.",
+            "Choose a wing recording or restart the sortie.",
+        )
+    if g.outcome == "strike":
+        return "The hunter fired at your recording.", "Release Focus. Leave the ring within 1.5 s."
+    if g.mirror_hit:
+        return (
+            "A red copy hit you with your recorded fire.",
+            "Dodge the red lanes or record silent scans.",
+        )
+    if shared := paired_window(tracks):
+        return (
+            f"Both relays covered {interval(*shared)}.",
+            "Focus fire on the center turret and core.",
+        )
+    if wing:
+        side = other_lane(wing[2])
+        first = f"{wing[2].capitalize()} echo holds {interval(*wing[:2])}."
+        if g.mission == 3:
+            return first, f"Fire center for 2 s. Fly {side}. Watch for trackers."
+        if g.mission == 4:
+            return first, f"Take the {side} wing. Dodge any marked lanes."
+        return first, f"Fly {side} and fire. Release Focus to cross."
+    if g.stats[0].left or g.stats[0].right:
+        return "No wing held in this selection.", "Keep firing on one wing for half a second."
+    if g.outcome == "beam":
+        return (
+            "Shoot the center turret before it fires.",
+            "Hold Focus while firing to break it faster.",
+        )
+    if g.mission == 3:
+        return (
+            "Fire down the middle for two seconds.",
+            "Go left. Fire through 18 s and save your route.",
+        )
+    return (
+        "Fire from launch. Fly left and hold through 18 s.",
+        "Save the recording for your next flight.",
+    )

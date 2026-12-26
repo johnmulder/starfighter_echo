@@ -6,6 +6,7 @@ from random import Random
 
 import pygame as pg
 
+from .campaign import TIMEOUTS, coverage
 from .controls import Settings
 from .graphics import (
     DARK,
@@ -24,9 +25,16 @@ from .graphics import (
     tint,
 )
 from .sim import (
+    BLACKOUT_PULSES,
+    COPY_LENGTH,
     CORE,
     CORE_HP,
+    CROSS_START,
+    CROSS_X,
+    HUNTER_WINDUP,
     HZ,
+    NODE,
+    NODE_LOCK,
     OPEN,
     RELAYS,
     REWIND,
@@ -175,6 +183,25 @@ def mark(c: Canvas, x: float, y: float, charge: float, active: bool, r: int = 88
         c.line((x + 7 * dx, y + 7 * dy), (x + 23 * dx, y + 23 * dy), ORANGE, 2)
 
 
+def node(c: Canvas, x: float, y: float, down: bool = False) -> None:
+    """The tracker's receiver, visible on the first pass and in the briefing."""
+    color = TEAL if down else GOLD
+    c.glow(x, y, 70, tint(color, 0.35))
+    for i in range(6):
+        a = i * pi / 3
+        b = a + pi / 3
+        edges = [(x + 42 * cos(t), y + 42 * sin(t)) for t in (a, b)]
+        c.line(edges[0], edges[1], DARK, 5)
+        c.line(edges[0], edges[1], color, 2)
+        c.diamond(*edges[0], 4, color)
+    if down:
+        c.line((x - 14, y + 14), (x + 14, y - 14), TEAL, 3)
+    else:
+        for a in (0.06, 0.31, 0.56, 0.81):
+            c.arc(x, y, 25, a, 0.13, GOLD)
+        c.diamond(x, y, 8, GOLD, 2)
+
+
 class Scene:
     def __init__(self, canvas: Canvas, settings: Settings) -> None:
         self.c = canvas
@@ -209,6 +236,8 @@ class Scene:
                 "fade": 22,
                 "hit": 2,
                 "shield": 28,
+                "node": 44,
+                "cross": 25,
             }.get(e.kind, 0)
             col = TEAL if e.kind in ("left", "right", "fade", "unlock", "shield") else GOLD
             if count >= 25:
@@ -294,6 +323,8 @@ class Scene:
                 if g.mission in (1, 2):
                     side = "KIT" if g.mission == 1 and i == 1 else "ECHO"
                 tag = ("LINKED" if locked else "FIRE") if online else "16s"
+                if g.mission == 1 and i == 1 and not g.legacy and not g.crossed:
+                    tag = "LOCKED" if g.tick >= g.cross_end else "14s"
                 if online and side == "ECHO" and not locked:
                     route = sustained_relay(g.track)
                     if route and route[1] == ("left" if i == 0 else "right"):
@@ -429,6 +460,97 @@ class Scene:
             c.arc(*TURRET, 39, 0, beam.charge, GOLD, 3)
         c.glow(*TURRET, 76, (229, 76, 11))
 
+    def _signal(self, g: Game) -> None:
+        """Mara's two short lights and long gate signal. The bars also work without flashes."""
+        c = self.c
+        has_left = coverage(g.echoes, wing="left") is not None
+        ready = CROSS_START <= g.tick < g.cross_end
+        if not has_left:
+            color, label = TEAL, "RECORD LEFT"
+        elif g.crossed:
+            color, label = TEAL, "CHANNEL OPEN"
+        elif ready:
+            color, label = GOLD, "CROSS  RIGHT"
+        elif g.tick >= g.cross_end:
+            color, label = ORANGE, "GATE CLOSED"
+        else:
+            color, label = WHITE, f"LIGHT IN {(CROSS_START - g.tick) / HZ:.1f} s"
+        c.box(487, 74, 306, 36, DARK)
+        c.mono(label, 625, 92, color, 15)
+        for i, (start, duration) in enumerate(BLACKOUT_PULSES):
+            lit = ready if i == 2 else start <= g.tick < start + duration
+            x, width = 501 + i * 30, 52 if i == 2 else 20
+            if lit and self.prefs.flashes and not self.prefs.reduced:
+                c.glow(x + width / 2, 92, 37, tint(GOLD, self.prefs.flashes / 10))
+            c.box(x, 87, width, 10, GOLD if g.tick >= start else DIM, 0 if g.tick >= start else 1)
+        if has_left and not g.crossed and g.tick < g.cross_end:
+            self._dashes((CROSS_X, 285), (CROSS_X, 650), GOLD if ready else DIM)
+            if ready:
+                for x in (CROSS_X - 28, CROSS_X, CROSS_X + 28):
+                    c.line((x - 9, 462), (x, 471), GOLD, 3)
+                    c.line((x - 9, 480), (x, 471), GOLD, 3)
+
+    def _node(self, g: Game) -> None:
+        if g.tick > NODE_LOCK + HUNTER_WINDUP + 2 * HZ:
+            return
+        c = self.c
+        node(c, *NODE, g.node_down)
+        if g.node_down:
+            label = "NODE OFFLINE"
+        elif g.tick < NODE_LOCK:
+            label = f"NODE  /  {(NODE_LOCK - g.tick) / HZ:.1f} s"
+        else:
+            label = "NODE"
+        x, y = NODE
+        c.box(x + 108, y - 13, 149, 26, DARK)
+        c.mono(label, x + 182, y, TEAL if g.node_down else GOLD, 13, "center")
+
+    def _copies(self, g: Game) -> None:
+        c = self.c
+        if not g.opened and not coverage(g.echoes) and -3 * HZ <= g.copy_age < COPY_LENGTH:
+            active = g.copy_age >= 0
+            remain = (COPY_LENGTH if active else 0) - g.copy_age
+            label = "COPYING" if active else "SCAN IN"
+            c.box(535, 77, 210, 28, DARK)
+            c.mono(
+                f"{label}  {remain / HZ:.1f} s", 640, 90, GOLD if active else WHITE, 15, "center"
+            )
+            if active:
+                c.box(535, 105, 210 * remain / COPY_LENGTH, 3, GOLD)
+        # Merge near-identical lanes from converging shots without hiding wide fans.
+        last = -100.0
+        for x in sorted(g.mirror_lanes):
+            if x - last < 14:
+                continue
+            last = x
+            self._dashes((x, 215), (x, 647), CRIMSON)
+            c.poly([(x - 7, 640), (x + 7, 640), (x, 652)], CRIMSON)
+
+    def _timeout(self, mission: int, elapsed: float) -> None:
+        c = self.c
+        t = min(1, elapsed / 0.42)
+        if mission == 0:
+            y = 160 + min(1, elapsed * 3.2) * 575
+            c.glow(*CORE, 180, (229, 77, 6))
+            c.line(CORE, (640, y), ORANGE, 28)
+            c.line(CORE, (640, y), WHITE, 9)
+            c.line((0, y), (1280, y), GOLD, 5)
+            return
+        if mission == 1:
+            for i in range(64):
+                y = (i * 53 + int(840 * t)) % 720
+                c.line((0, y), (1280, y), (46, 92, 88), 3 if i % 5 else 12)
+        elif mission == 2:
+            for i in range(20):
+                c.box(480 + i * 16, 281, 12, 31, DARK if i < t * 20 else GOLD)
+        elif mission == 3:
+            mark(c, 640, 370, t, t == 1, 190 - int(132 * t))
+        else:
+            for i in range(3):
+                c.arc(*CORE, 86 + 145 * i + 180 * t, 0.29, 0.42, CRIMSON, 5)
+        c.box(427, 342, 426, 56, DARK)
+        c.mono(TIMEOUTS[mission], 640, 370, ORANGE, 23, "center", 3)
+
     def _effects(self, tick: int) -> None:
         self.rings = [ring for ring in self.rings if 0 <= tick - ring[0] < 40]
         if not self.prefs.reduced:
@@ -477,6 +599,13 @@ class Scene:
                 [px(x, y - 248) for x, y in (TURRET, g.beam.target, g.beam.end)],
             )
             c.screen.blit(sector, px(0, 248))
+        if not g.legacy:
+            if g.mission == 1 and g.jammed and g.tick < OPEN:
+                self._signal(g)
+            elif g.mission == 3:
+                self._node(g)
+            elif g.mission == 4:
+                self._copies(g)
         for f in g.fighters:
             if f.lock:
                 self._dashes((f.x, f.y), f.lock, (205, 90, 56))
@@ -539,11 +668,7 @@ class Scene:
             c.glow(*CORE, 250, (246, 129, 57))
             c.arc(*CORE, 40 + ending * 330, 0, 1, tint(GOLD, max(0, 1 - ending)), 2)
         if g.outcome == "timeout" and rewind:
-            y = 160 + min(1, ending * 3.2) * 575
-            c.glow(*CORE, 180, (229, 77, 6))
-            c.line(CORE, (640, y), ORANGE, 28)
-            c.line(CORE, (640, y), WHITE, 9)
-            c.line((0, y), (1280, y), GOLD, 5)
+            self._timeout(g.mission, ending)
         for bullet in g.bullets:
             x, y = bullet.x, bullet.y
             if bullet.owner <= -2:

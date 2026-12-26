@@ -26,10 +26,12 @@ def campaign(ui: "Interface") -> None:
     p = a.progress
     i = a.selection if a.selection < len(MISSIONS) else p.current
     m = MISSIONS[i]
-    # Draw the actual movie in a window, away from the controls.
-    clip = m.clip
-    preview = 2.3 if i == 0 else 1.8
-    ui.cinema.draw(clip, preview + sin(a.page_time * 0.83))
+    # Keep undiscovered ships and wreckage out of locked mission previews.
+    if i <= p.current:
+        preview = 2.3 if i == 0 else 1.8
+        ui.cinema.draw(m.clip, preview + sin(a.page_time * 0.83))
+    else:
+        a.scene.background(a.page_time, mission=i)
     frame = pg.transform.smoothscale(
         c.screen.subsurface(pg.Rect(px(0, 64), px(1280, 458))), px(680, 243)
     )
@@ -72,10 +74,28 @@ def log(ui: "Interface") -> None:
     c.img(art("kit"), 164, 290)
     c.box(85, 218, 4, 144, TEAL)
     c.mono("ECHO  07", 166, 394, TEAL, 15, "center", 3)
-    for n, line in enumerate(m.log):
+    # Release the rest of the entry once Kit has lived through the event.
+    lines = m.log
+    if a.mission == 3 and not a.progress.answered:
+        lines = (
+            "Dad used to test our signal on the landing field.",
+            "Mara always worked the light. I watched from the fence.",
+        )
+    elif a.mission in (1, 2) and a.progress.cleared <= a.mission:
+        lines = m.log[:2]
+    for n, line in enumerate(lines):
         c.text(line, 302, 232 + 48 * n, 26, WHITE, max_w=864)
+    if len(lines) < len(m.log):
+        c.mono("TRANSMISSION INCOMPLETE", 302, 394, GOLD, 14, tracking=2)
     c.line((301, 443), (1160, 443), LINE)
-    c.mono(f"FLIGHTS LOST   /   {a.progress.deaths:02}", 302, 479, DIM, 14, tracking=2)
+    c.mono(
+        f"REWINDS   /   {a.progress.rewinds:02}      LIVES LOST   /   {a.progress.deaths:02}",
+        302,
+        479,
+        DIM,
+        14,
+        tracking=2,
+    )
     ui.menu(80, 565, 260)
     ui.footer(True)
 
@@ -86,13 +106,18 @@ def choice(ui: "Interface") -> None:
     c.shade(172)
     c.heading("BEACON DOWN   /   MARIGOLD SAFE", "ONE LAST DECISION")
     c.img(art("mara" if a.selection else "kit"), 1010, 295)
-    c.text("The drive holds every flight you lost.", 88, 232, 29)
+    c.text("The drive holds every flight you left behind.", 88, 232, 29)
     c.text("Who carries those memories home?", 88, 277, 29)
     ui.menu(82, 410, 379, 84)
     for i, (first, second) in enumerate(
         (
-            ("No one can copy another flight.", "Kit alone will remember the ones he lost."),
-            ("Link the drive to the Marigold.", "Mara will feel every loss and remember with Kit."),
+            ("No one can copy another flight.", "Only Kit will remember the other flights."),
+            (
+                "Link the drive to the Marigold.",
+                "Mara will feel every loss and remember with Kit."
+                if a.progress.deaths
+                else "Mara will remember every flight with Kit.",
+            ),
         )
     ):
         c.text(first, 490, 396 + i * 84, 21, WHITE if a.selection == i else DIM)

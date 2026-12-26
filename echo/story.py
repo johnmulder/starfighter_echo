@@ -12,7 +12,9 @@ CHAPTERS = {
     "home": "Porch light",
     "blackout": "Blackout",
     "graveyard": "The Graveyard",
+    "recorder": "Stolen coordinates",
     "fracture": "Fracture",
+    "nine": "Nine",
     "lastlight": "Last Light",
     "burn": "What comes next",
     "keep": "The other seat",
@@ -24,7 +26,9 @@ TIMES = {
     "home": (0.0, 5.18, 9.9, 15.0, 20.68, 25.0),
     "blackout": (0.0, 3.98, 7.9, 11.83, 16.0),
     "graveyard": (0.0, 3.78, 7.94, 11.92, 16.0),
+    "recorder": (0.0, 4.0, 8.0, 12.0),
     "fracture": (0.0, 4.03, 7.84, 11.86, 16.0),
+    "nine": (0.0, 4.0, 8.0, 12.0),
     "lastlight": (0.0, 4.08, 7.92, 11.93, 16.0),
     "burn": (0.0, 4.04, 7.78, 11.94, 16.0),
     "keep": (0.0, 4.06, 7.74, 12.05, 16.0),
@@ -42,8 +46,10 @@ LINES = {
     "home": ("mara_clear", "mara_copy", "mara_plead", "mara_relief", "mara_home"),
     "blackout": ("mara_cold", "kit_jammer", "mara_count", "kit_switch"),
     "graveyard": ("kit_wrecks", "mara_tail", "kit_box", "mara_both"),
-    "fracture": ("kit_nine", "mara_ask", "kit_track", "mara_move"),
-    "lastlight": ("mara_beacon", "kit_red", "mara_cost", "kit_end"),
+    "recorder": ("kit_playback", "mara_download", "kit_hunter"),
+    "fracture": ("mara_drain", "kit_charge", "mara_move", "kit_bait"),
+    "nine": ("kit_nine", "mara_ask", "kit_track"),
+    "lastlight": ("mara_beacon", "kit_reflect", "mara_cost", "kit_end"),
     "burn": ("kit_burn", "mara_forget", "kit_stay", "mara_porch"),
     "keep": ("kit_share", "mara_yes", "mara_feel", "kit_us"),
 }
@@ -51,6 +57,7 @@ LINES = {
 SIGNALS = {
     "intro": ((2.08, 0.24), (2.51, 0.24), (3.02, 1.16)),
     "home": ((16.2, 0.24), (16.82, 0.24), (17.48, 1.16)),
+    "blackout": ((10.5, 0.25), (11.25, 0.25), (12.0, 1.5)),
     "burn": ((12.15, 0.24), (12.77, 0.24), (13.43, 1.16)),
 }
 ANSWER = sum(SIGNALS["home"][-1])
@@ -67,8 +74,10 @@ CUES = {
     "home": ((0.12, "destroy", 640, 0.7),),
     "blackout": ((5.7, "fade", 460, 0.75), (14.6, "relay", 820, 0.7)),
     "graveyard": ((5.3, "ui", 720, 0.55), (14.6, "unlock", 640, 0.46)),
-    "fracture": ((9.2, "lock", 425, 0.8), (13.5, "sweep", 410, 0.45)),
-    "lastlight": ((12.5, "fire", 256, 0.8), (13.6, "fire", 980, 0.8)),
+    "recorder": ((3.48, "fade", 570, 0.6), (6.5, "lock", 804, 0.58)),
+    "fracture": ((10.0, "lock", 425, 0.8), (11.5, "sweep", 410, 0.45)),
+    "nine": ((3.62, "ui", 750, 0.35),),
+    "lastlight": ((9.0, "fire", 223, 0.8), (9.5, "bullet", 1057, 0.8)),
     "burn": ((1.5, "start", 540, 0.5), (6.6, "destroy", 720, 0.42)),
     "keep": ((2.6, "rewind", 400, 0.55), (6.2, "relay", 860, 0.65), (12.0, "fade", 640, 0.7)),
 }
@@ -84,6 +93,7 @@ class Story:
         self.elapsed = 0.0
         self.paused = False
         self.tracks: tuple[Track, ...] = ()
+        self.deaths = self.rewinds = 0
         self.side: str | None = None
 
     @property
@@ -118,13 +128,34 @@ class Story:
         *,
         prologue: bool = False,
         losses: int | None = None,
+        rewinds: int = 0,
+        remembered: bool = False,
     ) -> None:
         self.clip = clip
         self.lines = LINES[clip]
         self.times = TIMES[clip]
         self.lead = 0.0
         self.tracks = (flight.track, *flight.echoes) if flight else ()
+        self.deaths = losses or 0
+        self.rewinds = rewinds
         self.side = None
+        if clip == "recorder":
+            cause = self.tracks[1].cause if len(self.tracks) > 1 else ""
+            if cause in ("hit", "beam", "strike"):
+                self.lines = ("kit_wrecked", *self.lines[1:])
+            elif cause != "rewind":
+                # Older recordings have no cause. A timeout is also involuntary.
+                self.lines = ("kit_voice", *self.lines[1:])
+        if clip == "keep" and losses is not None:
+            if losses >= 4:
+                memory = "mara_loss"
+            elif remembered:
+                memory = "mara_remember"
+            elif losses:
+                memory = "mara_feel"
+            else:
+                memory = "mara_clean"
+            self.lines = (*self.lines[:2], memory, self.lines[3])
         if clip == "lastlight" and losses is not None:
             if losses >= 4:
                 self.lines = (*self.lines[:3], "kit_many")
