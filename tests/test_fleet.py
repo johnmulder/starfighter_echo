@@ -1,4 +1,4 @@
-"""Verify fleet art and accessibility using the same surfaces that ship in the game."""
+"""Check boss silhouettes, reduced motion and the victory sequence."""
 
 from pathlib import Path
 

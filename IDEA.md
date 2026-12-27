@@ -1,168 +1,130 @@
 # Starfighter Echo
 
-*Single-player arcade shooter · 60-second time loops · One pilot, four ships*
+*Single-player arcade shooter · 60-second flights · One pilot, up to four ships*
 
-> You die at 23 seconds. On the next flight, you watch yourself make the same
-> beautiful turn, open a hole in the enemy formation, and disappear.
+> You die at 22.5 seconds. On the next flight, you watch yourself make the
+> same beautiful turn, open a hole in the enemy formation and disappear.
 > This time you're there to fly through it.
 
-Every failed flight can become a wingman. Fly a fast, precise shooter alone, then
-start thinking like a squadron leader. **What could I do on this flight that
-would let me do something impossible on the next one?**
+A failed flight can become a wingman. The question for the pilot is
+**what could I do on this flight that would make the next one possible?**
 
-## The first mission — Split Gate
+This design brief follows the original Split Gate concept. See the
+[player guide](README.md) for the full game and [campaign notes](CAMPAIGN.md)
+for how later missions build on the idea.
 
-A carrier is charging its main gun above a planet in eclipse. You have one minute
-to destroy its core. As you approach, the carrier unfolds across the screen like
-a pair of enormous mechanical wings.
+## Split Gate
 
-**Flight one.** You break left to intercept a line of fighters. At 16 seconds
-two shield relays unfold at opposite wingtips. You pour fire into the left one.
-A bright line reaches halfway toward the core and stalls. The right relay
-pulses in answer. At 23 seconds a sweeping beam catches you mid-turn.
+A carrier has locked its main gun on the last ferry out of Lumen. You
+have one minute to destroy its core. Here is one way to play on Arcade.
 
-**Flight two.** You break right. A thin blue outline peels away from your hull
-and flies left, tracing the exact turn you just made. At 16 seconds you open
-fire on the right relay. Across the screen, your old ship is already in position.
-The two lines meet. For the first time, you hear the carrier's armor unlock.
+**Flight one.** Fire from launch, break left and hold Focus under the left
+relay. When the relays come online at 16 seconds, a line lights up from
+your wing to the core. The right wing stays dark. At 20.5 seconds the
+turret marks your position. You stay put. Two seconds later the beam
+catches you.
 
-At 23 seconds your wingman winks out. You dodge the sweep that killed you,
-slide into the middle and fire into the exposed core.
+**Flight two.** Save that flight and break right. A blue outline peels
+away to the left, tracing your first turn. Both relays light up at
+16 seconds. Half a second together opens the armor. Release Focus, cross
+to the middle, then focus fire on the turret and core. You can destroy
+the turret before it fires. At 22.5 seconds your wingman disappears anyway.
 
-**Flight three, if you need it.** Both wings are covered. You can spend the
-opening seconds knocking out the beam turret that killed you on the first pass.
-When the shields fall, you're already lined up for the kill.
-
-The best sign the idea works is a player deliberately taking the less useful
-route *now* because they can see what it will buy them *next time*.
+**Another way to win.** If you stayed right and lost that ship too, save
+both flights. Let the echoes hold the wings while you attack the turret
+from launch. When the armor opens, you're already lined up for the kill.
 
 ## How a sortie works
 
-1. **Launch.** Start at second zero with a fresh ship, a reset battlefield and
-   up to three recorded flights. The clock counts up to 60 so a remembered
-   maneuver always happens at the same number on the display.
-2. **Fly.** One hit to your cockpit diamond ends the flight. Destroy the
-   carrier's core while alive to win. At 60 seconds the carrier fires and the
-   flight ends. You can also hold Rewind to finish a useful recording early.
-3. **Rewind.** The flight you just flew becomes an echo. Tap Fire to launch
-   again. If the three slots are full, choose which flight to replace or discard
-   the new one. Each slot shows its path, duration and key hits.
-4. **Debrief.** Scrub through the winning flight or isolate one ship to see
-   what it contributed. Save the best local replay and play it behind the title
-   screen when the game sits idle. A fresh sortie begins with empty slots.
-
-Retries are unlimited. Rank clears by time to destroy the core on the winning
-flight, with fewer echoes as the tiebreaker. A player can spend ten flights
-perfecting a formation that wins in twenty seconds.
+- Each launch resets the battlefield and the clock. A campaign sortie
+  starts with no echoes and can hold three. The first three missions allow
+  unlimited retries. Fracture and Last Light limit relaunches per sortie.
+- The white cockpit diamond is vulnerable. One hit ends an Arcade or Ace
+  flight. Story gives you two shields. To win, destroy the core by the
+  60-second deadline and survive the final tick.
+- Hold Rewind for 0.6 seconds to end a recording early. Release it sooner
+  to cancel. On retry, keep or discard the new flight. If all slots are
+  full, choose which echo to replace.
+- Campaign bests rank the winning flight by clear time, then by fewer
+  echoes. Review the flight, isolate ships or take control for unscored
+  [practice](TACTICS.md).
 
 ### What an echo remembers
 
-| Fixed in the recording | Resolved again on every flight |
+| Fixed in the recording | Resolved on each flight |
 | --- | --- |
-| Ship position, banking and focus state at each tick | Where enemies are when a shot reaches them |
-| Every shot's origin, direction, speed and firing time | Hits, damage, destroyed turrets and shield state |
-| The exact tick when the ship disappears | Whether the original cause of death still exists |
+| Position, bank and Focus at each tick | Which enemies are still in the firing line |
+| Each shot's origin, velocity and launch time | Hits, damage and relay links |
+| The tick when the ship fades | Whether the original threat still exists |
 
-Echoes fly through ships and bullets. They never draw fire or shield the pilot.
-Their weapons do full damage and their in-flight shots continue after they fade.
-Enemies arrive on a fixed schedule. Aimed weapons track the live ship and show
-their lock before firing. If you destroy the turret early, its sweep never
-happens. Your first echo still vanishes at 23 seconds.
+Echoes pass through ships and bullets. Their weapons do full damage, and
+shots keep flying after the echo fades. Each recording contains one pilot's
+flight, so saving a pass never duplicates its wingmen. Escorts can lock
+onto the live cockpit. The Hunter in Fracture can mark an echo's position.
 
-## In the player's hands
+## Controls and presentation
 
-Use a fixed, overhead 16:9 playfield with forward fire. The carrier occupies
-the upper part of the frame. Leave enough room below it to cross lanes and
-recover from a bad approach. No camera rotation or scrolling hazards.
+Use a fixed overhead 16:9 playfield. Keep the carrier high enough to leave
+room for a lane change. Artwork banks into turns while the cockpit responds
+immediately. Diagonal movement has the same speed as movement on one axis.
 
-| Action | Arcade stick or gamepad | Keyboard | Feel |
-| --- | --- | --- | --- |
-| Move | Stick or D-pad | Arrows | Immediate starts and stops, equal speed on diagonals |
-| Fire | Button 1 | Z | Hold for a steady fan of tracers |
-| Focus | Hold button 2 | X | Slow movement, converge fire, sharpen the cockpit marker |
-| Rewind | Hold button 3 | Hold R | Fill a short ring, release to cancel before it fills |
-| Pause | Start | Esc | Freeze the clock and show controls |
-
-Make all bindings remappable. Support the 8BitDo Arcade Stick from title screen
-through replay. Bank the artwork into a turn while the collision point follows
-the stick immediately. A near miss should look as close as it felt.
-
-## Look and sound — long-exposure orbital photography
-
-Build the scene around a single image. A white ceramic interceptor skims over
-the night side of a planet. Sunlight catches the brushed metal ribs of the
-carrier. Three earlier flights cut fine cyan arcs through the dark, like
-separate exposures on the same photograph.
-
-- **Depth.** Render original high-resolution ship sprites from lit 3D models.
-  Use several bank angles, articulated armor plates, moving cast shadows and
-  a slow drift of distant orbital debris. Keep all gameplay on one flat plane.
-- **Readability.** Give the pilot a solid hull and a white diamond at its
-  center. Echoes have hollow hulls, broken trails and small wing stripes for
-  slot identity. Hostile rounds are solid orange lozenges with dark rims.
-  Draw them above smoke, allied shots and glow. Check the scene in grayscale.
-- **Impact.** Focused hits chip away ceramic plating. When the relays sync,
-  cut the engine rumble for a beat, let the locks snap apart in stereo, then
-  reveal the hot machinery beneath. Keep the simulation running throughout.
-- **Rewind.** Pull the last second of tracer trails back into the cockpit.
-  Leave a hairline trace of the previous route as the next ship launches.
-  Make the transition skippable. Target under a second from death to control
-  with a free echo slot.
-- **Music.** Write an original 30-bar, 120 BPM score in 4/4. Start with a
-  pulse, then give each occupied slot a distinct instrumental part. Drop that
-  part when its echo expires. By the final attack the player can hear how much
-  of the squadron is still with them. Pair every critical sound with a visual cue.
-
-Give players independent controls for shake, flashes, trail intensity and mix.
-A reduced-motion rewind should be a clean cut. Keep the clock and three thin
-flight-duration bars at the edge of the screen, clear of the combat lanes.
-Mark relay hits on those bars so the pilot can anticipate an opening.
-
-## What to build first
-
-| Milestone | Playable result | Test before proceeding |
+| Action | Keyboard | Controller defaults |
 | --- | --- | --- |
-| 1. Prove the handoff | One ship, one echo, two relays and a sweep, drawn with simple shapes | A new player changes lanes on the next flight and explains why the shield opened. |
-| 2. Finish Split Gate | Three slots, a fighter wave, a destructible turret, the carrier and a complete retry loop | Players can replace a bad flight, preserve a good one and win by coordinating fire. |
-| 3. Set the quality bar | Final art and sound for this mission, controller menus, settings, replay and a packaged Mac build | A fresh player launches, clears and reviews a sortie without a terminal or coaching. |
+| Move | Arrows | Stick or D-pad |
+| Fire a spread | Hold Z | Hold button 1 |
+| Slow down and converge fire | Hold X | Hold button 2 |
+| Rewind | Hold R | Hold button 3 |
+| Pause | Esc | Start or button 8 |
 
-For the first test, open the relays at 16 seconds and require half a second of
-simultaneous fire. Space them farther apart than a single ship's spread. Keep
-them available until synchronized, then leave the core exposed. Give the sweep
-a clear windup. Tune these numbers after watching people play.
+Players can remap all eight controls. With Auto fire on, hold Fire to
+stop shooting. The campaign needs only a keyboard.
 
-Run the first test with five people. Aim for four to coordinate with an echo
-within three launches without a verbal explanation. Watch for players who
-simply repeat their route or lose their own ship in the formation. Fix those
-problems before adding levels.
+The visual reference is a long exposure over the night side of a planet.
+Sunlight catches the carrier's ribs as three earlier flights leave thin
+arcs behind a white ceramic interceptor.
 
-## Engineering direction
+- **Depth.** Layer lit ship renders, articulated armor, moving shadows and
+  drifting debris over a flat playfield.
+- **Readability.** Distinguish the solid pilot from outlined echoes by
+  the white cockpit diamond, broken echo trails and slot stripes. Draw
+  hostile rounds over smoke and friendly fire. Check contrast in grayscale.
+- **Timing.** Mark relay hits on the three echo bars. At the link, cut
+  the engine rumble for half a second as the armor opens. The clock keeps
+  running.
+- **Rewind.** Pull the last second of tracers into the cockpit and trace
+  saved routes at launch. Reduced motion skips the rewind transition.
+- **Music.** Score one minute in 30 bars of 4/4 at 120 BPM. Each occupied
+  echo slot adds a part that fades with its ship. Let players
+  adjust music, effects, voices, shake, flashes and trails independently.
 
-Start with Python and pygame-ce on Apple Silicon. Keep the simulation independent
-of rendering, audio and device input. Use offline renders and layered 2D effects
-to get the desired depth. Profile a full formation before adding a GPU backend.
+## Design and test targets
 
-- Advance the simulation in fixed 1/120-second ticks. A full flight is 7,200
-  ticks. Record normalized controls for tests and the resolved flight track
-  for echoes. Save the mission version, seed, winning inputs and active echo
-  tracks together. A recording contains just one pilot, so replaying an echo
-  can never duplicate its wingmen.
-- Run the same input recording headlessly and at 30, 60 and 120 rendered frames
-  per second. Compare gameplay state at each tick. Test early rewind, slot
-  replacement, simultaneous hits, pause and the missing-turret case.
-- Target steady 60 fps at 1080p with all four ships firing on the M3 Max.
-  Measure frame times and input latency on hardware. Test the actual arcade
-  stick, including disconnect and reconnect.
-- Keep a single `make check` gate for Ruff, strict mypy and pytest. Ship a
-  self-contained macOS build for the first outside playtest.
+Run the Python and pygame-ce simulation at 120 ticks per second, independent
+of rendering and input devices. A full flight spans 7,200 ticks. Save the
+mission rules, difficulty, seed, winning inputs and echo tracks together.
 
-## Where it could go
+Use `make check` for Ruff, strict mypy and pytest. Check that replay state
+matches at each tick with inputs stepped at 30, 60 and 120 frames per
+second. Cover early rewinds, full slots, simultaneous hits, pause and a
+destroyed turret. Package a standalone Mac app with `make build`.
 
-Once Split Gate earns a second playthrough, build **The Convoy**. A rescue
-ship crosses the arena while attackers approach from three directions. An
-echo can cover a stretch of its journey, but every old death leaves a gap.
-The player has to remember *when* to take over as well as *where* to fly.
+The original hardware targets are steady 60 fps at 1080p on an M3 Max
+with all four ships firing, low input latency and an 8BitDo Arcade Stick
+that works through menus, flight, replay and reconnection. Measure these
+on hardware. Aim for under a second from death to control on a quick
+retry with a free slot and no intervening scene.
 
-Keep the first release small and offline. Defer multiplayer, procedural waves,
-equipment trees and permanent upgrades. The reward for a better flight is
-getting to fly beside it.
+For [uncoached playtests](FLIGHT_ACADEMY.md), look for four of five new
+pilots linking within three launches. Can they explain why the armor
+opened, replace a weak recording and review a clear? The strongest sign
+is a pilot choosing a less useful route now to set up the next flight.
+
+## Proposed expansion
+
+In **The Convoy**, a rescue ship crosses the arena under attack from
+three directions. An echo can cover part of the journey, but each old
+death leaves a gap. The player must remember *when* to take over as well
+as *where* to fly.
+
+Keep the game small and offline. Defer multiplayer, equipment trees and
+permanent upgrades. The reward for a better flight is getting to fly beside it.

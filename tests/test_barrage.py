@@ -1,4 +1,4 @@
-"""Check the new wing guns against the paths and deadlines shown to the pilot."""
+"""Check wing gun warnings against shot paths and timing."""
 
 import pytest
 

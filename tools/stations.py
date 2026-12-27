@@ -34,7 +34,7 @@ def rim(
     count: int,
     gap: float,
 ) -> None:
-    """Radial plates with beveled edges and separate, glowing fasteners."""
+    """Build a ring of beveled plates with dark fasteners."""
     for i in range(count):
         a, b = (i + gap) * tau / count, (i + 1 - gap) * tau / count
         m.slab(
@@ -301,7 +301,7 @@ def dish(side: int, tag: str) -> None:
 
 
 def hatch(m: Model, x: int, y: int, w: int, h: int, z: int, paint: Color) -> None:
-    """Cargo plating with scored corners, chipped enamel and a recessed service hatch."""
+    """Add a chipped cargo panel with rivets and a vent."""
     m.box(x, y, w, h, z, paint, 2.2)
     m.box(x + 4, y + 4, w - 8, 2, z + 1, IRON)
     for u in (x + 4, x + w - 4):

@@ -1,4 +1,4 @@
-"""Check the player's next action against the available flights and actual hazard clock."""
+"""Check hints against the selected formation and hazard timing."""
 
 from pathlib import Path
 from unittest.mock import patch

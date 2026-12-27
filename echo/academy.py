@@ -199,7 +199,7 @@ class Academy:
             self.hub(HUB.index(item[a.page]))
 
     def handle(self, action: str) -> bool:
-        """Handle controls specific to this screen, leaving menu navigation to App."""
+        """Handle Academy controls and return False for actions left to App."""
         a = self.app
         delta = -1 if action in ("up", "left") else 1
         if action == "pause":

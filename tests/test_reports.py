@@ -1,4 +1,4 @@
-"""Exercise the guest report without saving a replay or modifying a pilot profile."""
+"""Check guest reports, incomplete attempts and profile isolation."""
 
 import json
 from pathlib import Path

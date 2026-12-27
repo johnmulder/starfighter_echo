@@ -1,4 +1,4 @@
-"""Inspect the actual last flight and coach recurring problems within one sortie."""
+"""Analyze the last flight and flag repeated mistakes within a sortie."""
 
 from typing import TYPE_CHECKING
 
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 def _coaching(g: Game) -> str:
-    """Use the repeated obstacle as the key, never the total number of attempts."""
+    """Return advice that Coach compares across consecutive attempts."""
     if g.outcome in ("won", "flying") or (g.opened and g.outcome == "rewind"):
         return ""
     if g.outcome == "beam":

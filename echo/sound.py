@@ -1,4 +1,4 @@
-"""Split Gate's 120 BPM score and cockpit mix."""
+"""Mix the 120 BPM flight score, chapter music, voices and effects."""
 
 from bisect import bisect_right
 from math import sqrt
@@ -38,7 +38,7 @@ _VOICE = _ENGINE + 1
 
 
 def speech_level(sound: mixer.Sound, elapsed: float) -> int:
-    """Measure a 50 ms window of the decoded voice, from silence to five bars."""
+    """Map a 50 ms window around the voice playhead to zero through five bars."""
     spec = mixer.get_init()
     if not spec or spec[1] != -16 or not 0 <= elapsed < sound.get_length():
         return 0
@@ -95,7 +95,7 @@ class Audio:
             sound.set_volume(music * 0.74 if name in _PARTS else effects * _GAIN[name] * 0.95)
 
     def say(self, line: tuple[str, str] | None) -> None:
-        """Follow a caption once, even when the sample is shorter than its display time."""
+        """Play each new caption's voice line once."""
         if not self.enabled or line == self._line:
             return
         self._line = line
@@ -115,7 +115,7 @@ class Audio:
         return speech_level(sample, perf_counter() - self._voice_start) if sample else 0
 
     def update(self, dt: float) -> None:
-        """Lower the backing mix over 60 ms, then ease it back after the last syllable."""
+        """Duck music and effects for speech with a 60 ms attack and 350 ms release."""
         if not self.enabled:
             return
         if self.voice and mixer.Channel(_VOICE).get_busy():
@@ -153,7 +153,7 @@ class Audio:
         engine.play(self.bank["engine"], loops=-1)
 
     def practice(self, game: Game) -> None:
-        """Keep combat cues live without restarting the score midway through a bar."""
+        """Play engine and combat cues without restarting the score."""
         if self.enabled:
             self.stop()
             self.next_cue.clear()

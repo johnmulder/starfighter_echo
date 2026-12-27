@@ -1,4 +1,4 @@
-"""Campaign combat. Positions are in 1280x720 field coordinates, velocities in px/s."""
+"""Combat on a 1280×720 field. Velocities are in pixels per second."""
 
 from collections.abc import Sequence
 from copy import copy
@@ -66,7 +66,7 @@ class Launch(NamedTuple):
 
 @dataclass(slots=True)
 class Track:
-    """An independent flight. Only poses and volleys affect another run."""
+    """An independent recording. Only poses and volleys affect combat."""
 
     poses: list[Pose] = field(default_factory=list)
     volleys: dict[int, tuple[Launch, ...]] = field(default_factory=dict)
@@ -87,7 +87,7 @@ class Track:
 
 
 def _relay_windows(hits: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
-    """Continuous lit intervals, with an exclusive end, independent for each wing."""
+    """Return half-open relay intervals of at least SYNC ticks for each wing."""
     windows = []
     for side in ("left", "right"):
         start = end = 0
@@ -113,7 +113,7 @@ def sustained_relay(track: Track, start: int = 0) -> tuple[int, str] | None:
 
 
 def paired_relays(tracks: Sequence[Track], start: int = 0) -> int | None:
-    """First half-second link possible between two different recordings."""
+    """Find the first sync start for two tracks holding opposite wings."""
     window = paired_window(tracks, start)
     return window[0] if window else None
 
@@ -134,7 +134,7 @@ def paired_window(tracks: Sequence[Track], start: int = 0) -> tuple[int, int] | 
 
 
 def _mirror_bursts(track: Track) -> dict[int, float]:
-    """Only recorded trigger pulls in a copying window can be fired back."""
+    """Select recorded volleys during scans, at least half a second apart."""
     ready = 0
     bursts = {}
     for tick in sorted(track.volleys):
@@ -291,7 +291,7 @@ _REINFORCEMENTS = (
 
 
 class Game:
-    """step advances exactly one tick. Inputs, poses and events belong to that tick."""
+    """Each live step advances inputs, poses and events by one tick."""
 
     def __init__(
         self,
@@ -433,7 +433,7 @@ class Game:
             self.track._windows = _relay_windows(self.track.hits + self._pending_hits())
 
     def _pending_hits(self) -> list[tuple[int, str]]:
-        """Resolve the pilot's airborne shots once, without advancing the actual flight."""
+        """Predict hits from the pilot's remaining shots on a separate field."""
         if self.opened or self.tick < OPEN - HZ or self.tick == LIMIT:
             return []
         field = Game(
@@ -740,7 +740,7 @@ class Game:
                     self.events.append(Event("node", *NODE))
 
     def _reflect(self) -> None:
-        """Mirror a saved trajectory into the enemy formation. Only recorded fire returns."""
+        """Mirror each active echo and return fire from its scanned volleys."""
         self.reflections.clear()
         self._forecast = tuple(
             x

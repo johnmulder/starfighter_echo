@@ -1,7 +1,7 @@
-"""Offline orthographic renderer and hull models. Run with numpy and Pillow.
+"""Render orthographic hull sprites with NumPy and Pillow.
 
-Coordinates are in game pixels, +z toward the viewer. The turned interceptor
-is projected about the cockpit before hidden surfaces and lighting resolve.
+Model units are game pixels. Positive z points toward the viewer.
+The interceptor banks about the cockpit before depth testing and lighting.
 """
 
 from __future__ import annotations

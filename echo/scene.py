@@ -1,4 +1,4 @@
-"""The battlefield. All secondary motion is cosmetic and follows the mission clock."""
+"""Render battles, tactical warnings and post-flight effects."""
 
 from functools import lru_cache
 from math import cos, hypot, pi, sin
@@ -95,7 +95,7 @@ def reflection(bank: int) -> pg.Surface:
 
 
 def mark(c: Canvas, x: float, y: float, charge: float, active: bool, r: int = 88) -> None:
-    """A fixed-radius hit zone. The outside countdown disappears on impact."""
+    """Draw the Hunter's fixed strike radius and countdown."""
     if active:
         c.glow(x, y, 144, (227, 58, 18))
         c.arc(x, y, r, 0, 1, WHITE, 3)
@@ -113,7 +113,7 @@ def mark(c: Canvas, x: float, y: float, charge: float, active: bool, r: int = 88
 
 
 def node(c: Canvas, x: float, y: float, down: bool = False) -> None:
-    """The tracker's receiver, visible on the first pass and in the briefing."""
+    """Show the Fracture tracking node and its disabled state."""
     color = TEAL if down else GOLD
     c.glow(x, y, 70, tint(color, 0.35))
     for i in range(6):
@@ -403,7 +403,7 @@ class Scene:
             c.diamond(x, y, 4, WHITE)
 
     def _reference(self, tr: Track, tick: int, live: Pose) -> None:
-        """Draw only historical poses. A comparison never becomes a combatant."""
+        """Draw the personal-best path and hide its outline near the live ship."""
         if not 0 < tick <= tr.duration:
             return
         p = tr.poses[tick - 1]
@@ -444,7 +444,7 @@ class Scene:
         c.glow(*TURRET, 76, (229, 76, 11))
 
     def _signal(self, g: Game) -> None:
-        """Mara's two short lights and long gate signal. The bars also work without flashes."""
+        """Show Mara's three signal bars even when flashes are off."""
         c = self.c
         has_left = coverage(g.echoes, wing="left") is not None
         ready = CROSS_START <= g.tick < g.cross_end

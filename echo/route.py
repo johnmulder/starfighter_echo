@@ -1,4 +1,4 @@
-"""Mission board, private transmissions and Kit's final decision."""
+"""Mission selection, Kit's private log and the final decision."""
 
 from typing import TYPE_CHECKING
 

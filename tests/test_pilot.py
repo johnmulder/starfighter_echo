@@ -1,4 +1,4 @@
-"""Grade completed flights from their simulation clock and resolved echo actions."""
+"""Check grades and medals against clear times and echo actions."""
 
 import json
 from pathlib import Path

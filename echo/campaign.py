@@ -290,7 +290,7 @@ TIMEOUTS = ("MAIN GUN FIRED", "NAV LOST", "RECORDER ERASED", "FERRY LOCKED", "RO
 def coverage(
     tracks: tuple[Track, ...], start: int = 0, wing: str = ""
 ) -> tuple[int, int, str] | None:
-    """First usable interval, including hits from shots still airborne at rewind."""
+    """Find the first usable relay window, including any projected hits."""
     return min(
         (
             (a, b, side)
@@ -313,7 +313,7 @@ def other_lane(side: str) -> str:
 def plan_hint(
     g: Game, *, last: bool = False, fire: str = "Z", auto: bool = False, takeover: bool = False
 ) -> str:
-    """The next action for the current ship, taking account of time already spent linked."""
+    """Recommend a maneuver based on current threats and relay progress."""
     start = g.tick + 1 - g.sync
     wing = coverage(g.echoes, start)
     middle = abs(g.pilot.x - 640) < 50
@@ -418,7 +418,7 @@ def plan_hint(
 
 
 def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[str, str]:
-    """Preview the selected squadron, even when discarding or replacing a recording."""
+    """Plan the next flight for the selected formation and remaining rewinds."""
     if rewinds == 0:
         return "Drive empty. Restart with a full charge.", "Your campaign progress is safe."
     wing = coverage(tracks)

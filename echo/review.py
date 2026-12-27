@@ -1,4 +1,4 @@
-"""Flight recorder displays. All coordinates are in the 1280 by 720 playfield."""
+"""Draw replay and takeover screens in 1280×720 field coordinates."""
 
 from typing import TYPE_CHECKING
 

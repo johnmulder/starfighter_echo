@@ -1,4 +1,4 @@
-"""Render the desktop icon from the same interceptor geometry at 4× sprite resolution."""
+"""Render the desktop icon from the interceptor model."""
 
 import math
 import random

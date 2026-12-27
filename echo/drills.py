@@ -1,4 +1,4 @@
-"""Protected Split Gate exercises. Only the pilot's actual inputs advance a lesson."""
+"""Shielded Split Gate lessons with live combat and relay timing."""
 
 from math import hypot
 from typing import TYPE_CHECKING
@@ -94,7 +94,7 @@ class Drill:
 
 
 def _instruction(ui: "Interface", d: Drill) -> tuple[str, str, float]:
-    """The short label, next input and progress meter always describe the same task."""
+    """Return the current task's label, prompt and progress."""
     g = d.game
     focus = ui.key("focus")
     fire = ("release " if ui.a.settings.auto_fire else "hold ") + ui.key("fire")

@@ -1,21 +1,41 @@
-# Fleet
+# Game art
 
-Run these scripts from the project root after `make install-dev`. They use the original geometry, depth buffer and lighting routines in `tools/models.py`. The game loads the finished PNGs from `echo/assets` so players do not need the art tools.
+## Rendering the fleet
 
-| Command | Parts |
+Run `make install-dev`, then use these commands from the repository root.
+The renderers share geometry and lighting code in `tools/models.py`. Players
+use the bundled assets in `echo/assets/` and need no rendering tools.
+
+| Command | Output |
 | --- | --- |
-| `.venv/bin/python tools/models.py` | Pilot fighter, base escort, Carrier, turret and doors |
+| `.venv/bin/python tools/models.py` | Seven pilot bank angles, base escort, Carrier, turret and doors |
 | `.venv/bin/python tools/armory.py` | Carrier launch bays and four specialist escorts |
-| `.venv/bin/python tools/stations.py` | Jammer dishes and Vault clamps with their separate hulls and wings |
-| `.venv/bin/python tools/flagships.py` | Hunter blades and Beacon vanes with their separate hulls and wings |
+| `.venv/bin/python tools/stations.py` | Jammer and Vault hulls, wings, dishes and clamps |
+| `.venv/bin/python tools/flagships.py` | Hunter and Beacon hulls, wings, blades and vanes |
+| `.venv/bin/python tools/cinema_models.py` | Marigold ferry, nine fighter angles and a damaged fighter in `story/` |
+| `.venv/bin/python tools/model_icon.py` | Mac app icon, `icon.icns` |
 
-`echo/fleet.py` positions the parts in the briefing, story and battle. The deployment finishes before relay activation. The dishes, clamps, bays, blades and vanes can then move independently while the relays, turret and core stay aligned with the simulation. The same parts spin apart during the escape.
+[The fleet renderer](echo/fleet.py) animates the same parts in briefings,
+story scenes and combat. [Orbital scenery](echo/skies.py) combines bundled
+backgrounds with procedural effects.
 
-# Backgrounds
+## Generated images
 
-Created with the built-in image generation tool. The two PNGs are bundled with the game.
+The built-in image generator produced these five PNGs. Sizes below are the
+actual bundled dimensions. The original prompts record the requested sizes.
 
-## echo/assets/cover.png
+| File under `echo/assets/` | Use | Pixels |
+| --- | --- | --- |
+| `cover.png` | Title screen | 1672 × 941 |
+| `orbit.png` | Orbital background | 1672 × 941 |
+| `story/dawn.png` | Sunrise backdrop | 1672 × 941 |
+| `story/kit.png` | Kit’s portrait | 1254 × 1254 |
+| `story/mara.png` | Mara’s portrait | 1254 × 1254 |
+
+## Original image prompts
+
+<details>
+<summary>cover.png</summary>
 
 ```text
 Use case: stylized-concept
@@ -25,7 +45,10 @@ Composition: NEGATIVE SPACE CRITICAL. Reserve the left 46 percent as very dark b
 Avoid: text, letters, logos, UI, borders, any extra ships, planets or moons, exploding ships, weapons fire, any bright objects on the left.
 ```
 
-## echo/assets/orbit.png
+</details>
+
+<details>
+<summary>orbit.png</summary>
 
 ```text
 Use case: photorealistic-natural
@@ -33,11 +56,10 @@ Asset type: 16:9 widescreen orbital space photograph background plate for overhe
 Primary request: A breathtaking high altitude orbital photograph across the shadowed night side of an Earth-like planet with a thin, blue luminous upper atmosphere and beautiful finely textured midnight cloud cover catching slivers of teal blue light and scattered networks of tiny warm gold city lights in the dark, immense scale, partially eclipsed by deep shadow. The thin curved horizon slopes UP from the lower left edge near y=80% of the frame towards the upper right at y=32%, a delicate blue rim of light. Upper left sky is deep navy blue-black outer space with subtle Milky Way star clusters and a whisper of blue nebula. Restrained cinematic photographic exposure, crisp and detailed, mostly VERY DARK, low contrast to keep foreground action readable, no blinding sunlight. Subtle warm amber light at far right edge. NO other planets, NO vehicles or objects, no laser trails. No graphics, no UI or text. Edge to edge landscape photo.
 ```
 
-# Cinematic art
+</details>
 
-The dialogue portraits and sunrise background were made with the built-in image generation tool. The Marigold ferry and banking fighter use original geometry rendered by `tools/cinema_models.py`.
-
-## echo/assets/story/mara.png
+<details>
+<summary>story/mara.png</summary>
 
 ```text
 Use case: stylized-concept
@@ -45,7 +67,10 @@ Asset type: original sci-fi game dialogue portrait, tightly composed square 1:1.
 A head and shoulders close-up of MARA, heroic civilian spaceship ferry captain, 34 year old woman with warm tawny olive skin, dark expressive brown eyes, freckles on her nose and cheeks, chin length tousled black hair swept to one side. Wearing a weathered marigold-orange high collared pressure jacket, a small radio earpiece with slim boom microphone. A calm, brave face confronting danger, a subtle hint of wry affection. A few blurred warm instrument lights and black bulkheads behind her. Turned slightly toward screen RIGHT, BOTH eyes visible and face centered filling most of frame, top of hair in frame, cool cyan rim light from one side, warm gold sunrise skimming cheeks. Painterly modern graphic novel portrait with realistic proportions, tactile 3D space opera key art, distinct brushwork, cinematic strong shadows and highlights. Sharp and iconic even as a small thumbnail. No text, symbols, letters, panels, borders, logos or HUD.
 ```
 
-## echo/assets/story/kit.png
+</details>
+
+<details>
+<summary>story/kit.png</summary>
 
 ```text
 Use case: stylized-concept
@@ -53,10 +78,15 @@ Asset type: original sci-fi game dialogue portrait, tightly composed square 1:1.
 A head and shoulders close-up of KIT, 25 year old man, young adult starfighter pilot with warm tawny olive skin, short dark hair, strong dark brows and brown eyes, freckles on his cheeks and nose. He wears a detailed futuristic open faced white ceramic space helmet with a vermilion orange racing stripe, an open transparent visor and a small boom microphone. A white pressure suit with charcoal trim. Determined eyes, a glint of a roguish smile, very human, warm. Turned slightly toward screen RIGHT, BOTH eyes visible and face centered filling most of the frame, top of helmet in frame. A few cyan lights on cockpit panels softly out of focus behind him. Cool cyan edge light from one side, warm orange sunrise skimming cheeks. Painterly modern graphic novel portrait with realistic proportions, tactile 3D space opera key art, distinct brushwork, cinematic strong shadows and highlights. Sharp and iconic even as a small thumbnail. No text, symbols, letters, panels, borders, logos or HUD.
 ```
 
-## echo/assets/story/dawn.png
+</details>
+
+<details>
+<summary>story/dawn.png</summary>
 
 ```text
 Use case: stylized-concept
 Asset type: 16:9 widescreen vista background plate, cinematic 2048x1152 full bleed, horizontal landscape.
 A breathtaking view from a spaceship racing above the edge of a planet at golden dawn. A vast downy ocean of extremely finely detailed luminous golden and apricot sunlit clouds rolling over the night side of a blue Earthlike planet, low fiery warm Sun just peeking over the distant horizon on the far RIGHT at x=82%, y=48%, long rays and huge scale. The curve of the planet very subtly slopes up toward the right. The upper part is DEEP dark ink blue space full of tiny sparkling stars, faint teal nebula on upper left. Warm sunrise spreading to right, dark soft blue clouds in the shadows towards the left. Midframe left area fairly dark and low contrast so spaceships can be added in the game. Breathtaking cinematic matte painting, realistic orbital photography, elegant and optimistic, premium sci-fi screen still. Borderless. NO spacecraft, NO buildings, NO city, NO text, NO UI, NO decorations, NO other planets. Just the sun rising through the softly glowing veil of atmosphere high over billowing clouds.
 ```
+
+</details>

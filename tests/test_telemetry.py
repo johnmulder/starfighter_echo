@@ -1,4 +1,4 @@
-"""Check review and takeover against the actual tick history of complete flights."""
+"""Verify timeline events and takeover states against full flights."""
 
 from itertools import pairwise
 from pathlib import Path

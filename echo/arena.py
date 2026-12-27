@@ -1,4 +1,4 @@
-"""Challenge selection, in-flight objectives and the run ledger."""
+"""Draw the challenge hub, Hangar, pilot records and run results."""
 
 from math import sin
 from typing import TYPE_CHECKING

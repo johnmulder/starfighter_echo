@@ -29,7 +29,7 @@ def _record(
 def prepared(
     mission: int, difficulty: int, *, silent: bool = False, seed: int = SEED
 ) -> tuple[Track, ...]:
-    """Supply a usable wing, or both independently recorded wings in The Graveyard."""
+    """Record the left wing, then add a right wing for The Graveyard."""
     left = _record(mission, difficulty, -1, (), silent and mission == 4, seed).track
     if mission == 2:
         return left, _record(mission, difficulty, 1, (left,), False, seed).track
@@ -37,7 +37,7 @@ def prepared(
 
 
 class Demonstration:
-    """Two flights share a seek bar. The second replays the first flight verbatim."""
+    """Two flights share a timeline. The first flies as an echo in the second."""
 
     def __init__(self, *, paused: bool = False):
         first = _record(0, 1, -1, (), False)

@@ -188,7 +188,7 @@ class App:
             self.problem = "Could not save the pilot record."
 
     def set_reference(self, replay: Replay | None, track: Track | None = None) -> None:
-        """The reference never enters Game.echoes or consumes a recording slot."""
+        """Set a personal-best ghost without using an echo slot."""
         if replay is not self.rival:
             self.rival = replay
             self.reference = None
@@ -518,7 +518,7 @@ class App:
         return ()
 
     def next_echoes(self, choice: str | None = None) -> tuple[Track, ...]:
-        """Preview the exact squadron the selected retry action would launch."""
+        """Return the formation for the selected retry action."""
         choice = choice or self.options()[self.selection]
         if choice in ("End sortie", "End practice", "Restart sortie"):
             return ()

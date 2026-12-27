@@ -40,13 +40,13 @@ def compatible(first: Replay, other: Replay) -> bool:
 
 
 def remember(path: Path, best: Replay, alternate: Replay) -> None:
-    """Keep one alternative next to the PB. A repeated clear leaves it intact."""
+    """Store one distinct alternate clear beside the personal best."""
     if not best.legacy and compatible(best, alternate):
         alternate.save(path.with_suffix(".alternate.gz"))
 
 
 def alternatives(path: Path, source: Replay) -> list[Replay]:
-    """Load only verified clears. A practice flight may differ from both files."""
+    """Return verified, compatible clears distinct from the source."""
     if source.outcome != "won":
         return []
     result: list[Replay] = []

@@ -1,87 +1,62 @@
 # Flight Academy and playtesting
 
-## Goal
+Open **Flight Academy** from the title screen or press **X** on the
+Split Gate flight plan. The controls below use the default keyboard bindings.
 
-A new pilot should be able to explain which wing a recording will hold, change
-sides and link the two relays without an instructor. An experienced pilot should
-be able to rehearse a hard encounter immediately. Keep the campaign playable
-with the existing laptop controls and without a network connection.
+## Training
 
-## Implementation sequence
+| Activity | How it works |
+| --- | --- |
+| Flight controls | Hold the white cockpit diamond in the ring and fire with Focus for one continuous second. |
+| Record a wing | Fire at the left relay as it opens at 16 s. Hold **R** for 0.6 s to rewind. Airborne shots count toward the half-second hold. |
+| Link the relays | Choose **Save echo & link**. Fire at the right relay while your echo holds the left for half a second. An instructor echo fills in if you start this lesson without a saved lesson recording. |
+| Watch demonstration | Follow both Split Gate flights. **X** jumps to the next cue. Press **Up** for the timeline, then **R** to take control. Reduced motion starts the demonstration paused. |
+| Practice simulator | Fly any mission on any difficulty with prepared echoes or empty slots. Last Light also offers a silent recording. Pause to reset or change encounters. Retries are unlimited. |
 
-1. **Separate training from the campaign.** Add Flight Academy to the title
-   screen. Keep Launch, Continue, Campaign and the existing flight plan
-   available. Give each lesson a clear success condition and a retry. Keep a
-   local record of completed lessons. Reuse the flight clock, controls and
-   rendering. Never spend campaign rewinds or change unlocks, deaths, dialogue
-   flags, story memories or personal bests during training.
-2. **Teach one action at a time.** Start with moving the white cockpit into
-   a target and using focused fire. Then have the pilot fire through the left
-   relay opening, hold Rewind and keep a usable recording. Carry that actual
-   recording into a right-wing exercise. Complete it on a real half-second
-   link. Protect trainees from damage, explain early rewinds and missed
-   windows, and offer a supplied echo for standalone synchronization practice.
-   Prompts must follow remapped controls and Auto fire.
-3. **Show the maneuver.** Run a deterministic two-pass Split Gate demonstration
-   with the normal simulation. Label the live and recorded fighters, mark the
-   opening, overlap and fade, and explain the move to the core. Allow pause,
-   seeking, replay and exit. Start paused under Reduced motion. Watching never
-   completes a lesson or records a flight.
-4. **Build a practice range.** Offer all five encounters with an empty
-   squadron or a prepared formation, selectable difficulty and unlimited
-   retries. Prepared recordings must be flyable with real inputs. Rehearse
-   the long light, three-way overlap, tracking node and reflected shots.
-   Allow an immediate reset to the starting formation. Keep story scenes,
-   radio, endings and saved campaign state outside the simulator.
-5. **Explain the last flight.** Provide an optional inspection from the retry
-   screen without changing its default selection. Show the actual time,
-   threat, firing and relay evidence, and an actionable next move. Separate
-   a useful manual rewind from a failure. Offer more specific coaching after
-   repeated trouble, with an independent switch in Settings. Preserve urgent
-   warnings and the selected save, discard or replacement plan.
-6. **Make testing repeatable.** Provide an explicit local playtest mode with
-   a fresh guest profile, a clear exit and local, inspectable results. Keep
-   guest settings and recordings away from the pilot's usual profile. Count
-   launches, links, clears, losses and voluntary rewinds by encounter and
-   difficulty. Distinguish practice, demos and incomplete attempts. Collect
-   no names, hardware identifiers or raw key sequences in the report. Send
-   nothing over the network. Explain how to review and remove reports.
-7. **Verify and deliver.** Exercise keyboard navigation, remaps, Auto fire,
-   pause and focus loss, missed links, replay seeking, practice resets, profile
-   isolation and recovery from missing or malformed data. Run the three
-   difficulties, inspect representative laptop frames and test the packaged
-   Apple Silicon app. Run Ruff, strict mypy, pytest and signature checks before
-   committing and pushing.
+The three lessons protect pilots from damage and save completion in
+`settings.json`. Practice uses normal combat rules. Training leaves campaign
+progress, story choices, rewinds and best flights unchanged.
 
-## Automated verification
+On a campaign or simulator retry screen, **R** starts a slow replay.
+**X** opens Flight analysis with the final frame, cause, firing history,
+hits and best relay overlap. Press **R** there to preview the selected
+formation. **Esc** returns one screen at a time. Repeated mistakes can
+trigger coaching. Disabling **Adaptive hints** preserves combat warnings
+and radio captions. See [replay and tactical planning](TACTICS.md).
 
-The Apple Silicon build passed Ruff, strict mypy and 162 tests. The packaged
-game opened a native Mac window, launched the campaign and ran the first
-lesson with a temporary profile. A copy extracted from the ZIP passed
-signature and startup checks.
+## Local guest reports
 
-- The three lessons passed with remapped keyboard input sampled at 30, 60
-  and 120 Hz with Auto fire both enabled and disabled. A deliberately varied
-  route verified that the link lesson used the trainee's exact recording.
-- All five prepared encounters cleared on all three difficulties. The
-  additional silent formation in Last Light cleared on each difficulty too.
-- Tests cover a manual rewind, a death, a successful link, early exits,
-  reopening reports, unreadable data, and guest profile restoration. A guest
-  clear of Split Gate left the original campaign and settings unchanged.
-- Flight analysis preserved the retry selection in a separate check of
-  165 combinations of mission, difficulty, formation and selected action.
-  Representative menus, lessons, replay cues, reports and analysis screens
-  were inspected at 960 × 540.
+1. Explain what the report records and obtain consent. Select **Flight
+   Academy → Playtests → Start guest session**. Each guest starts with a
+   fresh campaign, Arcade difficulty and default controls.
+2. Choose **End playtest → Finish session** to remove guest saves, restore
+   the owner's profile and open the report. Closing the game during a
+   campaign or simulator flight leaves that attempt incomplete.
+3. Open **Playtests → View reports** to revisit sessions. Use **Left / Right**
+   for reports and **Up / Down** for difficulty. Remove a report by deleting
+   its numbered JSON file in `~/Library/Application Support/Starfighter Echo/playtests/`.
+
+Reports stay on this Mac. They include Academy use, flight and link times,
+the first wing hit, echo coverage, outcomes and whether coaching applied.
+They exclude names, hardware IDs, key sequences and replay data. Challenges
+and takeovers add no attempts. The report separates practice clears and
+launches from campaign flights. Academy counts span all difficulties.
 
 ## Uncoached playtest
 
-Run five separate sessions with first-time keyboard players. Explain the
-local report and obtain consent before starting each session. Start on Arcade
-and give one instruction, “Get the ferry through Split Gate.” Let them discover
-the Academy or skip it. During the first three launches give no tactical hints.
-Count campaign launches only. Record any Academy use before the first link.
+Run separate guest sessions with five first-time keyboard players. Start on
+Arcade and say only “Get the ferry through Split Gate.” Let them discover
+or skip the Academy. Give no tactical hints during the first three campaign
+launches. Aim for **four of five pilots linking within three launches**.
 
-| Pilot | Academy used | First usable echo | First link on launch | Changed wings | First clear | Unexplained failures |
+Record the first campaign launch number for each milestone on Arcade.
+A usable echo is a lost or rewound flight that could hold a relay for
+half a second, even if discarded. **Changed wings** means the pilot's first
+relay hit was opposite the single wing covered by the saved echoes. The
+Academy flag counts starting a lesson, demonstration or simulator before
+the first linked flight.
+
+| Pilot | Academy before link | First usable echo | Changed wings | First link | First clear | Unexplained failures |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | | | | | | |
 | 2 | | | | | | |
@@ -89,16 +64,29 @@ Count campaign launches only. Record any Academy use before the first link.
 | 4 | | | | | | |
 | 5 | | | | | | |
 
-The target is four of five linking within three launches. After the first
-three attempts, ask each player to predict where the recording will fly,
-when it will vanish, and what opened the armor or prevented a link. Ask them
-to identify what hit the cockpit before opening the analysis. Write down what
-they say separately from the recorded events. Check whether they can find
-Blackout. For returning players, use the story questions in [CAMPAIGN.md](CAMPAIGN.md).
+After three attempts, ask where the recording will fly, when it will vanish
+and what opened the armor or prevented a link. After a loss, ask what hit the
+cockpit before showing analysis. Record answers separately from the report.
+Check whether the pilot can find Blackout. For returning players, use the
+[story questions](CAMPAIGN.md#player-study).
 
-Compare reports with observations. Repeated same-wing attempts suggest the
-handoff needs work. Early empty recordings point to the timing lesson. If
-pilots lose sight of the cockpit, test visibility before retuning enemy fire.
-Repeat the relevant task with new pilots after each adjustment. Scripted
-keyboard sessions validate mechanics and counting only. Leave the human
-results blank until people have played.
+Repeated same-wing attempts suggest reviewing the handoff. Early empty
+recordings suggest revisiting timing. If pilots lose sight of the cockpit,
+check visibility before tuning enemy fire. Retest changes with new pilots.
+Reserve the table for human observations.
+
+## Original Academy verification
+
+Build `89fe879` passed Ruff, strict mypy and 162 tests. The Apple Silicon
+app launched the campaign and first lesson in a temporary profile. The
+extracted ZIP passed signature and startup checks.
+
+- All three lessons passed with remapped input at 30, 60 and 120 Hz, with
+  Auto fire on and off. A delayed route verified the trainee's own echo.
+- All five prepared encounters and silent Last Light cleared on all three
+  difficulties.
+- Tests covered rewinds, deaths, links, early exits and malformed reports.
+  A guest Split Gate clear left the owner's campaign and settings intact.
+- A separate check preserved retry selections across 165 combinations of
+  mission, difficulty, formation and action. The 960 × 540 layout check
+  covered menus, lessons, replay cues, reports and analysis.

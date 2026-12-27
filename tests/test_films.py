@@ -1,4 +1,4 @@
-"""The campaign films derive their cues and routes from the actual flight."""
+"""Check briefing timing and the recorded routes in story scenes."""
 
 from dataclasses import replace
 

@@ -1,4 +1,4 @@
-"""Non-scoring replay controls. The source sortie stays in App.game throughout."""
+"""Review and practice flights without scoring or replacing App.game."""
 
 from dataclasses import replace
 from functools import cached_property

@@ -41,7 +41,7 @@ from echo.sim import (
 def campaign_inputs(
     mission: int, flight: int, tick: int, difficulty: int = 1, *, silent: bool = False
 ) -> Input:
-    """Zero-based flights. Hold fire, moving at full speed only while changing lanes."""
+    """Return inputs for a zero-based flight. Silent recordings withhold fire during scans."""
     recording = flight == 0 or (mission == 2 and flight == 1)
     side = (-1, 1, 0)[flight]
     start, back = 0, 2020

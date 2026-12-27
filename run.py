@@ -1,4 +1,4 @@
-"""Launch the native window or run a short packaged-app smoke test."""
+"""Launch the game or run a smoke test with a temporary profile."""
 
 import os
 import sys

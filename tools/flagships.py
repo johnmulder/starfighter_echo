@@ -1,4 +1,4 @@
-"""Original hunter and beacon models. Run from the repository root with the art group."""
+"""Render the Hunter and Beacon models using the art dependency group."""
 
 from math import cos, hypot, sin, tau
 
@@ -254,7 +254,7 @@ def hunter_body(m: Model) -> None:
 
 
 def pinion(m: Model, start: Point, tip: Point, width: float, z: float, color: Color) -> None:
-    """A fluted solar collector with a recessed gold channel and a split ceramic tip."""
+    """Build a tapered solar collector with a raised gold stripe."""
     x, y = start
     dx, dy = tip[0] - x, tip[1] - y
     scale = width / hypot(dx, dy)

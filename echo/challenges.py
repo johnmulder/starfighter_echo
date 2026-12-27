@@ -115,7 +115,7 @@ class Challenges:
         return (first, *(("Review flight",) if a.latest else ()), "Challenges")
 
     def import_bests(self) -> None:
-        """Use compatible local recordings once, without changing the replay files."""
+        """Credit missing campaign records once from compatible local replays."""
         if self.scanned:
             return
         self.scanned = True

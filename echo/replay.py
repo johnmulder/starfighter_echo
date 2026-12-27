@@ -1,4 +1,4 @@
-"""Local campaign replays. Keep the pilot inputs and independent echo tracks."""
+"""Replay recorded inputs and echo tracks for review and practice."""
 
 import gzip
 import json
@@ -45,7 +45,7 @@ class Replay:
 
     @classmethod
     def capture(cls, game: Game) -> "Replay":
-        """Review a completed attempt in memory, including the last Survival sector."""
+        """Capture a finished flight or Survival sector in memory."""
         if game.outcome == "flying":
             raise ValueError("the flight is still in progress")
         version = 1 if game.legacy else 2 if game.classic else RULES
@@ -112,7 +112,7 @@ class Replay:
 
     @classmethod
     def load_clear(cls, path: Path) -> "tuple[Replay, Game] | None":
-        """Retain the validated flight for callers that need its stats or pilot path."""
+        """Return a validated clear and its final game state."""
         try:
             with gzip.open(path, "rb") as source:
                 raw = source.read(MAX_BYTES + 1)
@@ -230,14 +230,14 @@ class Playback:
             self._checkpoints[game.tick] = _snapshot(game)
 
     def frames(self) -> Iterator[Game]:
-        """Scan each tick on a separate board, priming seeks without moving the cursor."""
+        """Build checkpoints while yielding each tick without moving the cursor."""
         game = self.replay._start()
         for controls in self.replay.inputs:
             self._step(game, controls)
             yield game
 
     def fork(self) -> Game:
-        """Take control here, or one tick before a terminal impact or clear."""
+        """Copy the current state, stepping back one tick if the flight ended."""
         if self.game.outcome == "flying":
             branch = _snapshot(self.game)
         else:
@@ -249,7 +249,7 @@ class Playback:
         return branch
 
     def seek(self, tick: int) -> Game:
-        """Lazy one-second checkpoints bound the cost of scrubbing backwards."""
+        """Seek using one-second checkpoints built on demand."""
         tick = min(self.replay.duration, max(0, tick))
         base = tick - tick % HZ
         if self.game.tick > tick or (self.game.tick < base and base in self._checkpoints):

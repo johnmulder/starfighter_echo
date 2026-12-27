@@ -1,4 +1,4 @@
-"""Old flights remain watchable while the new rules start fresh speed records."""
+"""Verify legacy playback and separate speed records by combat rules."""
 
 import json
 from datetime import date

@@ -1,4 +1,4 @@
-"""Persistent pilot achievements. Only a completed campaign flight earns a grade."""
+"""Track pilot achievements and grade campaign victories."""
 
 import json
 from dataclasses import asdict, dataclass, field

@@ -1,4 +1,4 @@
-"""Endless escort waves. Each completed minute becomes a single new wingman."""
+"""Endless escort waves with up to three echoes from previous sectors."""
 
 from random import Random
 from typing import TYPE_CHECKING, NamedTuple
@@ -23,7 +23,7 @@ _WAVES = (
 
 
 class SectorStart(NamedTuple):
-    """Only this state and the armed echoes carry across a sector boundary."""
+    """Pilot state and kill count carried into a sector alongside its echoes."""
 
     sector: int
     pilot: Pose

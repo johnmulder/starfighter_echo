@@ -1,4 +1,4 @@
-"""Exercise endless sectors with the same movement, shot and hazard rules as the campaign."""
+"""Check Survival waves, sector transitions and echo limits."""
 
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +12,7 @@ from echo.survival import Survival, draw_survival
 
 
 def steer(g: Survival) -> Input:
-    """Fire down the center, tapping sideways if a round is about to cross the cockpit."""
+    """Keep firing and dodge sideways when a shot approaches the cockpit."""
     for shot in g.bullets:
         if shot.vy > 0:
             eta = (g.pilot.y - shot.y) / shot.vy

@@ -1,84 +1,77 @@
 # Challenges and pilot progression
 
-## Goal
+All three **Challenges** modes are available offline from the first launch.
+Choose a difficulty independently of the campaign. Scored flights disable
+Rewind. Menus, replays and [takeovers](TACTICS.md) cost no flight time.
 
-Give pilots a reason to fly again after rescuing Marigold. Keep everything
-offline and keyboard accessible. An unlocked fighter must fly exactly like the
-original, with the same white cockpit, collision radius, speed and weapons.
+## Scored modes
 
-## Build plan
+- **Daily challenge.** The local date selects a mission, one of four seeds
+  and one extra goal. Last Light can supply an armed or silent recording.
+  Meet the displayed goal and defeat the boss in the same flight. The
+  fastest qualifying clear wins for that date and difficulty. A flight
+  crossing midnight keeps its launch date. **Try again** then returns to
+  the refreshed menu. Select **Daily challenge** to launch the new flight.
+- **Boss rush.** Clear all five bosses in order with prepared echoes.
+  Story grants two spares, Arcade one and Ace none. Choose **Use spare ship**
+  after a loss or from Pause to retry that boss. Each split includes earlier
+  attempts at that boss. Only a complete run can set a record.
+- **Survival.** Fight escalating waves without a carrier. Each completed
+  minute adds that flight as an echo. Keep the last three, your position,
+  remaining shields and any brief invulnerability. On defeat, longest time
+  wins, with squadron kills breaking ties. Restarting or leaving forfeits
+  the run.
 
-1. **Establish a pilot record.** Grade completed campaign flights from D to S
-   using four visible marks. Award one each for clearing within 35 seconds,
-   clearing within 28 seconds, linking by 17.5 seconds and bringing the minimum
-   formation (two echoes in The Graveyard, one elsewhere). Keep the highest
-   grade and union of medals independently of the fastest replay. Keep separate
-   results for each mission and difficulty. Only evaluate evidence present in
-   the winning flight so compatible personal bests can also count.
-2. **Reward flight skills.** Give Precision for linking by 17 seconds and
-   Efficiency for a minimum-formation clear within 30 seconds. Give Ingenuity
-   for a mission-specific use of a recording. Show the exact condition beside
-   each medal. Count each of the 15 distinct mission medals once across
-   difficulties toward pilot titles. Make improvement goals visible even for
-   a pilot with no records.
-3. **Add a challenge hub.** Keep Launch, Continue, Campaign and Flight Academy
-   accessible. Let the player pick Story, Arcade or Ace independently of the
-   campaign. Explain the objective, formation, record and failure condition
-   before launch. Supply flyable echoes for boss encounters. Rewind cannot
-   reset a scored clock. Pause, remapping, Auto fire, Reduced motion and loss
-   of window focus must work in every mode.
-4. **Daily challenge.** Use the local calendar date and a stable, offline
-   rotation of tested seeds to choose a mission, enemy approach and additional
-   goal. Keep the date fixed during a run. Each attempt has one flight. Allow
-   retries, track the fastest qualifying clear by date and difficulty, and show
-   what was missed if the pilot defeated the boss but missed the objective.
-5. **Boss rush.** Fly all five bosses in order with prepared squadrons. Carry
-   two spare ships on Story, one on Arcade and none on Ace. A failed attempt
-   consumes a spare and its time stays on the clock. Show splits between
-   stages, freeze time in menus and save the fastest complete run separately
-   for each difficulty.
-6. **Survival.** Remove the carrier and challenge the pilot with escalating
-   waves. Each minute survived adds the previous flight as a wingman. Keep
-   the last three recordings, continue through successive minutes and track
-   total survival time with squadron kills as a tiebreaker. Display the active
-   wave and elapsed time. Exiting or restarting early earns no record.
-7. **Personal best comparisons.** Offer a distinct, optional playback of a
-   matching personal best in flight. Label the reference and show a timing
-   comparison. It has no weapons or collision, takes no echo slot and never
-   affects enemy targeting. Retain the previous reference through the results
-   screen when a new flight beats it. Hide references for incompatible rules,
-   missions, dates and difficulties.
-8. **Hangar.** Preview and equip the original finish or earn four new designs
-   through a campaign medal, a daily success, a full boss rush and a minute of
-   survival. Show locked requirements, celebrate new unlocks and persist the
-   chosen finish across launches. Preserve cockpit visibility and distinguish
-   live ships, echoes and the personal best.
-9. **Protect existing saves.** Keep new pilot data local and atomically written.
-   Preserve campaign progress, best flights, story memories and existing replay
-   rules. Practice, drills and demos never award records. Guest achievements
-   live only in the temporary profile. Challenge attempts must not enter the
-   campaign or Academy playtest counts.
-10. **Verify and ship.** Test score thresholds, medal accumulation, cosmetic
-    isolation, old profiles, invalid saves, repeatable daily seeds and date
-    rollover. Exercise every daily variant and the rush on all difficulties,
-    loss and retry paths, endless sector transitions, pause and profile changes.
-    Check laptop layouts, run Ruff, strict mypy and pytest, build the native
-    Apple Silicon app and verify both it and the extracted ZIP before pushing.
+## Campaign grades and medals
 
-## Acceptance
+Zero to four marks earn **D**, **C**, **B**, **A** or **S** respectively.
+Earn one each for clearing by 35 s, clearing by 28 s, linking by 17.5 s
+and using the minimum formation. The time marks stack. The minimum is two
+echoes in The Graveyard and one elsewhere.
 
-A fresh pilot can launch any mode without a controller or a network connection,
-see why a record counted and find the next attainable reward. A returning pilot
-can compare a new flight with a saved one and still resume the same campaign.
-Timing uses the simulation clock. No challenge clock runs in a menu.
+**Precision** requires a link by 17 s. **Efficiency** requires a clear by
+30 s with the minimum formation. **Ingenuity** depends on what happened
+during the winning flight.
 
-## Verification notes
+| Mission | Ingenuity requirement |
+| --- | --- |
+| Split Gate | Bring one echo and link after it fades. Shots in flight still count. |
+| Blackout | Have the same echo hit the left relay and destroy at least five escorts. |
+| The Graveyard | Have echoes land at least 48 of the 95 turret hits. |
+| Fracture | Lure the Hunter into destroying the tracking node. |
+| Last Light | Have an echo hit a relay and leave every copy unarmed. |
 
-The daily test flies the live ship with the same directional, fire and focus
-inputs available to a player. The game builds the accompanying echoes using
-the selected seed. Each row covers four seeds on Story, Arcade and Ace. The
-table reports the slowest clear, latest link and lowest kill count observed
-across those 12 flights. Those extremes can come from different flights.
+The pilot record keeps the highest grade, all earned medals and fastest
+clear independently for each mission and difficulty. Fewer echoes break
+campaign time ties. Each mission medal counts once across difficulties.
+Titles advance from Cadet to Pilot at 3 distinct medals, Flight Leader at 6,
+Squadron Leader at 10 and Ace at 15.
+
+## Rewards and records
+
+The Hangar offers five cosmetic finishes. Echo 07 is standard. Earn Northstar
+with a campaign medal, Daybreak with a Daily success, Crownfire with a full
+Boss rush and Aurora with a recorded Survival time of at least 60 seconds.
+All finishes share the same cockpit, speed and weapons.
+
+Toggle the amber **PB** ghost in **Pilot record** or from Pause when a
+matching best exists. Only campaign and Daily flights support ghosts.
+The recording follows its old path, takes no slot and cannot fire, collide
+or draw enemy fire. A new best still lets you review the flight alongside
+the previous ghost.
+
+Opening Challenges fills missing pilot records from compatible campaign
+bests. The [combat overhaul](COMBAT.md) separated old and new campaign,
+Daily and Boss rush times. It preserved grades, medals, unlocks and Survival
+records. Challenges leave campaign progress and Academy reports unchanged.
+Guest records last only for the guest session.
+
+## Verification
+
+The [Daily test](tests/test_challenges.py) checks each formation on Story,
+Arcade and Ace with seeds 76, 305, 524 and 832. Each row gives independent
+extremes across 12 flights. These results matched both the original challenge
+build (`73bd020`) and the replay build (`bd790c8`).
 
 | Encounter | Slowest clear | Latest link | Fewest kills | Kill goal |
 | --- | ---: | ---: | ---: | ---: |
@@ -89,29 +82,20 @@ across those 12 flights. Those extremes can come from different flights.
 | Last Light, armed copy | 24.025 s | 16.492 s | 9 | 9 |
 | Last Light, silent copy | 26.667 s | 16.492 s | 15 | 9 |
 
-All 72 flights cleared. Each met the 28-second clear, 17-second link and
-kill goals, giving 216 passing checks. A deliberately delayed clear missed
-the time goal and earned no daily record. The next two attempts qualified,
-including one that beat its prior ghost across midnight.
+All 72 scripted clears met all three goals (clear by 28 s, link by 17 s and
+meet the kill quota), passing 216 checks. Other tests cover missed goals,
+midnight rollover, spare timing, record migration, guest isolation and ghost
+visibility. Scripted routes completed Boss rush, reached five minutes in
+Survival and earned all 15 campaign medals on each difficulty.
 
-Keyboard tests completed all five bosses on every difficulty, charged time
-for failed flights and verified that pauses and replay reviews cost nothing.
-Scripted Survival runs reached five minutes on each difficulty. Separate
-tests checked idle defeat, shield carryover, the rolling three-echo limit,
-credit for echo kills and a lethal hit on the last tick of a sector.
+Build `73bd020` passed Ruff, strict mypy and 198 tests. The Apple Silicon
+app launched with a temporary profile. The extracted ZIP passed signature
+and startup checks. All 98 voice recordings and 11 chapter scores matched
+the source files and decoded successfully.
 
-All 15 medals were earned on each difficulty with simulated controls.
-Returning pilots kept their recordings. A guest earned a record and left
-the owner's profile unchanged. The hangar tests checked the hull silhouette
-at every bank angle and cockpit visibility with an overlapping ghost.
+## Human playtest
 
-The Apple Silicon build passed Ruff, strict mypy and 198 automated tests.
-The packaged app launched in a native window with a temporary profile. The
-extracted ZIP passed signature and startup checks. All 98 voice recordings
-and 11 chapter scores matched their source files and decoded successfully.
-
-These scripted runs establish reachability. For a human playtest, watch
-whether a new pilot distinguishes the amber PB from an armed echo, can
-explain a missed daily goal and can tell why a spare cost time. Check the
-three encounters where the scripted route sometimes met the kill goal
-exactly before raising any quotas.
+Check whether pilots can distinguish the amber PB from an armed echo,
+explain a missed Daily goal and account for retry time in a Boss rush split.
+Before raising quotas, observe Blackout, The Graveyard and armed Last Light.
+Some scripted clears reached those quotas exactly.

@@ -34,7 +34,7 @@ def relay_flight(focus: bool = True) -> Game:
 
 
 def winning_game(focus: bool = True) -> Game:
-    """Clear using only the inputs also available on a keyboard."""
+    """Clear Split Gate with keyboard inputs."""
     left = relay_flight(focus)
     game = Game([left.track])
     while game.outcome == "flying":

@@ -50,7 +50,7 @@ def hull(
     damage: float = 0,
     blast: float = 0,
 ) -> None:
-    """Translate whole wings on approach. Once deployed only the secondary parts move."""
+    """Animate deployment, relay links, core damage and hull breakup."""
     prefix = f"boss{mission}_"
     body = sprite(prefix + "body" if mission else "body")
     # A broken core pulls the spars apart, while its service panels coast away faster.
@@ -113,7 +113,7 @@ def _breach(c: Canvas, x: float, y: float, index: int, time: float) -> None:
 
 
 def damage(c: Canvas, game: Game, time: float) -> None:
-    """The cannon can fail independently of the two locks."""
+    """Show turret damage and electrical arcs around a damaged core."""
     if game.turret_hp:
         for i in range(int(4 * (1 - game.turret_hp / TURRET_HP))):
             _breach(c, TURRET[0] + (-1) ** i * 15, TURRET[1] - 17 + i * 10, i, time)
@@ -132,7 +132,7 @@ def damage(c: Canvas, game: Game, time: float) -> None:
 
 
 def warnings(c: Canvas, game: Game) -> None:
-    """Show the exact muzzle and trajectory, including the gap between crossing fans."""
+    """Trace each wing gun's path and mark it near the pilot's altitude."""
     for lane in game.barrage:
         x, y = lane.muzzle
         dx, dy = lane.end[0] - x, lane.end[1] - y
@@ -172,7 +172,7 @@ def _flare(color: Color, size: int, brightness: int) -> pg.Surface:
 
 
 def breakup(c: Canvas, mission: int, seconds: float, flashes: int) -> None:
-    """An expanding breach, then simultaneous secondary explosions along the two spars."""
+    """Split the hull and stagger explosions along both wings."""
     # The wreck falls behind the pilot as the camera clears the explosion.
     scroll = 540 * max(0.0, seconds - 0.75) ** 2
     hull(c, mission, seconds, CORE[1] + scroll, link=1, blast=seconds)

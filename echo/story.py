@@ -1,4 +1,4 @@
-"""Radio exchanges between Marigold and Echo, on their own presentation clock."""
+"""Time cutscene dialogue, music and animation independently of combat."""
 
 from bisect import bisect_right
 
@@ -98,7 +98,7 @@ class Story:
 
     @property
     def scene_time(self) -> float:
-        """The optional first-death reaction precedes the score and all animation cues."""
+        """Return scene time, negative during Kit's optional first-death reaction."""
         return self.elapsed - self.lead
 
     @property

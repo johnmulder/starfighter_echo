@@ -1,4 +1,4 @@
-"""Orbital flybys, the Echo split and the carrier breakup. All motion follows scene time."""
+"""Animate mission flybys and the Split Gate story scenes."""
 
 from bisect import bisect_right
 from functools import lru_cache
@@ -80,7 +80,7 @@ def hologram(bank: int, slot: int) -> pg.Surface:
 
 @lru_cache(maxsize=5)
 def exhaust(color: Color) -> pg.Surface:
-    """Feathered additive flame. A bright central jet sits inside the diffuse plume."""
+    """Draw a bright jet inside a diffuse additive plume."""
     image = pg.Surface((200, 96))
     for x in range(200):
         f = x / 200
@@ -190,7 +190,7 @@ class Cinema:
                     c.line((sx, sy), (sx + 6 * scale, sy - scale), tint(GOLD, 1 - age / 0.6), 2)
 
     def approach(self, mission: int, elapsed: float, width: int, height: int) -> pg.Surface:
-        """A live flyby for the briefing. Compose on the canvas before drawing menu chrome."""
+        """Render the flyby on the shared canvas before drawing the menu."""
         c = self.c
         t = 2.0 if self.settings.reduced else elapsed
         sky(c, mission, t)
@@ -393,7 +393,7 @@ class Cinema:
                 self.c.arc(584, 297, (710 - 80 * n) * f, 0, 1, tint(TEAL, 1 - f), 1.5)
 
     def scope(self, u: float, tracks: tuple[Track, ...]) -> None:
-        """Mara's flight recorder. The feed cuts out with the blast, even on long tracks."""
+        """Fit Mara's tactical replay to 4.3 seconds, ending at Kit's last pose."""
         c = self.c
         self.background(u)
         c.shade(196)

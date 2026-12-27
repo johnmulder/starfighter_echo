@@ -27,7 +27,7 @@ STORY = ASSETS / "story"
 
 
 class Shot(Model):
-    """Orthographic camera looking down from the starboard bow."""
+    """Orthographic camera with adjustable azimuth, elevation and bank."""
 
     def __init__(
         self, w: int, h: int, scale: int, azimuth: int, elevation: int, bank: int = 0

@@ -1,4 +1,4 @@
-"""Campaign shots. All movement follows the score, including when scrubbing a line."""
+"""Render campaign scenes at the story time or a selected still frame."""
 
 from functools import lru_cache
 from math import cos, pi, sin, tau
@@ -82,7 +82,7 @@ def _beacon(c: Canvas, x: float, y: float, t: float, color: Color) -> None:
 
 
 def _formation(camera: Cinema, t: float, center: bool) -> None:
-    """The flight plan is drawn with the same ships and hardpoints used in battle."""
+    """Show the Blackout crossing or the three-ship link in The Graveyard."""
     c = camera.c
     c.shade(130)
     for u in range(0, 1280, 64):
@@ -140,7 +140,7 @@ def _formation(camera: Cinema, t: float, center: bool) -> None:
 
 @lru_cache(maxsize=1)
 def _ion_front() -> pg.Surface:
-    """Build the charged leading edge once. Dark gaps in the curtain reveal the ferry."""
+    """Cache the ion front with gaps that reveal the ferry."""
     wave = pg.Surface(px(460, 520))
     for y in range(wave.get_height()):
         offset = 36 * sin(y * 0.012) + 8 * cos(y * 0.048) + 4 * sin(y * 0.153)
@@ -240,7 +240,7 @@ def _trace(
     duration: int,
     color: Color,
 ) -> Point:
-    """Project the flight onto a tilted scope, with elapsed time running into the screen."""
+    """Project a flight onto the scope using elapsed time for depth."""
 
     def point(i: int) -> Point:
         p = tr.poses[i]
@@ -347,7 +347,7 @@ def _nine(camera: Cinema, t: float) -> None:
 
 @lru_cache(maxsize=1)
 def _hunter() -> pg.Surface:
-    """The same complete Hunter at long range, viewed from ahead of its strike."""
+    """Cache the Hunter hull for the Fracture briefing."""
     c = Canvas()
     c.screen = pg.Surface(px(1280, 300), pg.SRCALPHA)
     hull(c, 3, 0, 150)
@@ -495,7 +495,7 @@ def _lastlight(camera: Cinema, t: float) -> None:
 
 
 def _drive(c: Canvas, x: float, y: float, t: float, size: float) -> None:
-    """The physical drive has two annuli around the light at its center."""
+    """Draw the Echo drive's two rings around its lit core."""
     c.disc(x, y, size * 0.78, DARK)
     for i in range(8):
         at = i * pi / 4 + t
@@ -512,7 +512,7 @@ def _drive(c: Canvas, x: float, y: float, t: float, size: float) -> None:
 def _memories(
     c: Canvas, u: float, tracks: tuple[Track, ...], deaths: int, rewinds: int, *, sharing: bool
 ) -> None:
-    """Replay the final squadron on a single clock. Every trail has its own endpoint."""
+    """Replay the final formation, ending each trail at its last recorded pose."""
     _scope(c)
     c.mono(
         "MARIGOLD   /   MEMORY LINK" if sharing else "E–07   /   FINAL FLIGHT", 84, 118, TEAL, 16
