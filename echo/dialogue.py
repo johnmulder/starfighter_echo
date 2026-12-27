@@ -1,6 +1,27 @@
 """The playable dialogue script. Each key names its performance in assets/voices."""
 
 SCRIPT = {
+    "mara_watch_dawn": ("MARA", "I’ve put in for the dawn run again."),
+    "mara_watch_early": ("MARA", "Yes, I know what I said\nabout getting up at four."),
+    "mara_watch_cabin": ("MARA", "Cut the cabin lights.\nGive me everything on the bow."),
+    "mara_watch_manual": ("MARA", "I’ll blink him through by hand."),
+    "mara_watch_paint": ("MARA", "I painted that stripe over seven scratches."),
+    "mara_watch_serial": ("MARA", "That’s how I knew. Before I read the number."),
+    "mara_watch_mic": ("MARA", "Give me a second.\nHe wasn’t supposed to hear that."),
+    "mara_watch_helm": ("MARA", "All right. I have the helm."),
+    "kit_watch_ask": ("KIT", "Mara?"),
+    "mara_watch_turn": ("MARA", "Back at the gate,\nI almost turned this ship around."),
+    "mara_watch_reverse": ("MARA", "Eighty-six people behind me.\nAnd my hand was on reverse."),
+    "kit_watch_reply": ("KIT", "I didn’t know that."),
+    "mara_watch_want": ("MARA", "If you’re offering me that link, I want it."),
+    "mara_watch_sister": ("MARA", "And if you let it go, I’m still your sister."),
+    "mara_watch_listen": ("MARA", "I can’t remember it for you. But I can listen."),
+    "mara_watch_stop": ("MARA", "One rule, Kit.\nIf either of us says stop, we stop."),
+    "mara_watch_seat": (
+        "MARA",
+        "First ferry at dawn, little brother.\nI saved you the window seat.",
+    ),
+    "kit_watch_view": ("KIT", "I’ll bring the coffee."),
     "kit_porch": (
         "KIT",
         "Dad used to flash the porch light like that\nwhen it was time to come home.",

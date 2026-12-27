@@ -104,7 +104,10 @@ def log(ui: "Interface") -> None:
         c.mono("TRANSMISSION INCOMPLETE", 302, 394, GOLD, 14, tracking=2)
     c.line((301, 443), (1160, 443), LINE)
     if a.captain_log:
-        c.mono("CAPTAIN’S LOG   /   MARIGOLD   /   86 PASSENGERS", 302, 479, GOLD, 14, tracking=2)
+        aboard = 74 if a.mission == CONVOY and not complete else 86
+        c.mono(
+            f"CAPTAIN’S LOG   /   MARIGOLD   /   {aboard} ABOARD", 302, 479, GOLD, 14, tracking=2
+        )
     else:
         c.mono(
             f"REWINDS   /   {a.progress.rewinds:02}      LIVES LOST   /   {a.progress.deaths:02}",
@@ -126,9 +129,10 @@ def choice(ui: "Interface") -> None:
     a.scene.background(a.page_time, mission=4)
     c.shade(172)
     c.heading("BEACON DOWN   /   MARIGOLD SAFE", "ONE LAST DECISION")
-    c.img(art("mara" if a.selection else "kit"), 1010, 295)
+    c.img(art("mara"), 1010, 295)
     c.text("The drive holds every flight you left behind.", 88, 232, 29)
     c.text("Who carries those memories home?", 88, 277, 29)
+    c.key(ui.key("focus"), 88, 335, "Ask Mara what she wants")
     ui.menu(82, 410, 379, 84)
     for i, (first, second) in enumerate(
         (

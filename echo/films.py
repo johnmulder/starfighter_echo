@@ -292,7 +292,7 @@ def _recovered(camera: Cinema, t: float, tracks: tuple[Track, ...]) -> None:
     c = camera.c
     camera.wreckage(t)
     _scope(c)
-    _, breach, reveal, _ = TIMES["recorder"]
+    _, breach, reveal = TIMES["recorder"][:3]
     c.mono("E–07   /   RECOVERED FLIGHT", 84, 118, TEAL, 16, tracking=2)
     endpoint = (400.0, 292.0)
     if len(tracks) > 1 and tracks[1].duration:

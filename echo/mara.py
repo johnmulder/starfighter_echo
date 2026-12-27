@@ -88,8 +88,10 @@ def entry(mission: int, progress: Progress) -> Entry:
         if ending == "burn":
             first = "I asked him to tell me about one flight. We’ve got time."
         else:
-            losses, _, answered = progress.memories.get(ending, [0, 0, 0])
-            if answered:
+            losses, _, answered = progress.memories.get(
+                ending, [progress.deaths, progress.rewinds, int(progress.answered)]
+            )
+            if answered and losses < 4:
                 first = "I remember asking him now. Nine. He was so little."
             elif losses:
                 first = "I felt him die. I asked him to sit with me until it passed."

@@ -86,6 +86,7 @@ class App:
         self.radio = Radio()
         self.coach = Coach()
         self.analysis_choice = ""
+        self.decision_selection = 0
         self.analysis_echoes: tuple[Track, ...] = ()
         self.academy = Academy(self)
         self.trials = TrialBoard(self)
@@ -467,6 +468,8 @@ class App:
         self.audio.stop()
         if self.parent == "play":
             self.launch(self.pending_echoes)
+        elif self.parent == "choice":
+            self.goto("choice", self.decision_selection)
         elif self.parent == "chapters":
             chapters = self.progress.chapters
             self.goto(
@@ -784,6 +787,10 @@ class App:
                 if self.best:
                     self.activate("Best replay")
                 return
+        if self.page == "choice" and action == "focus":
+            self.decision_selection = self.selection
+            self.start_story("ask", "choice")
+            return
         if self.page == "choice" and action == "pause":
             return
         if self.page == "story":

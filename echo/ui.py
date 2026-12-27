@@ -290,7 +290,7 @@ class Interface:
         if (
             (clip in ("home", "burn") and story.beat == 3)
             or (clip == "intro" and story.beat == 0)
-            or (clip == "blackout" and story.beat >= 2)
+            or (clip == "blackout" and 2 <= story.beat < 4)
         ):
             for i, (at, length) in enumerate(SIGNALS[clip]):
                 lit = a.settings.reduced or story.elapsed >= at
@@ -326,7 +326,7 @@ class Interface:
         a, c = self.a, self.c
         index = min(a.selection, len(a.progress.chapters) - 1)
         clip = a.progress.chapters[index]
-        t = {"intro": 2.8, "echo": 6.6, "home": 22.2}.get(clip, 2.1) + 1.25 * sin(
+        t = {"intro": 2.8, "echo": 6.6, "home": 22.2, "ask": 17.0}.get(clip, 2.1) + 1.25 * sin(
             a.page_time * 0.83
         )
         self.cinema.draw(clip, t)

@@ -282,8 +282,9 @@ class Progress:
             clips.append(m.clip)
             if m.clip == "fracture" and self.answered:
                 clips.append("nine")
-        clips.extend(ending for ending in ENDINGS if ending in self.endings)
         if self.endings:
+            clips.append("ask")
+            clips.extend(ending for ending in ENDINGS if ending in self.endings)
             clips.append("convoy")
         if self.rescue:
             clips.append("docking")

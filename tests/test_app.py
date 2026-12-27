@@ -487,7 +487,43 @@ def test_speech_follows_skips_and_leaves_the_beacon_unanswered(app: App) -> None
     app.advance(0.02)
     assert channel.get_sound() is app.audio.voices[SCRIPT["mara_relief"]]
     app.advance(10)
+    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_watch_early"]]
+    app.advance(app.story.duration - app.story.elapsed)
     assert not channel.get_busy()
+
+
+def test_private_channel_with_automatic_scenes_and_voice_off(app: App) -> None:
+    app.settings.story = False
+    app.settings.voice = 0
+    app.settings.bind(5, pg.K_w)
+    app.mix()
+    app.goto("choice", 1)
+    assert "ask" not in app.progress.chapters
+    tap(app, pg.K_w)
+    assert app.page == "story" and app.story.clip == "ask"
+    tap(app, pg.K_RIGHT)
+    assert app.story.line == SCRIPT["mara_watch_turn"]
+    assert not pg.mixer.Channel(_VOICE).get_busy() and not pg.mixer.music.get_busy()
+    app.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+    app.advance(30)
+    assert app.story.paused and app.story.beat == 1
+    app.event(pg.event.Event(pg.WINDOWFOCUSGAINED))
+    tap(app, pg.K_ESCAPE)
+    assert app.page == "choice" and app.selection == 1
+    assert not app.progress_path.exists() and not app.progress.endings
+
+
+def test_seeking_across_the_bridge_cut_restores_the_score(app: App) -> None:
+    app.start_story("blackout", "chapters")
+    for _ in range(4):
+        tap(app, pg.K_RIGHT)
+    assert not pg.mixer.music.get_busy()
+    assert app.story.line == SCRIPT["mara_watch_cabin"]
+    tap(app, pg.K_LEFT)
+    assert pg.mixer.music.get_busy()
+    assert app.story.line == SCRIPT["kit_switch"]
+    tap(app, pg.K_ESCAPE)
+    assert not pg.mixer.music.get_busy()
 
 
 def test_retry_and_flight_calls_share_one_reserved_channel(app: App) -> None:

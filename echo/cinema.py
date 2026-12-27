@@ -33,7 +33,7 @@ from .graphics import (
 from .scene import ghost
 from .sim import HZ, RELAYS, SYNC, Track
 from .skies import sky
-from .story import PROLOGUE, SIGNALS, TIMES, UNLOCK
+from .story import BRIDGE_START, PROLOGUE, SIGNALS, TIMES, UNLOCK
 
 # Projected nozzle positions for the nine offline-rendered bank angles.
 JETS = (
@@ -481,7 +481,7 @@ class Cinema:
             c.line((x, y), (x + dx, y + dy), tint(ORANGE, 0.1 + start))
 
     def home(self, t: float, tracks: tuple[Track, ...]) -> None:
-        _, replay, wreck, _, dawn, _ = TIMES["home"]
+        _, replay, wreck, _, dawn = TIMES["home"][:5]
         if t < replay:
             self.background(t)
             self.carrier(t, 223, blast=max(0.01, t))
@@ -514,6 +514,15 @@ class Cinema:
         deaths: int = 0,
         rewinds: int = 0,
     ) -> None:
+        times = TIMES[clip]
+        if clip in BRIDGE_START and elapsed >= times[BRIDGE_START[clip]]:
+            from . import bridge
+
+            i = min(len(times) - 2, bisect_right(times, elapsed) - 1)
+            bridge.draw(
+                self, clip, i - BRIDGE_START[clip], elapsed - times[i], times[i + 1] - times[i]
+            )
+            return
         if clip not in STILLS:
             from .films import STILLS as film_stills
             from .films import draw_film

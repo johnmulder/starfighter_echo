@@ -104,12 +104,25 @@ def test_campaign_from_fresh_profile_through_both_endings(tmp_path: Path) -> Non
         app.draw()
         for _ in range(app.options().index(ENDINGS[ending])):
             tap(app, pg.K_DOWN)
+        before = app.progress_path.read_bytes()
+        tick = app.game.tick
+        tap(app, pg.K_x)
+        assert app.page == "story" and app.story.clip == "ask"
+        app.advance(app.story.duration - 1)
+        assert app.story.line == SCRIPT["mara_watch_sister"]
+        app.advance(1)
+        assert app.page == "choice" and app.options()[app.selection] == ENDINGS[ending]
+        assert app.game.tick == tick and app.progress_path.read_bytes() == before
         tap(app, pg.K_z)
         assert app.page == "story" and app.story.clip == ending
         assert app.story.tracks == (app.game.track, *app.game.echoes)
         memories[ending] = (app.story.tracks, app.progress.deaths, app.progress.rewinds)
         if ending == "keep":
             assert not app.record and app.story.lines[2] == "mara_remember"
+        assert app.story.lines[4] == (
+            "mara_watch_stop" if ending == "keep" else "mara_watch_listen"
+        )
+        assert app.story.lines[-2:] == ("mara_watch_seat", "kit_watch_view")
         app.draw()
         tap(app, pg.K_ESCAPE)
         assert app.page == "won" and app.progress.cleared == 5
@@ -118,6 +131,12 @@ def test_campaign_from_fresh_profile_through_both_endings(tmp_path: Path) -> Non
         assert app.page == "title"
     gallery = App(tmp_path)
     assert set(gallery.progress.endings) == set(ENDINGS)
+    gallery.activate("Story scenes")
+    gallery.selection = gallery.options().index("What Mara wants")
+    tap(gallery, pg.K_z)
+    assert gallery.page == "story" and gallery.story.clip == "ask"
+    tap(gallery, pg.K_ESCAPE)
+    assert gallery.page == "chapters" and gallery.options()[gallery.selection] == "What Mara wants"
     assert memories["burn"] != memories["keep"]
     for clip, saved in memories.items():
         gallery.start_story(clip, "chapters")
@@ -266,6 +285,7 @@ def test_dialogue_only_recalls_events_the_pilot_experienced(tmp_path: Path) -> N
         app.progress.answered = answered
         app.start_story("keep", "won")
         assert app.story.lines[2] == line
+        assert app.story.lines[4:] == ("mara_watch_stop", "mara_watch_seat", "kit_watch_view")
 
 
 @pytest.mark.parametrize(

@@ -30,6 +30,8 @@ def test_log_reveals_only_observed_events(mission: int) -> None:
 
 def test_shared_memories_and_rescue_have_separate_histories(tmp_path: Path) -> None:
     p = Progress(cleared=5, deaths=8, endings=["keep"], answered=True, rescue="keep")
+    assert "felt him die" in entry(4, p).lines[2]
+    p.memories["keep"] = [0, 4, 0]
     assert "radio" in entry(4, p).lines[2]
     p.memories["keep"] = [2, 4, 0]
     assert "felt him die" in entry(4, p).lines[2]
