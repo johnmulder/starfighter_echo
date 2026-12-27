@@ -173,6 +173,9 @@ def _summary(ui: "Interface", g: Watch) -> None:
     elif g.stars:
         c.text("Earn two stars with no misses. For three, also finish with", 508, 495, 18, DIM)
         c.text("at least 35% on every circuit.", 508, 524, 18, DIM)
+        if line := a.chair.transmission():
+            c.mono(line[0], 508, 582, TEAL if line[0] == "SOL" else GOLD, 15)
+            c.text(line[1], 577, 582, 20, WHITE, max_w=620)
     _menu_footer(ui, "Resume" if paused else "Watch list")
 
 
@@ -182,8 +185,14 @@ def _live(ui: "Interface", g: Watch) -> None:
     c.mono(
         "RADIO JAMMED" if jammed else "RADIO OPEN", 1224, 383, GOLD if jammed else DIM, 14, "right"
     )
-    c.mono("CAPT  /  MARA", 56, 383, GOLD, 14)
-    c.text(g.spec.objective, 237, 383, 20, WHITE)
+    line = ui.a.chair.transmission()
+    if line:
+        sol = line[0] == "SOL"
+        c.mono("SOL  /  ENGINEER" if sol else "MARA  /  CAPT", 56, 383, TEAL if sol else GOLD, 14)
+        c.text(line[1].replace("\n", " "), 237, 383, 20, WHITE, max_w=824)
+    else:
+        c.mono("OBJECTIVE", 56, 383, DIM, 14, tracking=2)
+        c.text(g.spec.objective, 237, 383, 20, WHITE)
     c.line((54, 410), (1226, 410), LINE)
     if g.signal:
         _lamp(ui, g)
@@ -200,7 +209,7 @@ def _live(ui: "Interface", g: Watch) -> None:
         if selected:
             c.box(x, 519, 6, 107, TEAL)
         c.text(name.upper(), x + 19, 545, 19, WHITE if selected else DIM, "display")
-        c.mono(f"{pct}%", x + 359, 545, color, 20, "right")
+        c.mono(f"{pct}%" if pct else "<1%", x + 359, 545, color, 20, "right")
         for j in range(34):
             c.box(x + 20 + 10 * j, 568, 8, 16, color if pct * 34 >= (j + 1) * 100 else LINE)
         standby = g.assignment and g.assignment.order.circuit == i and g.tick < 48 * HZ
@@ -290,7 +299,7 @@ def _lamp(ui: "Interface", g: Watch) -> None:
     else:
         at = BLACKOUT_PULSES[g.pulses][0]
         action = "Hold" if g.pulses == 2 else "Tap"
-        wait = (at - TOLERANCE - g.tick) * 3 / HZ
+        wait = (max(at - TOLERANCE, g.lit_until) - g.tick) * 3 / HZ
         label = action + (" now" if wait <= 0 else f" in {ceil(wait * 10) / 10:.1f} s")
     c.mono("BOW LAMP   /   SLOW TIME", 55, 440, GOLD, 15)
     c.text(ui.key("focus") + "   " + label, 55, 477, 25, WHITE, "display", max_w=424)

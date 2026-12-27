@@ -26,7 +26,8 @@ class Order(NamedTuple):
 class Assignment(NamedTuple):
     title: str
     order: Order
-    line: str
+    command: str
+    reply: str
     result: str
 
 
@@ -49,12 +50,14 @@ WATCHES = (
             Assignment(
                 "Search for Kit",
                 Order(30, 36, COMMS, 36, "Sweep the flight channel", True),
+                "mara_chair_listen",
                 "sol_search",
                 "You heard Kit’s engine before you saw his light.",
             ),
             Assignment(
                 "Seal the cabins",
                 Order(30, 36, EMERGENCY, 36, "Close the inner doors", True),
+                "mara_chair_inside",
                 "sol_doors",
                 "Sol sat with the children until the deck stopped shaking.",
             ),
@@ -77,12 +80,14 @@ WATCHES = (
             Assignment(
                 "Open the lines",
                 Order(30, 36, COMMS, 40, "Connect the passenger line", True),
+                "mara_chair_phone",
                 "sol_calls",
                 "The first call was a little boy asking after his dog.",
             ),
             Assignment(
                 "Keep a reserve",
                 Order(30, 36, EMERGENCY, 40, "Feed the backup lights", True),
+                "mara_chair_aisle",
                 "sol_reserve",
                 "The aisle lights stayed on. You took messages by hand.",
             ),
@@ -90,7 +95,7 @@ WATCHES = (
         (
             Order(1, 5, NAV, 22, "Fix the last visible star"),
             Order(5, 10, EMERGENCY, 34, "Divert power to the bow", True),
-            Order(17, 22, COMMS, 30, "Patch the radio through"),
+            Order(17, 22, COMMS, 30, "Report the safe channel"),
             Order(23, 28, NAV, 25, "Correct for drift"),
             Order(36, 41, EMERGENCY, 30, "Restart cabin lights"),
             Order(42, 47, NAV, 28, "Hold Kit’s bearing"),
@@ -107,12 +112,14 @@ WATCHES = (
             Assignment(
                 "Send Sol to the winch",
                 Order(30, 35, EMERGENCY, 38, "Rig a second winch", True),
+                "mara_chair_rope",
                 "sol_winch",
                 "Sol caught the line. Her niece was first through the seal.",
             ),
             Assignment(
                 "Stay with the families",
                 Order(30, 35, COMMS, 26, "Link the waiting families", True),
+                "mara_chair_name",
                 "sol_family",
                 "Twelve voices came through. Sol knew the laugh on the end.",
             ),
@@ -190,7 +197,7 @@ class Watch:
 
     @property
     def docked(self) -> bool:
-        return self.index == 2 and self.next_order is None and self.status != "lost"
+        return self.index == 2 and self.next_order is None
 
     @property
     def stars(self) -> int:

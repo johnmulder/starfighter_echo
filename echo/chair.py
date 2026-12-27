@@ -4,14 +4,29 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .dialogue import SCRIPT
 from .sim import HZ
-from .watch import WATCHES, Watch
+from .watch import DECISION, WATCHES, Watch
 
 if TYPE_CHECKING:
     from .app import App
 
 TITLE = "The Captain’s Chair"
 PAGES = ("chair", "watch", "assignment", "watch_pause", "watch_result")
+
+# Ship seconds, including a slower stretch at the lamp. Only the internal
+# intercom works while the jammer blocks Kit's radio.
+TRANSMISSIONS = (
+    ((0, 4, "sol_online"), (5, 9, "sol_count")),
+    ((0, 4, "mara_watch_cabin"), (4, 8, "sol_dark"), (8, 11, "sol_light"), (17, 21, "mara_back")),
+    ((0, 4, "sol_launch"), (6, 10, "mara_cv_inbound"), (54, 58, "mara_cv_dock")),
+)
+DEBRIEFS = (
+    ("sol_safe", "mara_chair_seat"),
+    ("mara_watch_soda",),
+    ("sol_dock", "mara_chair_home"),
+)
+LINE_TIME = 4.5
 
 
 def records(path: Path) -> list[int]:
@@ -35,6 +50,7 @@ class Chair:
         self.path = app.folder / "bridge.json"
         self.bests = records(self.path)
         self.game = Watch(min(len(self.bests), len(WATCHES) - 1))
+        self.reply_at = 0
         self.rearm = False
 
     def open(self, index: int | None = None) -> None:
@@ -44,9 +60,29 @@ class Chair:
     def launch(self, index: int) -> None:
         a = self.app
         self.game = Watch(index)
+        self.reply_at = 0
         self.rearm = False
         a.goto("watch")
         a.audio.start_bridge()
+
+    def transmission(self) -> tuple[str, str] | None:
+        a, g = self.app, self.game
+        if not a.settings.story:
+            return None
+        if a.page == "watch_result" and g.stars:
+            lines = DEBRIEFS[g.index]
+            beat = int(a.page_time / LINE_TIME)
+            return SCRIPT[lines[beat]] if beat < len(lines) else None
+        if a.page == "watch":
+            if path := g.assignment:
+                if g.tick < DECISION + LINE_TIME * HZ:
+                    return SCRIPT[path.command]
+                if self.reply_at and self.reply_at <= g.tick < self.reply_at + LINE_TIME * HZ:
+                    return SCRIPT[path.reply]
+            for start, end, name in TRANSMISSIONS[g.index]:
+                if start * HZ <= g.tick < end * HZ:
+                    return SCRIPT[name]
+        return None
 
     def options(self) -> tuple[str, ...]:
         page = self.app.page
@@ -71,15 +107,14 @@ class Chair:
             return
         if g.index == len(self.bests):
             self.bests.append(0)
-        if self.bests[g.index] < g.stars:
-            self.bests[g.index] = g.stars
-            try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(self.bests))
-                tmp.replace(self.path)
-            except OSError:
-                a.problem = "Could not save bridge progress."
+        self.bests[g.index] = max(self.bests[g.index], g.stars)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.bests))
+            tmp.replace(self.path)
+        except OSError:
+            a.problem = "Could not save bridge progress."
 
     def pause(self) -> None:
         self.app.audio.pause(True)
@@ -100,7 +135,11 @@ class Chair:
                 g.selected = (g.selected + (1 if action == "right" else -1)) % 3
                 a.audio.ui()
             elif action == "fire" and g.active:
-                a.audio.cue("unlock" if g.issue() else "warning", 240 + 400 * g.selected, 0.55)
+                order = g.active
+                issued = g.issue()
+                if issued and g.assignment and order == g.assignment.order:
+                    self.reply_at = max(g.tick, DECISION + round(LINE_TIME * HZ))
+                a.audio.cue("unlock" if issued else "warning", 240 + 400 * g.selected, 0.55)
             elif action == "focus" and g.flash():
                 a.audio.cue("relay" if g.holding else "ui", 640, 0.85)
             return True

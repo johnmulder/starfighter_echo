@@ -6,8 +6,9 @@ import pygame as pg
 import pytest
 
 from echo.app import App
+from echo.chair import LINE_TIME
 from echo.controls import Settings
-from echo.dialogue import SCRIPT
+from echo.dialogue import BRIDGE_LINES, SCRIPT
 from echo.graphics import SIZE, px
 from echo.radio import call_ticks
 from echo.replay import Replay
@@ -436,7 +437,7 @@ def test_ending_stops_at_the_blast_even_with_a_longer_echo(app: App) -> None:
 def test_every_caption_has_a_recording_that_fits(app: App) -> None:
     voices = app.audio.voices
     assert len(voices) == len(SCRIPT) and voices.keys() == set(SCRIPT.values())
-    limits = {}
+    limits = dict.fromkeys(BRIDGE_LINES.values(), LINE_TIME)
     for clip, lines in LINES.items():
         times = TIMES[clip]
         assert len(times) == len(lines) + 1 and times[0] == 0

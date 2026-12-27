@@ -645,6 +645,8 @@ class App:
                     break
             if self.page == "play" and self.settings.story and radio:
                 self.audio.say(self.radio.message(self.game))
+        if self.page in ("watch", "watch_result"):
+            self.audio.say(self.chair.transmission())
         self.audio.update(dt)
 
     def event(self, e: pg.event.Event) -> None:

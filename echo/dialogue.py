@@ -1,6 +1,31 @@
 """The playable dialogue script. Each key names its performance in assets/voices."""
 
+BRIDGE_LINES = {
+    "sol_online": ("SOL", "Sol here. You’ve got one generator, Captain."),
+    "sol_count": ("SOL", "Eighty-six aboard. I counted twice."),
+    "sol_search": ("SOL", "I’ll keep listening for him."),
+    "sol_doors": ("SOL", "Inner doors shut. I’m staying with them."),
+    "sol_dark": ("SOL", "Radio’s gone. The bow lamp still works."),
+    "sol_light": ("SOL", "Two short. Then hold the third."),
+    "sol_calls": ("SOL", "They can hear you again, Captain."),
+    "sol_reserve": ("SOL", "Spare power’s on emergency."),
+    "sol_launch": ("SOL", "Twelve on the launch. My niece is on it."),
+    "sol_winch": ("SOL", "I’ve got the winch. Bring her in."),
+    "sol_family": ("SOL", "I’ll stay on the line with the families."),
+    "sol_dock": ("SOL", "She’s here. All twelve are here."),
+    "sol_safe": ("SOL", "We’re through. You can put that pencil down."),
+    "mara_chair_listen": ("MARA", "Find my brother. Even if it’s just his engine."),
+    "mara_chair_inside": ("MARA", "Seal the inner doors. Stay with them."),
+    "mara_chair_phone": ("MARA", "Open the lines. Let them call home."),
+    "mara_chair_aisle": ("MARA", "Keep the lights on. I’ll take messages."),
+    "mara_chair_name": ("MARA", "She’ll hear your voice. Keep talking to her."),
+    "mara_chair_rope": ("MARA", "Take the winch. I’ll bring her to you."),
+    "mara_chair_home": ("MARA", "Eighty-six. Count them again, just for me."),
+    "mara_chair_seat": ("MARA", "Save me a seat at breakfast, will you?"),
+}
+
 SCRIPT = {
+    **BRIDGE_LINES,
     "mara_watch_dawn": ("MARA", "I’ve put in for the dawn run again."),
     "mara_watch_early": ("MARA", "Yes, I know what I said\nabout getting up at four."),
     "mara_watch_cabin": ("MARA", "Cut the cabin lights.\nGive me everything on the bow."),

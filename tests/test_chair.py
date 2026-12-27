@@ -7,9 +7,11 @@ import pytest
 
 from echo.app import App
 from echo.campaign import Progress
-from echo.chair import TITLE, records
+from echo.chair import DEBRIEFS, LINE_TIME, TITLE, TRANSMISSIONS, records
 from echo.controls import ACTIONS
+from echo.dialogue import BRIDGE_LINES, SCRIPT
 from echo.sim import HZ, LIMIT
+from echo.sound import _VOICE
 from echo.watch import WATCHES
 from tests.test_academy import choose
 from tests.test_app import key, tap
@@ -36,6 +38,8 @@ def run(a: App, choice: int, fps: int, until: int = LIMIT, skip: int = -1) -> No
             if choice:
                 press(a, "down")
             press(a, "fire")
+            if a.settings.story:
+                assert a.chair.transmission() == SCRIPT[g.spec.paths[choice].command]
         if g.tick >= until or a.page != "watch":
             return
         if last != g.tick:
@@ -74,6 +78,12 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
         assert g.pulses == (3 if index == 1 else 0)
         assert g.tick == LIMIT and g.docked == (index == 2)
         assert a.chair.bests == [3] * (index + 1)
+        if a.settings.story:
+            for line in DEBRIEFS[index]:
+                assert a.chair.transmission() == SCRIPT[line]
+                a.draw()
+                a.advance(LINE_TIME)
+        assert a.chair.transmission() is None
         if index != 2:
             press(a, "fire")
     press(a, "pause")
@@ -178,3 +188,52 @@ def test_docking_panel_tracks_power_and_alignment(tmp_path: Path) -> None:
     a.draw()
     a.advance(4)
     assert a.chair.game.status == "lost" and not a.chair.game.docked
+
+
+def test_crew_recordings_and_intercom_timing(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    heard = set()
+    for i, cues in enumerate(TRANSMISSIONS):
+        for start, end, stem in cues:
+            # Even without the slowdown at the lamp, leave room for the next cue.
+            assert a.audio.voices[SCRIPT[stem]].get_length() + 0.2 < end - start
+            heard.add(stem)
+        heard.update(DEBRIEFS[i])
+        for path in WATCHES[i].paths:
+            heard.update((path.command, path.reply))
+    assert set(BRIDGE_LINES) <= heard
+    choose(a, TITLE)
+    press(a, "fire")
+    a.advance(0.1)
+    channel = pg.mixer.Channel(_VOICE)
+    assert channel.get_sound() is a.audio.voices[SCRIPT["sol_online"]]
+    press(a, "pause")
+    choose(a, "Watch list")
+    assert not channel.get_busy()
+    a.settings.voice = 0
+    a.mix()
+    press(a, "fire")
+    a.advance(0.1)
+    assert not channel.get_busy() and a.chair.transmission() == SCRIPT["sol_online"]
+
+
+def test_sol_waits_for_the_order_and_never_confirms_a_miss(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    choose(a, TITLE)
+    for attempt in range(2):
+        press(a, "fire")
+        run(a, 0, 60, until=33 * HZ, skip=32 * HZ)
+        assert a.chair.transmission() is None
+        if not attempt:
+            a.advance(4)
+            assert a.page == "watch_result" and a.chair.transmission() is None
+            choose(a, "Watch list")
+    press(a, "fire")
+    a.advance(0.1)
+    assert a.chair.transmission() == SCRIPT["sol_search"]
+    press(a, "pause")
+    a.advance(5)
+    press(a, "pause")
+    assert a.chair.transmission() == SCRIPT["sol_search"]
+    a.advance(LINE_TIME)
+    assert a.chair.transmission() is None
