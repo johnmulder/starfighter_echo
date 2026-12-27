@@ -12,6 +12,9 @@ from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, 
 from .sim import HZ, Game
 from .survival import Survival, draw_survival
 from .tactics import BAR, CHART, ROWS, SPEED_LABELS, Tactics
+from .telemetry import trial_finish
+from .trial_art import draw_trial
+from .trials import Trial
 
 if TYPE_CHECKING:
     from .ui import Interface
@@ -23,7 +26,13 @@ _PANEL = (11, 26, 42)
 def _mission(g: Game) -> str:
     if isinstance(g, Survival):
         return f"SURVIVAL  /  SECTOR {g.sector:02}"
+    if isinstance(g, Trial):
+        return f"TRIAL {g.index + 1:02}  /  {g.spec.name.upper()}"
     return ROUTES[g.mission].name.upper()
+
+
+def _loss(g: Game) -> str:
+    return trial_finish(g) if isinstance(g, Trial) else _cause(g)[0]
 
 
 def _clock(t: Tactics) -> str:
@@ -89,10 +98,12 @@ def _field(ui: "Interface", t: Tactics, *, detail: bool = False) -> None:
     state = "PLAYING" if a.playing else "PAUSED"
     c.mono(f"{mode}   /   {state}   {SPEED_LABELS[t.speed]}", 71, 31, TEAL, 15)
     ship = "ALL SHIPS" if a.solo < 0 else "PILOT" if not a.solo else f"ECHO {a.solo}"
-    label = _cause(g)[0] if ended else ship
+    label = _loss(g) if ended else ship
     color = GOLD if ended else WHITE if a.solo < 0 else ECHO[a.solo]
     c.text(label.upper(), 640, 30, 23, color, "display", "center", max_w=336)
-    if isinstance(g, Convoy):
+    if isinstance(g, Trial):
+        c.mono(f"TRIAL {g.index + 1:02}", 904, 31, GOLD, 14, "center")
+    elif isinstance(g, Convoy):
         c.mono(f"HULL {g.hull}/{g.max_hull}", 904, 31, GOLD, 14, "center")
     elif reference and a.solo in (-1, 0):
         c.mono(f"PB {reference.duration / HZ:.2f} s", 904, 31, GOLD, 14, "center")
@@ -104,7 +115,8 @@ def _events(c: Canvas, t: Tactics) -> None:
     scale = (end - x0) / t.duration
     c.box(40, 484, 1200, 148, _PANEL)
     objective = "DEFENSE" if isinstance(t.pb.game, Convoy) else "RELAYS"
-    for lane, name in enumerate(("THREATS", "DAMAGE", objective)):
+    action = "VOLLEYS" if isinstance(t.pb.game, Trial) else "DAMAGE"
+    for lane, name in enumerate(("THREATS", action, objective)):
         y = ROWS[lane]
         c.mono(name, 58, y, _COLORS[lane], 14, tracking=2)
         c.box(x0, y - 9, end - x0, 18, DARK)
@@ -140,8 +152,11 @@ def _timeline(ui: "Interface", t: Tactics) -> None:
     field = pg.transform.smoothscale(c.screen, px(704, 396))
     c.screen.fill(DARK)
     c.stripes(42, 34, ORANGE, h=14)
+    heading = _mission(g)
+    if not isinstance(g, Trial):
+        heading += f"   /   {DIFFICULTIES[g.difficulty].upper()}"
     c.mono(
-        f"TIMELINE   /   {_mission(g)}   /   {DIFFICULTIES[g.difficulty].upper()}",
+        f"TIMELINE   /   {heading}",
         78,
         34,
         TEAL,
@@ -155,6 +170,12 @@ def _timeline(ui: "Interface", t: Tactics) -> None:
     c.box(43, 433, 702, 29, _PANEL)
     if isinstance(g, Survival):
         metrics = (f"WAVE {g.wave}", f"KILLS {g.kills}", f"SHIELDS {g.shields}")
+    elif isinstance(g, Trial):
+        metrics = (
+            f"WAVE {g.phase + 1}/{len(g.spec.waves)}",
+            f"SYNC {g.sync / HZ:.3f} s",
+            f"AMMO {g.ammo}/{g.spec.ammo}" if g.spec.ammo else f"VOLLEYS {g.volleys}",
+        )
     elif isinstance(g, Convoy):
         active = sum(g.tick < tr.duration for tr in g.echoes)
         metrics = (
@@ -186,17 +207,23 @@ def _timeline(ui: "Interface", t: Tactics) -> None:
     c.text(note, 784, 163, 17, DIM, max_w=450)
     c.line((784, 185), (1232, 185), LINE)
     ui.menu(773, 216, 466, 45)
-    hint = (
-        "Jump between events or click a marker below.",
-        "Cycle through normal, half and quarter speed.",
-        "Trace the pilot and each recording together.",
-        "Watch two successful approaches side by side."
-        if t.pb.replay.outcome == "won"
-        else "Watch the end of this flight at half speed.",
-        "Practice from here. Scores and recordings stay intact.",
-    )[a.selection]
-    if a.selection == 4 and g.outcome != "flying":
-        hint = "Practice begins one tick before the flight ended."
+    choice = t.options()[a.selection]
+    if choice == "Take control":
+        hint = (
+            "Practice from here. Scores and recordings stay intact."
+            if g.outcome == "flying"
+            else "Practice begins one tick before the flight ended."
+        )
+    elif choice == "Squadron paths":
+        hint = "Trace the pilot and each recording together."
+    elif choice == "Compare clears":
+        hint = "Watch two successful approaches side by side."
+    elif choice == "Last 3 seconds":
+        hint = "Watch the end of this flight at half speed."
+    elif choice.startswith("Speed"):
+        hint = "Cycle through normal, half and quarter speed."
+    else:
+        hint = "Jump between events or click a marker below."
     c.text(t.message or hint, 784, 439, 18, GOLD if t.message else DIM, max_w=449)
     _events(c, t)
     _keys(
@@ -215,7 +242,9 @@ def _practice(ui: "Interface", t: Tactics, g: Game) -> None:
     a, c = ui.a, ui.c
     a.scene.flight(g)
     if a.page == "takeover":
-        if isinstance(g, Convoy):
+        if isinstance(g, Trial):
+            draw_trial(ui, g)
+        elif isinstance(g, Convoy):
             escort_art.draw_convoy(ui, g)
         elif isinstance(g, Survival):
             draw_survival(ui, g)
@@ -226,9 +255,9 @@ def _practice(ui: "Interface", t: Tactics, g: Game) -> None:
         else:
             ui.hud(g)
         return
-    c.shade(210)
+    c.shade(230 if isinstance(g, Trial) else 210)
     won = g.outcome in ("won", "sector")
-    title = "PAUSED" if g.outcome == "flying" else "PRACTICE CLEAR" if won else _cause(g)[0].upper()
+    title = "PAUSED" if g.outcome == "flying" else "PRACTICE CLEAR" if won else _loss(g).upper()
     c.heading(f"TAKEOVER   /   {_mission(g)}", title, 91, 101)
     c.text(
         "Practice only. Your original flight, records and campaign are unchanged.", 91, 212, 21, DIM
@@ -240,7 +269,9 @@ def _practice(ui: "Interface", t: Tactics, g: Game) -> None:
         x = 649 + i * 288
         c.mono(name, x, 315, TEAL, 15, tracking=2)
         c.text(f"{tick / HZ:06.3f} s", x, 374, 42, WHITE, "display")
-    if t.message:
+    if isinstance(g, Trial) and not won and g.outcome != "flying":
+        c.text(g.reason, 650, 450, 20, GOLD, max_w=543)
+    elif t.message:
         c.text(t.message, 650, 450, 20, GOLD, max_w=543)
     ui.footer(True)
 

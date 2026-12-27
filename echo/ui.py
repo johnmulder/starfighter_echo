@@ -30,6 +30,8 @@ from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
 from .survival import Survival, clock, draw_survival
 from .title import title
+from .trial_art import draw_trial
+from .trials import Trial
 
 if TYPE_CHECKING:
     from .app import App
@@ -58,6 +60,8 @@ class Interface:
             arena.draw(self)
         elif page in PAGES:
             school.draw(self)
+        elif page in ("trials", "trial_result"):
+            a.trials.draw(self)
         elif page == "analysis":
             draw_analysis(self)
         elif page == "title":
@@ -75,6 +79,9 @@ class Interface:
         elif page == "play":
             if a.academy.drill:
                 draw_drill(self, a.academy.drill)
+            elif isinstance(a.game, Trial):
+                a.scene.flight(a.game)
+                draw_trial(self, a.game)
             elif isinstance(a.game, Survival):
                 a.scene.flight(a.game)
                 draw_survival(self, a.game)
@@ -130,6 +137,10 @@ class Interface:
                 if a.challenges.mode:
                     c.text("Rewind is disabled during challenges.", 624, 498, 19, GOLD)
                     c.text("Restarting or leaving forfeits this run.", 624, 530, 19, DIM)
+                elif isinstance(a.game, Trial):
+                    c.mono(a.game.spec.name.upper(), 624, 498, TEAL, 15)
+                    c.text(a.game.spec.goal, 624, 530, 19, max_w=565)
+                    c.text("Resetting or leaving clears your formation.", 624, 566, 18, DIM)
                 self.footer()
             elif page == "end":
                 c.heading(ROUTES[a.mission].name.upper(), "END SORTIE?", 370, 201)
@@ -219,6 +230,8 @@ class Interface:
             c.mono("LESSONS   /   SIMULATOR   /   PLAYTESTS", 1204, 664, TEAL, 14, "right")
         elif a.options()[a.selection] == "Challenges":
             c.mono("DAILY   /   BOSS RUSH   /   SURVIVAL", 1204, 664, TEAL, 14, "right")
+        elif a.options()[a.selection] == "Echo Trials":
+            c.mono("12 TACTICAL PUZZLES   /   UNLIMITED RETRIES", 1204, 664, TEAL, 14, "right")
         elif a.best:
             tag = "ORIGINAL RULES" if a.best.legacy else "BEST CLEAR"
             c.mono("SPLIT GATE   /   " + tag, 1001, 665, TEAL, 13, "right")

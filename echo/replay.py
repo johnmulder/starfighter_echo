@@ -6,13 +6,15 @@ import zlib
 from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 from shutil import copyfile
 from typing import Any
 
 from .convoy import CONVOY, Convoy
-from .sim import HZ, LIMIT, MISSION_IDS, OPEN, Game, Input, Launch, Pose, Track
+from .sim import CADENCE, HZ, LIMIT, MISSION_IDS, OPEN, SEED, Game, Input, Launch, Pose, Track
 from .survival import SectorStart, Survival
+from .trials import TRIAL_BASE, TRIALS, Trial
 
 MAX_BYTES = 8 * 1024 * 1024
 RULES = 3
@@ -22,6 +24,9 @@ MISSIONS = {
     for mission, key in enumerate(MISSION_IDS)
 }
 MISSIONS["convoy-3"] = (CONVOY, 3)
+for i in range(len(TRIALS)):
+    MISSIONS[f"trial-{i + 1:02}-3"] = (TRIAL_BASE + i, 3)
+_IDS = {key: name for name, key in MISSIONS.items()}
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,8 @@ class Replay:
             return Survival.from_start(self.difficulty, self.echoes, self.sector)
         if self.mission == CONVOY:
             return Convoy(self.echoes, seed=self.seed, difficulty=self.difficulty)
+        if self.mission >= TRIAL_BASE:
+            return Trial(self.mission - TRIAL_BASE, self.echoes)
         return Game(
             self.echoes,
             self.seed,
@@ -91,9 +98,8 @@ class Replay:
     def save(self, path: Path, *, previous: "Replay | None" = None) -> None:
         if self.outcome != "won" or self.sector is not None:
             raise ValueError("only clears can be saved")
-        name = "convoy" if self.mission == CONVOY else MISSION_IDS[self.mission].removesuffix("-1")
         data = {
-            "mission": f"{name}-{self.version}",
+            "mission": _IDS[self.mission, self.version],
             "difficulty": self.difficulty,
             "seed": self.seed,
             "inputs": self.inputs,
@@ -133,10 +139,19 @@ class Replay:
             difficulty = (
                 data.get("difficulty", 1) if version == 1 and mission == 0 else data["difficulty"]
             )
-            if (
-                type(difficulty) is not int
-                or difficulty not in range(3)
-                or not OPEN < len(data["inputs"]) <= LIMIT
+            if type(difficulty) is not int or difficulty not in range(3):
+                return None
+            if mission >= TRIAL_BASE:
+                spec = TRIALS[mission - TRIAL_BASE]
+                if (
+                    difficulty != 1
+                    or data["seed"] != SEED
+                    or not 1 <= len(data["inputs"]) <= spec.limit
+                    or len(data["echoes"]) > spec.slots
+                ):
+                    return None
+            elif (
+                not OPEN < len(data["inputs"]) <= LIMIT
                 or (convoy and len(data["inputs"]) != LIMIT)
                 or not (0 if convoy else 1) <= len(data["echoes"]) <= 3
             ):
@@ -147,7 +162,7 @@ class Replay:
                     return None
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
-            tracks = tuple(_read_track(item, convoy) for item in data["echoes"])
+            tracks = tuple(_read_track(item, mission) for item in data["echoes"])
             replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty, version)
             # Check the outcome before allowing an imported recording into attract mode.
             game = replay._start()
@@ -172,15 +187,24 @@ class Replay:
             return None
 
 
-def _read_track(data: dict[str, Any], convoy: bool) -> Track:
+def _read_track(data: dict[str, Any], mission: int) -> Track:
     if not 1 <= len(data["poses"]) <= LIMIT:
         raise ValueError("bad duration")
     cause = data.get("cause", "")
-    causes = (
-        ("hit", "rewind", "convoy")
-        if convoy
-        else ("", "hit", "beam", "strike", "rewind", "timeout")
-    )
+    convoy = mission == CONVOY
+    causes: tuple[str, ...] = ("", "hit", "beam", "strike", "rewind", "timeout")
+    if convoy:
+        causes = ("hit", "rewind", "convoy")
+    elif mission >= TRIAL_BASE:
+        causes = ("hit", "rewind", "timeout")
+        spec = TRIALS[mission - TRIAL_BASE]
+        if len(data["poses"]) > spec.limit or data["hits"]:
+            raise ValueError("invalid trial recording")
+        ticks = sorted(map(int, data["volleys"]))
+        if (spec.ammo and len(ticks) > spec.ammo) or any(
+            b - a < CADENCE for a, b in pairwise(ticks)
+        ):
+            raise ValueError("invalid trial fire rate or ammunition")
     if cause not in causes:
         raise ValueError("invalid recording outcome")
     track = Track(cause=cause)

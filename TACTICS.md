@@ -20,6 +20,11 @@ timeline, then **R** to take control.
   form intervals. Event jumps visit interval starts and group simultaneous
   markers. The display shows the latest event and the next one.
 
+In [Echo Trials](TRIALS.md), open a solution or recent attempt with **R**.
+The timeline shows target activity, wave results and fuse power. Choose
+**Take control** to try another route. Squadron paths and comparison are
+unavailable for these puzzles.
+
 ## Squadron paths
 
 From **Flight analysis**, preview the exact slots a save, discard or replacement

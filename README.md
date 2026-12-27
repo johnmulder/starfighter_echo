@@ -83,6 +83,12 @@ Scenes advance automatically. **Z** or **Right** advances a line, **Left** repea
 
 In **Settings**, turn off **Story scenes** to skip automatic scenes and radio dialogue. For captions alone, leave scenes on and set **Voice** to **0%**. **Reduced motion** stills flybys, simplifies scenes and skips the victory camera move. You can also adjust shake, flashes and trails separately.
 
+## Echo Trials
+
+Select **Echo Trials** from the title screen. Use the arrows to choose any of [12 tactical puzzles](TRIALS.md), **X** for a hint and **Z** to fly. Watch the countdowns and keep every target in a wave lit together. Hold **R** to end a recording, then save it to fly alongside it. On limited ammunition, each ship gets its own supply.
+
+Earn bronze for a clear, silver for meeting one extra goal and gold for both. Press **R** on the board for your best solution or on the result for your latest attempt. **Esc** from the result returns to the board and clears the formation. Trials have unlimited retries and separate medals.
+
 ## Replay and tactical planning
 
 **Try a different dodge.** Press **R** after a loss to watch the last three seconds at half speed. Press **X** for the timeline, step back through events with **Left**, then press **R** to take control. Your original result and retry selection stay intact.
@@ -136,6 +142,7 @@ Normal saves live in `~/Library/Application Support/Starfighter Echo/`.
 | `settings.json` | Controls, difficulty, accessibility, audio and lesson completion |
 | `pilot.json` | Grades, medals, records, equipped finish and ghost preference |
 | `*.gz` | Campaign bests, alternate clears, dated Daily bests, story memories and archived recordings |
+| `trials/` | Best Echo Trials solutions, including the recordings that earned each medal |
 | `playtests/` | Numbered guest reports. Move a report to the Trash to remove it. |
 
 Boss records favor faster clears, then fewer echoes. Earlier recordings play under their original rules. See [combat compatibility](COMBAT.md#replay-compatibility).

@@ -6,6 +6,7 @@ from typing import NamedTuple
 from .convoy import SIDES, Convoy
 from .replay import Playback
 from .sim import CADENCE, CORE, HZ, Track
+from .trials import CENTER, Trial
 
 
 class Mark(NamedTuple):
@@ -46,6 +47,14 @@ _FINISH = {
 }
 
 
+def trial_finish(g: Trial) -> str:
+    if g.outcome == "hit":
+        return "Fuse triggered" if g.fatal_source == "fuse" else "Field strike"
+    if g.outcome == "won":
+        return "Trial clear"
+    return "Window missed" if g.outcome == "timeout" else "Manual rewind"
+
+
 class Timeline:
     def __init__(self, pb: Playback):
         self.duration = pb.replay.duration
@@ -69,6 +78,41 @@ class Timeline:
 
         for g in pb.frames():
             self.track = g.track
+            if isinstance(g, Trial):
+                for field in g.spec.fields:
+                    if field.start <= g.tick <= field.end:
+                        mark(THREAT, "Field active", 1)
+                    elif g.tick == field.end + 1:
+                        mark(THREAT, "Field clear")
+                for event in g.events:
+                    if event.kind == "fire":
+                        ship = f"Echo {event.owner}" if event.owner else "Pilot"
+                        mark(DAMAGE, f"{ship} fire", CADENCE)
+                    elif event.kind == "cross":
+                        mark(RELAY, "Fuse powered")
+                    elif event.kind == "relays":
+                        mark(RELAY, f"Wave {g.phase + 1} open")
+                    elif event.kind == "relay":
+                        side = (
+                            "Left"
+                            if event.x < CENTER
+                            else "Right"
+                            if event.x > CENTER
+                            else "Center"
+                        )
+                        mark(RELAY, f"{side} lit")
+                    elif event.kind == "unlock":
+                        mark(RELAY, "Wave linked")
+                    elif event.kind == "miss" and g.outcome == "flying":
+                        mark(RELAY, "Wave missed")
+                    elif event.kind == "fade":
+                        mark(RELAY, f"Echo {event.owner} faded")
+                # On an intermediate link the new wave has already reset the hold.
+                if g.sync or any(event.kind == "unlock" for event in g.events):
+                    mark(RELAY, "Sync", 1)
+                if g.outcome != "flying":
+                    mark(THREAT if g.outcome == "hit" else RELAY, trial_finish(g))
+                continue
             for event in g.events:
                 kind = event.kind
                 if kind in _EVENTS:

@@ -66,7 +66,7 @@ class Launch(NamedTuple):
 
 @dataclass(slots=True)
 class Track:
-    """An independent recording. Only poses and volleys affect combat."""
+    """A recorded path and its shots. A fuse in Echo Trials also checks the cause of death."""
 
     poses: list[Pose] = field(default_factory=list)
     volleys: dict[int, tuple[Launch, ...]] = field(default_factory=dict)

@@ -12,6 +12,7 @@ from .replay import Playback, Replay
 from .sim import HZ, Game
 from .survival import Survival
 from .telemetry import Timeline
+from .trials import Trial
 
 if TYPE_CHECKING:
     from .app import App
@@ -80,18 +81,22 @@ class Tactics:
     def options(self) -> tuple[str, ...]:
         page = self.app.page
         if page == "timeline":
+            trial = isinstance(self.pb.game, Trial)
+            won = self.pb.replay.outcome == "won"
             return (
                 "Pause" if self.app.playing else "Play",
                 f"Speed  ·  {SPEED_LABELS[self.speed]}",
-                "Squadron paths",
-                "Compare clears" if self.pb.replay.outcome == "won" else "Last 3 seconds",
+                *(("Squadron paths",) if not trial else ()),
+                *(("Compare clears",) if won and not trial else ()),
+                *(("Last 3 seconds",) if not won else ()),
                 "Take control",
             )
         if page == "take_pause":
             return ("Resume", "Retry takeover", "Return to replay")
         if page == "take_result":
             assert self.branch
-            extra = ("Compare clears",) if self.branch.outcome == "won" else ()
+            can_compare = self.branch.outcome == "won" and not isinstance(self.branch, Trial)
+            extra = ("Compare clears",) if can_compare else ()
             return ("Retry takeover", *extra, "Return to replay")
         return ()
 
@@ -135,7 +140,7 @@ class Tactics:
                 a.scene.update(g)
                 a.audio.step(g)
                 if g.outcome != "flying":
-                    if g.outcome == "won":
+                    if g.outcome == "won" and not isinstance(g, Trial):
                         # A v1 encounter can share v2 physics. Preserve the exact source version.
                         a.remember_practice(
                             replace(Replay.from_game(g), version=self.pb.replay.version)

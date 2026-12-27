@@ -6,7 +6,7 @@ from random import Random
 
 import pygame as pg
 
-from . import escort_art, fleet
+from . import escort_art, fleet, trial_art
 from .campaign import MISSIONS, TIMEOUTS, coverage
 from .controls import Settings
 from .convoy import CONVOY, Convoy
@@ -52,6 +52,7 @@ from .sim import (
 )
 from .skies import sky
 from .survival import Survival
+from .trials import TRIAL_BASE, TRIALS, Trial
 
 CRIMSON = (255, 71, 92)
 
@@ -156,13 +157,13 @@ class Scene:
 
     def update(self, g: Game) -> None:
         for e in g.events:
-            if e.kind == "won" and isinstance(g, Convoy):
-                # Kestrel docks safely. Only a boss victory erupts in debris.
+            if e.kind == "won" and isinstance(g, (Convoy, Trial)):
+                # Only a boss victory erupts in debris.
                 continue
             chips = {"kill": 4, "destroy": 15, "unlock": 9, "node": 6, "breach": 20}.get(e.kind, 0)
             if e.kind in ("turret", "core") and g.tick % 3 == 0:
                 chips = 1
-            if not self.prefs.reduced and chips:
+            if not self.prefs.reduced and chips and not isinstance(g, Trial):
                 for _ in range(chips):
                     self.debris.append(
                         (
@@ -193,6 +194,10 @@ class Scene:
                 "cross": 25,
             }.get(e.kind, 0)
             col = TEAL if e.kind in ("left", "right", "fade", "unlock", "shield") else GOLD
+            if isinstance(g, Trial) and e.kind in ("relay", "unlock", "cross"):
+                # A clean signal pulse keeps the range steady while aiming.
+                count, col = 14, TEAL
+                self.rings.append((g.tick, e.x, e.y, col, 66))
             if count >= 25:
                 self.rings.append((g.tick, e.x, e.y, col, 44 if e.kind == "kill" else 82))
                 self.impact = g.tick
@@ -219,6 +224,8 @@ class Scene:
             self.c.screen.blit(sprite("cover"), (0, 0))
         elif mission == CONVOY:
             self.c.screen.blit(escort_art.backdrop(), (0, 0))
+        elif TRIAL_BASE <= mission < TRIAL_BASE + len(TRIALS):
+            self.c.screen.blit(trial_art.backdrop((mission - TRIAL_BASE) // 3), (0, 0))
         else:
             sky(self.c, mission, 0 if self.prefs.reduced else seconds)
         if not self.prefs.reduced:
@@ -580,7 +587,9 @@ class Scene:
     def aftermath(self, g: Game, seconds: float) -> None:
         """Show the final ship behind the controls after the clock stops."""
         self.background(g.tick / HZ + seconds, mission=g.mission)
-        if isinstance(g, Convoy):
+        if isinstance(g, Trial):
+            trial_art.field(self.c, g, self.prefs.reduced)
+        elif isinstance(g, Convoy):
             escort_art.kestrel(self.c, *g.ship, 1, 0 if self.prefs.reduced else seconds)
         elif g.outcome == "won" and not self.prefs.reduced and seconds < 2.5:
             fleet.breakup(self.c, g.mission, seconds, self.prefs.flashes)
@@ -632,12 +641,14 @@ class Scene:
             g.outcome == "won"
             and ending > 0
             and not self.prefs.reduced
-            and not isinstance(g, Convoy)
+            and not isinstance(g, (Convoy, Trial))
         ):
             self._escape(g, ending)
             return
         self.background(g.tick / HZ, mission=g.mission)
-        if isinstance(g, Convoy):
+        if isinstance(g, Trial):
+            trial_art.field(c, g, self.prefs.reduced)
+        elif isinstance(g, Convoy):
             escort_art.crossing(c, g, self.prefs.reduced)
         elif not isinstance(g, Survival):
             self._carrier(g)
@@ -706,6 +717,8 @@ class Scene:
                 c.line((shot.x, shot.y), tail, color, 1.5)
         # Keep the strike warning, cockpit and incoming fire readable through explosions.
         self._effects(g.tick + int(ending * HZ))
+        if isinstance(g, Trial):
+            trial_art.instruments(c, g)
         if isinstance(g, Convoy):
             escort_art.warnings(c, g)
             if g.outcome == "won" and ending > 0:
@@ -723,7 +736,10 @@ class Scene:
             if 0 < g.tick < track.duration and solo in (-1, slot):
                 self._trail(track, g.tick, slot)
                 self._ship(track.poses[g.tick - 1], slot, g.tick)
-        if solo in (-1, 0) and g.outcome in ("flying", "rewind", "won", "convoy"):
+        if solo in (-1, 0) and (
+            g.outcome in ("flying", "rewind", "won", "convoy")
+            or (isinstance(g, Trial) and g.outcome == "timeout")
+        ):
             self._trail(g.track, g.tick, 0)
             self._ship(g.pilot, 0, g.tick)
             if g.invulnerable:
@@ -734,7 +750,7 @@ class Scene:
                 c.arc(g.pilot.x, g.pilot.y, 37, 0, g.rewind / REWIND, TEAL, 3)
         if g.beam:
             self._beam(g.beam)
-        if g.outcome == "timeout" and rewind:
+        if g.outcome == "timeout" and rewind and not isinstance(g, Trial):
             self._timeout(g.mission, ending)
         for bullet in g.bullets:
             x, y = bullet.x, bullet.y

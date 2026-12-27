@@ -15,6 +15,7 @@ from echo.campaign import Progress
 from echo.convoy import CONVOY, Convoy
 from echo.dialogue import VOICES
 from echo.graphics import SIZE
+from echo.trials import Trial
 
 
 def main(profile: Path, smoke: bool = False) -> None:
@@ -99,6 +100,19 @@ def main(profile: Path, smoke: bool = False) -> None:
                     raise RuntimeError("Convoy launch failed")
                 game.start_story("docking", "chapters")
                 game.draw()
+                game.goto("title")
+                game.selection = game.options().index("Echo Trials")
+                game.handle("fire")
+                game.draw()
+                game.handle("fire")
+                game.advance(1)
+                game.draw()
+                if not isinstance(game.game, Trial) or game.page != "play" or not game.game.tick:
+                    raise RuntimeError("Echo Trials launch failed")
+                game.advance(30)
+                game.draw()
+                if game.page != "trial_result":
+                    raise RuntimeError("Trial time limit failed")
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):

@@ -214,6 +214,9 @@ class Audio:
                     self._play("relay" if length >= HZ else "ui", 800)
         for event in game.events:
             kind = event.kind
+            if kind == "miss":
+                self._play("warning", event.x, 0.65)
+                continue
             if kind == "breach":
                 # Each lock tears off on its own side of the cockpit mix.
                 self._play("destroy", 190, 0.5)
@@ -239,7 +242,7 @@ class Audio:
             elif kind == "destroy":
                 self.bank["warning"].fadeout(40)
                 self.bank["sweep"].fadeout(40)
-            elif kind == "unlock":
+            elif kind == "unlock" and game.opened is not None:
                 mixer.Channel(_ENGINE).set_volume(0)
             elif kind in ("left", "right", "turret", "hit", "core"):
                 # Each tracer is resolved separately. Sound one impact per

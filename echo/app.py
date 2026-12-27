@@ -23,6 +23,8 @@ from .sound import Audio
 from .story import CHAPTERS, Story
 from .survival import Survival
 from .tactics import Tactics
+from .trial_board import TrialBoard
+from .trials import Trial
 from .ui import Interface
 
 OPTIONS = (
@@ -83,6 +85,7 @@ class App:
         self.analysis_choice = ""
         self.analysis_echoes: tuple[Track, ...] = ()
         self.academy = Academy(self)
+        self.trials = TrialBoard(self)
         self.logging_flight = False
         self._shock_remaining = 0.0
         self.seen: set[str] = set()
@@ -207,7 +210,7 @@ class App:
 
     @property
     def rewinds_left(self) -> int | None:
-        if self.academy.training or self.challenges.mode:
+        if self.academy.training or self.challenges.mode or isinstance(self.game, Trial):
             return None
         total = budget(self.mission, self.settings.difficulty)
         return None if total is None else total - max(0, self.flight_no - 1)
@@ -304,6 +307,9 @@ class App:
         rewind = ACTIONS.index("rewind")
         self.controls.held.discard(self.settings.keys[rewind])
         self.controls.held.discard(self.settings.pad[rewind])
+        if isinstance(self.game, Trial):
+            self.trials.finish(self.game)
+            return
         if self.challenges.mode:
             self.challenges.finish()
             return
@@ -466,6 +472,8 @@ class App:
             return self.challenges.options()
         if self.page in PAGES:
             return self.academy.options()
+        if self.page in ("trials", "trial_result"):
+            return self.trials.options()
         if self.page == "title":
             replay = ("Best replay",) if self.best else ()
             returning = bool(self.progress.cleared)
@@ -477,6 +485,7 @@ class App:
                 *(("Replay Split Gate",) if returning else ()),
                 "Flight Academy",
                 "Challenges",
+                "Echo Trials",
                 "Settings",
                 "Story scenes",
                 "How to play",
@@ -494,6 +503,8 @@ class App:
         if self.page == "brief":
             return ("Launch flight",)
         if self.page == "pause":
+            if isinstance(self.game, Trial):
+                return ("Resume", "Settings", "Reset trial", "Trial board")
             ghost = (
                 (("Best ghost · On" if self.pilot.ghost else "Best ghost · Off"),)
                 if self.rival
@@ -579,6 +590,11 @@ class App:
         elif self.page == "play":
             self.accumulator += dt * HZ
             controls = self.controls.flight()
+            radio = (
+                not self.academy.training
+                and not self.challenges.mode
+                and not isinstance(self.game, Trial)
+            )
             if self.challenges.mode:
                 controls = controls._replace(rewind=False)
             while self.accumulator >= 1:
@@ -593,7 +609,7 @@ class App:
                     self.scene.reset()
                     self.audio.start(self.game)
                     continue
-                if not self.academy.training and not self.challenges.mode:
+                if radio:
                     self.radio.step(
                         self.game, enabled=self.settings.story, rewinds=self.rewinds_left
                     )
@@ -602,12 +618,7 @@ class App:
                 if self.game.outcome != "flying" or (drill and drill.done):
                     self.finish()
                     break
-            if (
-                self.page == "play"
-                and self.settings.story
-                and not self.academy.training
-                and not self.challenges.mode
-            ):
+            if self.page == "play" and self.settings.story and radio:
                 self.audio.say(self.radio.message(self.game))
         self.audio.update(dt)
 
@@ -708,6 +719,8 @@ class App:
     def handle(self, action: str) -> None:
         if self.tactics:
             self.tactics.handle(action)
+            return
+        if self.page in ("trials", "trial_result") and self.trials.handle(action):
             return
         if action == "rewind" and self.page in ("lost", "analysis", "results", "practice_clear"):
             self.open_replay(Replay.capture(self.game), instant=self.game.outcome != "won")
@@ -824,6 +837,10 @@ class App:
             self.challenges.activate(choice)
         elif choice == "Challenges":
             self.challenges.hub()
+        elif choice == "Echo Trials":
+            self.trials.open()
+        elif self.page in ("trials", "trial_result") or choice in ("Reset trial", "Trial board"):
+            self.trials.activate(choice)
         elif choice.startswith("Best ghost · "):
             self.pilot.ghost = not self.pilot.ghost
             self.set_reference(self.rival)
