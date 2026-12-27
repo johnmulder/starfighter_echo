@@ -22,6 +22,12 @@ SCRIPT = {
         "First ferry at dawn, little brother.\nI saved you the window seat.",
     ),
     "kit_watch_view": ("KIT", "I’ll bring the coffee."),
+    "mara_watch_soda": ("MARA", "Guess I owe you a soda."),
+    "mara_watch_stripe": ("MARA", "I know that stripe."),
+    "mara_watch_crew": ("MARA", "Medics to the bay. Now!"),
+    "mara_watch_wave": ("MARA", "Kit, they’re waving!"),
+    "mara_watch_turret": ("MARA", "Turret down. Moving up."),
+    "mara_watch_quiet": ("MARA", "Nice trick, kid."),
     "kit_porch": (
         "KIT",
         "Dad used to flash the porch light like that\nwhen it was time to come home.",

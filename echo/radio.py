@@ -2,7 +2,7 @@
 
 from .convoy import Convoy
 from .dialogue import SCRIPT
-from .sim import BLACKOUT_PULSES, HZ, SYNC, Game, Track, paired_relays, sustained_relay
+from .sim import BLACKOUT_PULSES, HZ, LIMIT, OPEN, SYNC, Game, Track, paired_relays, sustained_relay
 
 type Line = tuple[str, str]
 _QUIET = ("KIT", "")
@@ -79,6 +79,14 @@ class Radio:
         end, _, line = self._lines[0]
         return line if end - call_ticks(line) <= game.tick < end else None
 
+    def _react(self, game: Game, cue: str) -> None:
+        # A passing observation can wait for another flight. Leave room for
+        # a recording to end and Kit to report the handoff on the actual tick.
+        end = game.tick + _CALL_TICKS
+        if self._lines or end > LIMIT or any(game.tick < t.duration < end for t in game.echoes):
+            return
+        self._say(game, cue, SCRIPT[cue])
+
     def step(self, game: Game, *, enabled: bool = True, rewinds: int | None = None) -> None:
         if game.outcome != "flying":
             if game.outcome != "won":
@@ -104,6 +112,11 @@ class Radio:
                     self._say(game, "raiders", SCRIPT["mara_cv_inbound"])
                 elif event.kind == "fade" and game.tick < 53 * HZ:
                     self._say(game, "handoff", SCRIPT["kit_cv_gap"])
+            # The last three-lane attack has resolved at every difficulty by 41s.
+            if game.tick == 41 * HZ and game.hull == game.max_hull:
+                self._react(game, "mara_watch_wave")
+            elif game.missed and game.missed[0][0] == game.tick and game.tick <= 53 * HZ:
+                self._react(game, "mara_watch_crew")
             return
         if game.jammed and game.tick == 4 * HZ:
             self._say(game, "blind", SCRIPT["kit_blind"])
@@ -119,6 +132,9 @@ class Radio:
                     self._say(game, "sync", SCRIPT[cue])
             elif event.kind == "node":
                 self._say(game, "node", SCRIPT["kit_node"])
+            elif event.kind == "destroy" and game.mission == 0:
+                if game.tick <= OPEN - _CALL_TICKS or game.opened:
+                    self._react(game, "mara_watch_turret")
             elif event.kind == "hunter":
                 self._say(game, "mark", SCRIPT["kit_mark"])
             elif event.kind == "mirror":
@@ -136,6 +152,13 @@ class Radio:
                     self._say(game, "fade", SCRIPT["kit_death"])
                 else:
                     self._say(game, "fade", SCRIPT["kit_fade"])
+        if game.mission == 1 and game.opened and game.tick == game.opened + _CALL_TICKS:
+            self._react(game, "mara_watch_soda")
+        elif game.tick == 5 * HZ:
+            if game.mission == 2 and not game.echoes:
+                self._react(game, "mara_watch_stripe")
+            elif game.silent_copy:
+                self._react(game, "mara_watch_quiet")
 
     def _loss(self, game: Game, rewinds: int | None) -> Line:
         if game.outcome == "timeout":
