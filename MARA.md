@@ -42,3 +42,40 @@ what she can ask of him, and what she is prepared to carry herself.
    inspect laptop layouts, measure branch and line coverage, build and
    smoke-test the Mac app, push to GitHub and inspect CI for the final
    commit.
+
+## Playing Mara’s story
+
+Use **X** on an available campaign route, then **Left** or **Right**
+to change authors. Each of Mara’s entries starts with two lines.
+
+| Route | When the rest appears | What to listen for |
+| --- | --- | --- |
+| Split Gate | Clear the gate | The dawn run request after Kit’s answering light |
+| Blackout | Destroy the jammer | The soda bet after radio contact returns |
+| The Graveyard | Recover the recorder | The painted stripe on the nose of Echo 07 |
+| Fracture | Hear the whole question and retry in the same sortie | Mara folding her microphone away in *Nine* |
+| Last Light | Choose an ending | Her response to carrying the memories or hearing about them |
+| The Convoy | Dock Kestrel | A call for medics after a hit or a wave after an unscathed three-lane defense |
+
+The radio yields to tactical calls. An interrupted line can play on a
+later pass. With automatic scenes off, both logs remain accessible,
+but unlocking *Nine* still requires hearing the question with scenes on.
+
+At the decision, **X** opens *What Mara wants*. Finish the six lines
+or press **Esc** to return to the same choice. **Z** selects an ending.
+Both endings add the conversation to **Story scenes**, including on
+profiles that completed Last Light before this update.
+
+## Verification
+
+The focused run covered the app, campaign, bridge, films, logs, radio
+and rescue. All 100 tests passed. The new log and bridge modules each
+reached 100% statement and branch coverage. The tests exercise both
+endings through keyboard input, replay saved choices, check all 86
+passenger lights, and compare moving and reduced-motion frames.
+
+The 24 new recordings run for 75 seconds in total. The 20 bridge shots
+leave at least 0.63 seconds between the end of a take and its cut.
+All 139 captions have a matching mono FLAC. The existing chapter scores
+keep their original timing. Seeking back from the bridge restores the
+score for that part of the scene.

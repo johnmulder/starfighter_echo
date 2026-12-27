@@ -41,7 +41,7 @@ existing keyboard controls, offline saves and three recording slots.
 ## Flying the rescue
 
 Choose **Campaign → The Convoy** after either ending. Press **Z** to fly,
-**X** for Kit's log or **R** to watch a saved best. The flashback takes
+**X** for the siblings’ logs or **R** to watch a saved best. The flashback takes
 place before the Hunter drains the drive, so retries are unlimited. They
 leave the original campaign's deaths, rewinds and endings unchanged.
 

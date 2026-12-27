@@ -30,13 +30,20 @@ the allowance and keeps completed missions and best flights.
 
 ## What carries forward
 
+- **The logs.** Press **X** on an unlocked route and use the arrows to
+  compare the siblings’ accounts. [Mara’s log](MARA.md) follows the
+  captain on the bridge. Her Last Light entry follows the most recent
+  ending. Her account of the rescue stays with the ending in effect
+  when you last saved Kestrel.
 - **The question.** With Story scenes on, Mara asks how old Kit was when
   he learned the signal. Let the call finish, then retry in the same
-  Fracture sortie to trigger *Nine* and reveal Kit's full log. An
+  Fracture sortie to trigger *Nine* and reveal both full logs. An
   interrupted question can play again.
 - **The decision.** Each Last Light clear offers both endings, even with
-  automatic scenes off. Destroy the drive and Kit keeps his memories
-  alone. Share it and Mara remembers with him.
+  automatic scenes off. Press **X** to hear Mara’s answer before you
+  decide. Finishing or skipping the conversation restores your previous
+  selection. Destroy the drive and Kit keeps his memories alone. Share
+  it and Mara remembers with him. Both choices unlock *What Mara wants*.
 - **The gallery.** Each ending keeps its latest winning formation, the
   cumulative counts of manual rewinds and lives lost, and whether Kit
   answered Mara. Fatal hits, beams and Hunter strikes count as losses.

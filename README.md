@@ -45,7 +45,7 @@ The three lessons protect you from damage and save completion on this Mac. The s
 
 ## Start or resume the campaign
 
-After Split Gate, **Continue** takes you to the furthest unlocked mission. On the **Campaign** board, select an unlocked mission and press **Z** to fly, **X** for Kit’s log or **R** to review a saved best. Each sortie starts with empty echo slots.
+After Split Gate, **Continue** takes you to the furthest unlocked mission. On the **Campaign** board, select an unlocked mission and press **Z** to fly, **X** to read the logs or **R** to review a saved best. Use **Left**, **Right** or **X** to switch between Kit and Mara. Each sortie starts with empty echo slots.
 
 Use **Left / Right** on the campaign board or flight plan to change difficulty. **Story** absorbs two hits per flight. One hit ends a flight on **Arcade** or **Ace**. Ace adds faster fire and flankers after the link. Move when the flankers lock on. Progress carries across difficulties, with separate best flights.
 
@@ -75,9 +75,9 @@ After the link, move your cockpit between the dashed orange lanes. The wing guns
 
 ### Story scenes
 
-Kit and Mara react to events during campaign flights and retries. **Afterimage** plays when you first save a Split Gate echo in a session. **Porch light** uses your winning formation after a clear. In the gallery, it uses your best flight or a bundled recording. In Fracture, let Mara finish her question and retry within the sortie to unlock **Nine** and the rest of Kit’s log.
+Kit and Mara react to events during campaign flights and retries. **Afterimage** plays when you first save a Split Gate echo in a session. **Porch light** uses your winning formation after a clear. In the gallery, it uses your best flight or a bundled recording. In Fracture, let Mara finish her question and retry within the sortie to unlock **Nine** and the rest of both logs.
 
-After Last Light, choose what happens to the drive even if automatic scenes are off. Clear it again to see the other ending. The gallery keeps the latest winning formation and campaign history for each choice. See [campaign and story notes](CAMPAIGN.md).
+After Last Light, press **X** to ask Mara what she wants before choosing the drive’s fate. The conversation is optional and works with automatic scenes off. Either ending unlocks **What Mara wants** in **Story scenes**. Clear Last Light again to see the other ending. The gallery keeps the winning formation and history for each choice. See the [campaign notes](CAMPAIGN.md) and [Mara’s character plan](MARA.md).
 
 Scenes advance automatically. **Z** or **Right** advances a line, **Left** repeats the previous line and **Esc** skips the scene. Switching windows pauses it.
 
@@ -170,6 +170,8 @@ Use Python 3.13, uv and Make. Run these commands from the repository root.
 | `make check` | Run Ruff, strict mypy and pytest. |
 | `make build` | Run the checks, build `dist/Starfighter Echo.app`, verify its ad hoc signature and run a headless smoke test with a temporary profile. The build is unnotarized. |
 
+[GitHub Actions](.github/workflows/ci.yml) runs `make check` with branch coverage on pull requests and pushes to `main`.
+
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 
-Sound generated the voices, music and effects. Each of the 115 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship.
+Sound generated the voices, music and effects. Each of the 139 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. Mara’s bridge sequences and **What Mara wants** play without music.
