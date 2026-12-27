@@ -1,0 +1,315 @@
+"""Marigold's bridge clock, generator, orders and crew decisions."""
+
+from typing import NamedTuple
+
+from .sim import BLACKOUT_PULSES, HZ, LIMIT, OPEN, SYNC
+
+NAV, COMMS, EMERGENCY = range(3)
+SYSTEMS = ("Navigation", "Comms", "Emergency")
+DECISION = 28 * HZ
+# One third speed in the lamp sequence. The light still follows Kit's ship clock.
+LAMP_START = 10 * HZ
+CONTACT = OPEN + SYNC
+TOLERANCE = HZ // 3
+
+
+class Order(NamedTuple):
+    start: int  # Whole ship seconds
+    end: int
+    circuit: int
+    cost: int
+    name: str
+    critical: bool = False
+    align: bool = False
+
+
+class Assignment(NamedTuple):
+    title: str
+    order: Order
+    line: str
+    result: str
+
+
+class Station(NamedTuple):
+    title: str
+    objective: str
+    advice: str
+    question: str
+    paths: tuple[Assignment, Assignment]
+    orders: tuple[Order, ...]
+
+
+WATCHES = (
+    Station(
+        "Split Gate",
+        "Keep 86 people clear of the carrier’s main gun.",
+        "The lit circuit charges. Top up the others between orders.",
+        "Kit’s signal is down to a whisper. Sol has one spare cell.",
+        (
+            Assignment(
+                "Search for Kit",
+                Order(30, 36, COMMS, 36, "Sweep the flight channel", True),
+                "sol_search",
+                "You heard Kit’s engine before you saw his light.",
+            ),
+            Assignment(
+                "Seal the cabins",
+                Order(30, 36, EMERGENCY, 36, "Close the inner doors", True),
+                "sol_doors",
+                "Sol sat with the children until the deck stopped shaking.",
+            ),
+        ),
+        (
+            Order(1, 8, NAV, 20, "Plot the evacuation lane"),
+            Order(9, 15, COMMS, 24, "Relay Kit’s heading"),
+            Order(17, 24, EMERGENCY, 28, "Brace the cabin deck"),
+            Order(37, 43, NAV, 24, "Clear the carrier’s wake"),
+            Order(44, 50, EMERGENCY, 28, "Vent the hot conduit"),
+            Order(52, 60, COMMS, 30, "Call Kit home", True),
+        ),
+    ),
+    Station(
+        "Blackout",
+        "Guide Kit through the jammer with the bow lamp.",
+        "Divert cabin power. Tap twice on the marks, then hold the third.",
+        "The radio’s back. People are asking to call home.",
+        (
+            Assignment(
+                "Open the lines",
+                Order(30, 36, COMMS, 40, "Connect the passenger line", True),
+                "sol_calls",
+                "The first call was a little boy asking after his dog.",
+            ),
+            Assignment(
+                "Keep a reserve",
+                Order(30, 36, EMERGENCY, 40, "Feed the backup lights", True),
+                "sol_reserve",
+                "The aisle lights stayed on. You took messages by hand.",
+            ),
+        ),
+        (
+            Order(1, 5, NAV, 22, "Fix the last visible star"),
+            Order(5, 10, EMERGENCY, 34, "Divert power to the bow", True),
+            Order(17, 22, COMMS, 30, "Patch the radio through"),
+            Order(23, 28, NAV, 25, "Correct for drift"),
+            Order(36, 41, EMERGENCY, 30, "Restart cabin lights"),
+            Order(42, 47, NAV, 28, "Hold Kit’s bearing"),
+            Order(48, 53, COMMS, 22, "Check every deck"),
+            Order(54, 60, NAV, 30, "Leave the dark zone", True),
+        ),
+    ),
+    Station(
+        "Kestrel",
+        "Guide twelve passengers back to the other 74.",
+        "Time the approach and clamps as the marker enters the bracket.",
+        "Sol’s niece is aboard Kestrel. The bay crew needs a hand.",
+        (
+            Assignment(
+                "Send Sol to the winch",
+                Order(30, 35, EMERGENCY, 38, "Rig a second winch", True),
+                "sol_winch",
+                "Sol caught the line. Her niece was first through the seal.",
+            ),
+            Assignment(
+                "Stay with the families",
+                Order(30, 35, COMMS, 26, "Link the waiting families", True),
+                "sol_family",
+                "Twelve voices came through. Sol knew the laugh on the end.",
+            ),
+        ),
+        (
+            Order(0, 5, COMMS, 22, "Hail the launch"),
+            Order(5, 10, NAV, 24, "Match Kestrel’s speed"),
+            Order(11, 16, EMERGENCY, 30, "Isolate the torn clamp"),
+            Order(17, 22, COMMS, 24, "Pass Kit the approach"),
+            Order(23, 28, NAV, 28, "Track the launch"),
+            Order(36, 41, NAV, 30, "Align the approach", True, True),
+            Order(42, 46, COMMS, 24, "Confirm twelve aboard"),
+            Order(47, 51, EMERGENCY, 25, "Prime the air seal"),
+            Order(51, 55, NAV, 24, "Cancel the drift"),
+            Order(56, 60, EMERGENCY, 32, "Catch the launch", True, True),
+        ),
+    ),
+)
+
+
+class Watch:
+    """One attempt. Charge is stored in 120ths of a percent to avoid drift."""
+
+    def __init__(self, index: int):
+        self.index = index
+        self.spec = WATCHES[index]
+        self.tick = 0
+        self.choice = -1
+        self.selected = NAV
+        self.power = [80 * HZ] * 3
+        self.orders = self.spec.orders
+        self.completed = self.missed = 0
+        self.pulses = 0
+        self.holding = False
+        self.lit_until = 0
+        self.status = "running"
+        self.failure = ""
+        self.hint = ""
+        self.feedback = ""
+        self.until = 0
+
+    def level(self, circuit: int) -> int:
+        return self.power[circuit] // HZ
+
+    @property
+    def signal(self) -> bool:
+        return self.index == 1 and LAMP_START <= self.tick < CONTACT
+
+    @property
+    def lamp(self) -> bool:
+        return self.tick < self.lit_until or self.holding
+
+    @property
+    def assignment(self) -> Assignment | None:
+        return self.spec.paths[self.choice] if self.choice >= 0 else None
+
+    @property
+    def next_order(self) -> Order | None:
+        i = self.completed + self.missed
+        return self.orders[i] if i < len(self.orders) else None
+
+    @property
+    def active(self) -> Order | None:
+        order = self.next_order
+        return order if order and order.start * HZ <= self.tick < order.end * HZ else None
+
+    @property
+    def marker(self) -> float:
+        """The launch crosses the center of the scope once per two seconds."""
+        return abs(self.tick % (4 * HZ) / HZ - 2) - 1
+
+    @property
+    def width(self) -> float:
+        return 0.55 if self.choice == 0 else 0.34
+
+    @property
+    def docked(self) -> bool:
+        return self.index == 2 and self.next_order is None and self.status != "lost"
+
+    @property
+    def stars(self) -> int:
+        if self.status != "won":
+            return 0
+        if self.missed:
+            return 1
+        return 3 if min(self.power) >= 35 * HZ else 2
+
+    def note(self, text: str) -> None:
+        self.feedback = text
+        self.until = self.tick + HZ
+
+    def fail(self, reason: str, hint: str) -> None:
+        self.status = "lost"
+        self.failure = reason
+        self.hint = hint
+
+    def decide(self, choice: int) -> None:
+        if self.status != "decision":
+            return
+        self.choice = choice
+        job = self.spec.paths[choice].order
+        self.orders = tuple(sorted((*self.orders, job)))
+        self.status = "running"
+
+    def issue(self) -> bool:
+        """Execute one order. A denied command never consumes charge."""
+        order = self.active
+        if self.status != "running" or not order:
+            return False
+        if self.selected != order.circuit:
+            self.note("Switch to " + SYSTEMS[order.circuit])
+        elif self.level(self.selected) <= order.cost:
+            self.note("Keep charging")
+        elif order.align and abs(self.marker) > self.width:
+            self.note("Wait for center")
+        else:
+            self.power[self.selected] -= order.cost * HZ
+            self.completed += 1
+            self.note("Order confirmed")
+            return True
+        return False
+
+    def flash(self) -> bool:
+        """Key down triggers a short pulse or closes the switch for the long one."""
+        if self.status != "running" or not self.signal or self.pulses >= 3 or self.holding:
+            return False
+        at, duration = BLACKOUT_PULSES[self.pulses]
+        if self.lamp or abs(self.tick - at) > TOLERANCE:
+            return False
+        if self.pulses == 2:
+            self.holding = True
+        else:
+            self.lit_until = self.tick + duration
+            self.pulses += 1
+        return True
+
+    def _light(self, held: bool) -> None:
+        if self.pulses == 3:
+            return
+        at, duration = BLACKOUT_PULSES[self.pulses]
+        if self.holding:
+            if not held:
+                self.fail(
+                    "Long flash cut short", "Keep the button down until all three marks fill."
+                )
+            elif self.tick >= at + duration:
+                self.holding = False
+                self.pulses += 1
+        elif self.tick > at + TOLERANCE:
+            self.fail(
+                "Kit missed the light", "Tap on the first two marks. Hold the third until it fills."
+            )
+
+    def step(self, held: bool = False) -> None:
+        if self.status != "running":
+            return
+        self.tick += 1
+        if self.signal:
+            self._light(held)
+            if self.status == "lost":
+                return
+
+        # Sol wires the spare cell as soon as Mara decides where to use it.
+        path = self.assignment
+        for circuit in range(3):
+            if circuit == self.selected:
+                self.power[circuit] = min(100 * HZ, self.power[circuit] + 16)
+            elif path and circuit == path.order.circuit and self.tick < 48 * HZ:
+                continue
+            else:
+                self.power[circuit] -= 3 + int(self.index == 2)
+            if self.power[circuit] <= 0:
+                self.fail(
+                    SYSTEMS[circuit] + " offline",
+                    "Rotate power between orders. Keep every circuit above zero.",
+                )
+                return
+
+        order = self.next_order
+        if order and self.tick == order.end * HZ:
+            if order.critical:
+                hint = (
+                    "Issue the order while the launch is centered."
+                    if order.align
+                    else "Charge the requested circuit and confirm before time runs out."
+                )
+                self.fail(order.name + " missed", hint)
+                return
+            self.missed += 1
+            self.note("Order missed")
+            if self.missed == 3:
+                self.fail(
+                    "Safety margin exhausted",
+                    "Three routine orders slipped by. Watch the countdown.",
+                )
+                return
+        if self.tick == DECISION:
+            self.status = "decision"
+        elif self.tick == LIMIT:
+            self.status = "won"
