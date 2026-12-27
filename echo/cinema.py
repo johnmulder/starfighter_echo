@@ -49,7 +49,7 @@ JETS = (
 )
 FERRY_JETS = ((23, 238), (40, 271), (66, 168), (82, 201))
 STILLS = {
-    "intro": (3.3, 7.7, 13, 18, 22),
+    "intro": (3.3, 6.18, 12.4, 18, 22),
     "echo": (1.6, 7.3, 10, 15, 19.8, 22.4),
     "home": (1.1, 9.7, 13.4, 17.8, 22),
 }
@@ -333,7 +333,8 @@ class Cinema:
                 )
                 self.c.arc(201 + 24 * u, 460 - 5.9 * u, 74, 0, aim, ORANGE, 2)
         else:
-            u = t - promise
+            # Hold on Kit for his answer, then accelerate on the score cue.
+            u = (t - promise) * 4.05 / (TIMES["intro"][-1] - promise)
             self.background(u * 1.7, speed=6)
             boost = max(u - 2.1, 0) ** 2
             self.dart(

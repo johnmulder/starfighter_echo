@@ -4,7 +4,7 @@ import pytest
 
 from echo.dialogue import SCRIPT
 from echo.radio import Radio
-from echo.sim import HZ, OPEN, REWIND, SYNC, Game, Input
+from echo.sim import BLACKOUT_PULSES, HZ, OPEN, REWIND, SYNC, Game, Input
 from tests.test_sim import relay_flight, winning_game
 
 
@@ -91,8 +91,8 @@ def test_timeout_takes_priority_over_relay_hits_with_turret_gone() -> None:
     assert radio.loss == ("MARA", "Kit, the main gun’s firing—")
 
 
-def left_recording(radio: Radio, end: int) -> Game:
-    game = Game()
+def left_recording(radio: Radio, end: int, mission: int = 0) -> Game:
+    game = Game(mission=mission)
     radio.launch(game)
     advance(radio, game, 125, Input(dx=-1, fire=True))
     advance(radio, game, end - game.tick - REWIND, Input(fire=True, focus=True))
@@ -101,12 +101,43 @@ def left_recording(radio: Radio, end: int) -> Game:
     return game
 
 
-def test_a_brief_hit_is_not_a_reliable_recording() -> None:
+@pytest.mark.parametrize("mission", (0, 2))
+def test_first_wing_advice_requires_a_sustained_recording(mission: int) -> None:
     radio = Radio()
-    left_recording(radio, OPEN)
+    left_recording(radio, OPEN, mission)
     assert radio.loss == SCRIPT["kit_short"]
-    left_recording(radio, OPEN + SYNC)
+    left_recording(radio, OPEN + SYNC, mission)
     assert radio.loss == SCRIPT["kit_keep"]
+
+
+def test_blackout_count_waits_for_a_flight_with_the_first_flash_free() -> None:
+    radio = Radio()
+    pulse = BLACKOUT_PULSES[0][0]
+    controls = Input(fire=True, focus=True)
+    early = Game(mission=1)
+    radio.launch(early)
+    advance(radio, early, pulse - 1 - REWIND, controls)
+    advance(radio, early, REWIND, Input(rewind=True))
+    assert early.outcome == "rewind"
+    for attempt in range(2):
+        game = Game([early.track], mission=1)
+        radio.launch(game)
+        advance(radio, game, pulse, controls)
+        assert radio.message(game) == SCRIPT["kit_count" if attempt else "kit_rewound"]
+        advance(radio, game, 3 * HZ, controls)
+        assert game.outcome == "flying" and radio.message(game) is None
+
+
+@pytest.mark.parametrize("offset", (-1, 0))
+def test_fracture_question_counts_if_it_finishes_on_the_rewind_tick(offset: int) -> None:
+    radio = Radio()
+    game = Game(mission=3)
+    radio.launch(game)
+    advance(radio, game, 8 * HZ - REWIND + offset, Input(fire=True, focus=True))
+    assert radio.message(game) == SCRIPT["mara_age"]
+    advance(radio, game, REWIND, Input(rewind=True))
+    assert game.outcome == "rewind"
+    assert radio.question_asked == (offset == 0)
 
 
 @pytest.mark.parametrize("offset", [-1, 0, 1])

@@ -7,7 +7,7 @@ import pytest
 
 from echo.app import App
 from echo.campaign import Progress
-from echo.chair import DEBRIEFS, LINE_TIME, TITLE, TRANSMISSIONS, records
+from echo.chair import LINE_TIME, REPLY_AFTER, TITLE, TRANSMISSIONS, debrief, records
 from echo.controls import ACTIONS
 from echo.dialogue import BRIDGE_LINES, SCRIPT
 from echo.sim import HZ, LIMIT
@@ -79,10 +79,10 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
         assert g.tick == LIMIT and g.docked == (index == 2)
         assert a.chair.bests == [3] * (index + 1)
         if a.settings.story:
-            for line in DEBRIEFS[index]:
+            for line in debrief(index, choice):
                 assert a.chair.transmission() == SCRIPT[line]
                 a.draw()
-                a.advance(LINE_TIME)
+                a.advance(REPLY_AFTER.get(line, LINE_TIME))
         assert a.chair.transmission() is None
         if index != 2:
             press(a, "fire")
@@ -198,9 +198,14 @@ def test_crew_recordings_and_intercom_timing(tmp_path: Path) -> None:
             # Even without the slowdown at the lamp, leave room for the next cue.
             assert a.audio.voices[SCRIPT[stem]].get_length() + 0.2 < end - start
             heard.add(stem)
-        heard.update(DEBRIEFS[i])
-        for path in WATCHES[i].paths:
+        for choice, path in enumerate(WATCHES[i].paths):
+            heard.update(debrief(i, choice))
             heard.update((path.command, path.reply))
+    assert debrief(1, 0) == ("sol_watch_dog",)
+    assert debrief(1, 1) == ("mara_chair_note",)
+    for stem, duration in REPLY_AFTER.items():
+        gap = duration - a.audio.voices[SCRIPT[stem]].get_length()
+        assert 0.2 < gap < 0.5, stem
     assert set(BRIDGE_LINES) <= heard
     choose(a, TITLE)
     press(a, "fire")

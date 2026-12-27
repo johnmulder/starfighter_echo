@@ -186,4 +186,4 @@ Use Python 3.13, uv and Make. Run these commands from the repository root.
 
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 
-Sound generated the voices, music and effects. Each of the 160 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. The Captain’s Chair uses the pilot’s part. Mara’s campaign cutaways and **What Mara wants** play without music.
+Sound generated the voices, music and effects. Each line in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. The Captain’s Chair uses the pilot’s part. Mara’s campaign cutaways and **What Mara wants** play without music.

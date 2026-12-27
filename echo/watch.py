@@ -52,7 +52,7 @@ WATCHES = (
                 Order(30, 36, COMMS, 36, "Sweep the flight channel", True),
                 "mara_chair_listen",
                 "sol_search",
-                "You heard Kit’s engine before you saw his light.",
+                "Sol found Kit’s engine in the static. You knew the rattle.",
             ),
             Assignment(
                 "Seal the cabins",
@@ -82,14 +82,14 @@ WATCHES = (
                 Order(30, 36, COMMS, 40, "Connect the passenger line", True),
                 "mara_chair_phone",
                 "sol_calls",
-                "The first call was a little boy asking after his dog.",
+                "A boy stayed on the line until he heard a bark.",
             ),
             Assignment(
                 "Keep a reserve",
                 Order(30, 36, EMERGENCY, 40, "Feed the backup lights", True),
                 "mara_chair_aisle",
                 "sol_reserve",
-                "The aisle lights stayed on. You took messages by hand.",
+                "You filled both sides of a chart with messages for home.",
             ),
         ),
         (
@@ -117,11 +117,11 @@ WATCHES = (
                 "Sol caught the line. Her niece was first through the seal.",
             ),
             Assignment(
-                "Stay with the families",
+                "Keep Sol on comms",
                 Order(30, 35, COMMS, 26, "Link the waiting families", True),
                 "mara_chair_name",
                 "sol_family",
-                "Twelve voices came through. Sol knew the laugh on the end.",
+                "Sol forgot the second verse. Her niece sang it for her.",
             ),
         ),
         (

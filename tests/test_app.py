@@ -9,7 +9,7 @@ from echo.app import App
 from echo.chair import LINE_TIME
 from echo.controls import Settings
 from echo.dialogue import BRIDGE_LINES, SCRIPT
-from echo.graphics import SIZE, px
+from echo.graphics import ASSETS, SIZE, px
 from echo.radio import call_ticks
 from echo.replay import Replay
 from echo.sim import HZ, OPEN, REWIND, Game, Input
@@ -436,6 +436,7 @@ def test_ending_stops_at_the_blast_even_with_a_longer_echo(app: App) -> None:
 
 def test_every_caption_has_a_recording_that_fits(app: App) -> None:
     voices = app.audio.voices
+    assert {p.stem for p in (ASSETS / "voices").glob("*.flac")} == SCRIPT.keys()
     assert len(voices) == len(SCRIPT) and voices.keys() == set(SCRIPT.values())
     limits = dict.fromkeys(BRIDGE_LINES.values(), LINE_TIME)
     for clip, lines in LINES.items():
@@ -488,7 +489,7 @@ def test_speech_follows_skips_and_leaves_the_beacon_unanswered(app: App) -> None
     app.advance(0.02)
     assert channel.get_sound() is app.audio.voices[SCRIPT["mara_relief"]]
     app.advance(10)
-    assert channel.get_sound() is app.audio.voices[SCRIPT["mara_watch_early"]]
+    assert channel.get_sound() is app.audio.voices[SCRIPT["sol_watch_early"]]
     app.advance(app.story.duration - app.story.elapsed)
     assert not channel.get_busy()
 

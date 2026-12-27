@@ -15,18 +15,18 @@ class Entry(NamedTuple):
 _OPENING = (
     (
         "The dawn run",
-        "Manifest says eighty-six. I counted twice.",
-        "Sol took the pencil away before I could start a third time.",
+        "Manifest says eighty-six. I make it eighty-six.",
+        "Sol’s put a second pencil by my elbow. I broke the first.",
     ),
     (
         "One orange soda",
-        "Kit thinks I let him win our radio-silence races.",
-        "I could last six minutes. Then I had to know he’d landed.",
+        "Kit thinks I let him win those races.",
+        "Six minutes was my limit. Then I had to know he’d landed.",
     ),
     (
         "Touch-up paint",
-        "My engineer is still looking for that tin of orange paint.",
-        "I used the last of it on the nose of a very small fighter.",
+        "Sol’s looking for the orange paint we use on the lifeboats.",
+        "I may owe the company a tin.",
     ),
     (
         "Open channel",
@@ -35,32 +35,32 @@ _OPENING = (
     ),
     (
         "The back seat",
-        "I rode along on Kit’s first circuit. He thought I was there to help.",
-        "Truth is, I’d never had the nerve to fly anything that small.",
+        "Kit asked me up for one last circuit before his solo.",
+        "I sat on my hands so he wouldn’t see them shake.",
     ),
     (
         "Roll call",
         "Seventy-four here. Twelve on Kestrel. I made Sol read it back.",
-        "We left twelve places set in the galley.",
+        "The cook’s laid out all eighty-six bowls anyway.",
     ),
 )
 
 _AFTER = (
     (
-        "I asked for the dawn run again. Sol laughed until she cried.",
+        "I asked for the dawn run again. Four in the morning.",
         "I want to hear somebody complain about the coffee.",
     ),
     (
-        "I borrowed every watt in the cabin for the bow light.",
-        "When the radio came back, I spoke first. As usual.",
+        "We ran the bow lamp off the cabin lights.",
+        "I spoke first. There’s a cold one waiting for him in the galley.",
     ),
     (
         "I saw the stripe before I could make out his number.",
-        "Sol came up with a fresh tin. We sat on the deck for a while.",
+        "I told Sol where the paint went. She brought me another tin.",
     ),
     (
-        "He said nine before I could ask. I folded the mic away.",
-        "Sol held us steady until I could take the helm again.",
+        "He said nine. I had the question right there on my tongue.",
+        "Sol took the helm. Didn’t ask me why. Bless her.",
     ),
 )
 
@@ -78,26 +78,26 @@ def entry(mission: int, progress: Progress) -> Entry:
 
     if mission == CONVOY:
         after = (
-            "Kit told me later why his hands shook."
+            "Kit told me when the shaking started. After the count."
             if progress.rescue == "burn"
             else "I can still feel the tremor in Kit’s hands.",
-            "Twelve bowls came back clean. I counted those too.",
+            "Eighty-six bowls came back clean. I counted those too.",
         )
     elif mission == 4:
         ending = progress.endings[-1]
         if ending == "burn":
-            first = "I asked him to tell me about one flight. We’ve got time."
+            first = "He sat down to tell me about one flight. Our coffee went cold."
         else:
             losses, _, answered = progress.memories.get(
                 ending, [progress.deaths, progress.rewinds, int(progress.answered)]
             )
             if answered and losses < 4:
-                first = "I remember asking him now. Nine. He was so little."
+                first = "I remember asking him. Nine. He had to stand on a crate."
             elif losses:
-                first = "I felt him die. I asked him to sit with me until it passed."
+                first = "I felt him die. I held his wrist until I could feel his pulse."
             else:
-                first = "I remember both sides of the radio call now."
-        after = (first, "I put his name down for the window seat on my first run.")
+                first = "I heard my own voice on his radio. He knew I was scared."
+        after = (first, "He slept the whole way. Never once looked out the window.")
     else:
         after = _AFTER[mission]
     return Entry(title, (*opening, *after), True)

@@ -84,10 +84,10 @@ Use the [replay timeline](TACTICS.md) to inspect actual damage.
 
 All successful crossings last 60 seconds. Most hull remaining wins, with
 fewer echoes breaking ties. Every difficulty keeps a best and one
-alternate clear. The gallery stores the latest rescue separately. **The
-crossing** follows the latest Last Light choice. **Twelve aboard** retains
-the ending and formation from the last successful rescue, including a
-different exchange for a solo flight.
+alternate clear. A new sortie follows your latest Last Light choice.
+Once you’ve made a rescue, both gallery scenes keep the ending from
+your last successful crossing. **Twelve aboard** also keeps the formation
+and gives solo pilots a different exchange.
 
 Old saves unlock the flashback using the last ending listed in the save.
 Older builds recorded endings in discovery order, so if you had already

@@ -445,11 +445,12 @@ class App:
                 flight = result[1]
         prologue = destination == "play" and self._shock_remaining > 0
         progress = self.progress
-        choice = (
-            progress.rescue
-            if clip == "docking"
-            else (progress.endings[-1] if progress.endings else "")
-        )
+        choice = progress.endings[-1] if progress.endings else ""
+        # Both gallery scenes belong to the saved rescue, even after a different ending.
+        if clip == "docking" or (
+            clip == "convoy" and destination == "chapters" and progress.rescue
+        ):
+            choice = progress.rescue
         losses, rewinds, answered = progress.memories.get(
             clip, [progress.deaths, progress.rewinds, int(progress.answered)]
         )

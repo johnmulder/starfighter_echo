@@ -88,6 +88,13 @@ class Radio:
         self._say(game, cue, SCRIPT[cue])
 
     def step(self, game: Game, *, enabled: bool = True, rewinds: int | None = None) -> None:
+        # A call ending on this very tick finished before the rewind or death.
+        # An interrupted call stays eligible on the next flight.
+        if enabled and self._lines and game.tick >= self._lines[0][0]:
+            _, name, _ = self._lines.pop(0)
+            self._heard.add(name)
+            if name == "beam":
+                self._heard.add("fade")
         if game.outcome != "flying":
             if game.outcome != "won":
                 self._endings.append((game.track, game.outcome))
@@ -97,13 +104,6 @@ class Radio:
         if not enabled:
             self._lines.clear()
             return
-        # A death or rewind can interrupt a call before it is heard. Leave
-        # interrupted and preempted calls eligible on the next flight.
-        if self._lines and game.tick >= self._lines[0][0]:
-            _, name, _ = self._lines.pop(0)
-            self._heard.add(name)
-            if name == "beam":
-                self._heard.add("fade")
         if isinstance(game, Convoy):
             if game.tick == 56 * HZ:
                 self._say(game, "dock", SCRIPT["mara_cv_dock"])
@@ -121,7 +121,8 @@ class Radio:
         if game.jammed and game.tick == 4 * HZ:
             self._say(game, "blind", SCRIPT["kit_blind"])
         if game.jammed and game.tick == BLACKOUT_PULSES[0][0] and game.echoes:
-            self._say(game, "count", SCRIPT["kit_count"])
+            # Counting late would cue the pilot to cross after the long flash.
+            self._react(game, "kit_count")
         if game.mission == 3 and game.tick == 5 * HZ:
             self._say(game, "question", SCRIPT["mara_age"])
         for event in game.events:
@@ -191,8 +192,7 @@ class Radio:
                 elif game.mission in (3, 4):
                     return _QUIET
                 else:
-                    cue = ("kit_keep", "kit_wait", "kit_voice")[game.mission]
-                    line = SCRIPT[cue]
+                    line = SCRIPT["kit_wait" if game.mission == 1 else "kit_keep"]
             elif game.stats[0].left or game.stats[0].right:
                 line = SCRIPT["kit_short"]
             else:

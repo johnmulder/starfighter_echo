@@ -12,6 +12,7 @@ from echo.convoy import CONVOY, Convoy
 from echo.dialogue import SCRIPT
 from echo.replay import Replay
 from echo.sim import HZ, REWIND
+from echo.story import TIMES
 from tests.test_app import key, tap
 from tests.test_convoy import clear_convoy, solo_convoy
 
@@ -31,6 +32,10 @@ def test_lock_and_legacy_campaign_with_both_endings(tmp_path: Path) -> None:
     old = {"cleared": 5, "endings": ["burn", "keep"], "rewinds": 8, "deaths": 2}
     a.progress_path.write_text(json.dumps(old))
     a = App(tmp_path)
+    a.start_story("convoy", "chapters")
+    assert a.story.line == SCRIPT["mara_cv_recall"]
+    tap(a, pg.K_ESCAPE)
+    tap(a, pg.K_ESCAPE)
     a.activate("Campaign")
     tap(a, pg.K_DOWN)
     assert a.options()[a.selection] == ESCORT.name
@@ -81,7 +86,8 @@ def test_ending_unlocks_rescue_and_gallery(tmp_path: Path, ending: str) -> None:
     a.draw()
     tap(a, pg.K_z)
     assert a.story.clip == "convoy" and "docking" not in a.progress.chapters
-    assert a.story.lines[0] == ("mara_cv_ask" if ending == "burn" else "mara_cv_recall")
+    opening = "mara_cv_ask" if ending == "burn" else "mara_cv_recall"
+    assert a.story.lines[0] == opening
     a.advance(a.story.duration)
     assert a.page == "brief"
     a.draw()
@@ -103,9 +109,13 @@ def test_ending_unlocks_rescue_and_gallery(tmp_path: Path, ending: str) -> None:
     assert "docking" in saved.chapters
     b = App(tmp_path)
     b.progress.endings.reverse()
+    b.start_story("convoy", "chapters")
+    assert b.story.lines[0] == opening
     b.start_story("docking", "chapters")
     assert b.story.lines[-1] == reply and len(b.story.tracks) == 4
     assert b.story.tracks == a.story.tracks
+    b.begin(CONVOY)
+    assert b.story.lines[0] == ("mara_cv_recall" if ending == "burn" else "mara_cv_ask")
 
 
 def test_solo_memory_is_independent_of_better_record_and_guest_report(tmp_path: Path) -> None:
@@ -132,8 +142,9 @@ def test_solo_memory_is_independent_of_better_record_and_guest_report(tmp_path: 
     assert Replay.load(path.with_suffix(".alternate.gz")) == a.latest
     assert not a.report.flights
     a.start_story("docking", "chapters")
-    assert len(a.story.tracks) == 1 and a.story.lines[0] == "mara_cv_safe"
-    assert a.story.lines[-1] == "kit_cv_hold"
+    assert len(a.story.tracks) == 1
+    assert a.story.lines == ("mara_cv_safe", "kit_cv_check", "mara_cv_twice", "kit_cv_hold")
+    assert a.story.times[-2:] == TIMES["docking"][-2:]
     for i, line in enumerate(a.story.lines):
         assert a.audio.voices[SCRIPT[line]].get_length() < a.story.times[i + 1] - a.story.times[i]
         a.draw()

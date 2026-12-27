@@ -44,7 +44,7 @@ the center bracket. Each order gives you more than one chance.
 | Sol’s post | Critical order cost | Time in the bracket per pass |
 | --- | --- | --- |
 | Winch | 38% Emergency | 1.1 s |
-| Families | 26% Comms | 0.68 s |
+| Comms with the families | 26% Comms | 0.68 s |
 
 ### Scores, retries and settings
 

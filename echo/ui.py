@@ -259,6 +259,17 @@ class Interface:
                 3,
             )
 
+    def _intercom(self, level: int) -> None:
+        c = self.c
+        c.box(60, 549, 144, 144, console.PANEL)
+        c.box(60, 549, 144, 144, LINE, 1)
+        c.box(70, 559, 124, 91, DARK)
+        c.line((74, 604), (190, 604), LINE)
+        for i, peak in enumerate((1, 2, 4, 3, 6, 9, 5, 3, 7, 11, 6, 4, 7, 4, 2, 3, 1)):
+            h = peak * (1 + 0.4 * level)
+            c.box(74 + 7 * i, 604 - h, 4, 2 * h, TEAL)
+        c.mono("INTERCOM", 132, 671, WHITE, 14, "center", 2)
+
     def cutscene(self) -> None:
         a, c = self.a, self.c
         story = a.story
@@ -283,10 +294,15 @@ class Interface:
 
         speaker, message = story.line
         color = GOLD if speaker == "MARA" else TEAL
-        role = "CAPTAIN  /  MARIGOLD" if speaker == "MARA" else "PILOT  /  ECHO"
+        level = 0 if a.settings.reduced else a.audio.voice_level
         c.box(0, 523, 1280, 197, DARK)
         c.box(0, 523, 1280, 1, LINE)
-        c.img(art(speaker.lower()), 132, 621)
+        if speaker == "SOL":
+            role = "ENGINEER  /  MARIGOLD"
+            self._intercom(level)
+        else:
+            role = "CAPTAIN  /  MARIGOLD" if speaker == "MARA" else "PILOT  /  ECHO"
+            c.img(art(speaker.lower()), 132, 621)
         c.box(53, 549, 4, 144, color)
         c.text(speaker, 236, 564, 23, color, "display", tracking=2)
         c.mono(role, 343, 565, DIM, 14, tracking=1)
@@ -305,7 +321,6 @@ class Interface:
                 c.line((365, 617), (665, 617), LINE)
         for i, line in enumerate(message.splitlines()):
             c.text(line, 236, 609 + i * 32, 26, WHITE, max_w=934)
-        level = 0 if a.settings.reduced else a.audio.voice_level
         if clip == "home" and (3.46 <= story.elapsed < 5 or 8.94 <= story.elapsed < story.times[2]):
             c.mono("[ STATIC ]", 1145, 565, DIM, 14, "right")
         for i in range(5):

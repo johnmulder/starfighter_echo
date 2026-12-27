@@ -17,16 +17,40 @@ PAGES = ("chair", "watch", "assignment", "watch_pause", "watch_result")
 # Ship seconds, including a slower stretch at the lamp. Only the internal
 # intercom works while the jammer blocks Kit's radio.
 TRANSMISSIONS = (
-    ((0, 4, "sol_online"), (5, 9, "sol_count")),
-    ((0, 4, "mara_watch_cabin"), (4, 8, "sol_dark"), (8, 11, "sol_light"), (17, 21, "mara_back")),
-    ((0, 4, "sol_launch"), (6, 10, "mara_cv_inbound"), (54, 58, "mara_cv_dock")),
-)
-DEBRIEFS = (
-    ("sol_safe", "mara_chair_seat"),
-    ("mara_watch_soda",),
-    ("sol_dock", "mara_chair_home"),
+    ((0, 4, "sol_online"), (4, 8, "sol_count")),
+    (
+        (0, 4, "mara_watch_cabin"),
+        (4, 7.5, "sol_dark"),
+        (7.5, 11, "sol_light"),
+        (17, 21, "mara_back"),
+    ),
+    (
+        (0, 3.8, "sol_launch"),
+        (3.8, 7, "mara_chair_kid"),
+        (7, 11, "mara_cv_inbound"),
+        (54, 58, "mara_cv_dock"),
+    ),
 )
 LINE_TIME = 4.5
+# A short breath before a reply, independent of the mixer and voice setting.
+REPLY_AFTER = {
+    "mara_chair_listen": 3.95,
+    "mara_chair_inside": 3.45,
+    "mara_chair_phone": 3.75,
+    "mara_chair_aisle": 3.85,
+    "mara_chair_name": 3.95,
+    "mara_chair_rope": 4.05,
+    "sol_safe": 3.8,
+    "sol_dock": 3.35,
+}
+
+
+def debrief(index: int, choice: int) -> tuple[str, ...]:
+    if index == 0:
+        return ("sol_safe", "mara_chair_seat")
+    if index == 1:
+        return ("sol_watch_dog",) if choice == 0 else ("mara_chair_note",)
+    return ("sol_dock", "mara_chair_home")
 
 
 def records(path: Path) -> list[int]:
@@ -70,12 +94,15 @@ class Chair:
         if not a.settings.story:
             return None
         if a.page == "watch_result" and g.stars:
-            lines = DEBRIEFS[g.index]
-            beat = int(a.page_time / LINE_TIME)
-            return SCRIPT[lines[beat]] if beat < len(lines) else None
+            elapsed = a.page_time
+            for name in debrief(g.index, g.choice):
+                duration = REPLY_AFTER.get(name, LINE_TIME)
+                if elapsed < duration:
+                    return SCRIPT[name]
+                elapsed -= duration
         if a.page == "watch":
             if path := g.assignment:
-                if g.tick < DECISION + LINE_TIME * HZ:
+                if g.tick < DECISION + round(REPLY_AFTER[path.command] * HZ):
                     return SCRIPT[path.command]
                 if self.reply_at and self.reply_at <= g.tick < self.reply_at + LINE_TIME * HZ:
                     return SCRIPT[path.reply]
@@ -138,7 +165,8 @@ class Chair:
                 order = g.active
                 issued = g.issue()
                 if issued and g.assignment and order == g.assignment.order:
-                    self.reply_at = max(g.tick, DECISION + round(LINE_TIME * HZ))
+                    end = DECISION + round(REPLY_AFTER[g.assignment.command] * HZ)
+                    self.reply_at = max(g.tick, end)
                 a.audio.cue("unlock" if issued else "warning", 240 + 400 * g.selected, 0.55)
             elif action == "focus" and g.flash():
                 a.audio.cue("relay" if g.holding else "ui", 640, 0.85)

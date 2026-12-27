@@ -26,20 +26,20 @@ CHAPTERS = {
 BRIDGE_START = {"home": 5, "blackout": 4, "recorder": 3, "nine": 3, "ask": 0, "burn": 4, "keep": 4}
 # Cue boundaries in seconds, including the cut to black.
 TIMES = {
-    "convoy": (0.0, 4.7, 9.15, 13.55, 18.0),
-    "docking": (0.0, 5.2, 8.2, 10.35, 16.0),
-    "intro": (0.0, 4.5, 9.15, 15.3, 20.95, 25.0),
-    "echo": (0.0, 4.66, 8.74, 13.15, 17.12, 21.04, 24.0),
-    "home": (0.0, 5.18, 9.9, 15.0, 20.68, 25.0, 28.55, 33.0),
-    "blackout": (0.0, 3.98, 7.9, 11.83, 16.0, 20.4, 24.0),
-    "graveyard": (0.0, 3.78, 7.94, 11.92, 16.0),
-    "recorder": (0.0, 4.0, 8.0, 12.0, 16.35, 21.0),
-    "fracture": (0.0, 4.03, 7.84, 11.86, 16.0),
-    "nine": (0.0, 4.0, 8.0, 12.0, 17.05, 21.0),
-    "lastlight": (0.0, 4.08, 7.92, 11.93, 16.0),
-    "ask": (0.0, 1.9, 7.0, 12.2, 14.7, 19.2, 24.6),
-    "burn": (0.0, 4.04, 7.78, 11.94, 16.0, 21.2, 26.6, 29.0),
-    "keep": (0.0, 4.06, 7.74, 12.05, 16.0, 21.2, 26.6, 29.0),
+    "convoy": (0.0, 4.86, 9.15, 13.4, 18.0),
+    "docking": (0.0, 5.05, 7.88, 10.1, 16.0),
+    "intro": (0.0, 3.92, 7.32, 13.16, 20.25, 25.0),
+    "echo": (0.0, 4.36, 8.48, 13.14, 17.12, 21.04, 24.0),
+    "home": (0.0, 5.18, 9.9, 15.0, 20.68, 25.0, 27.36, 31.6),
+    "blackout": (0.0, 3.94, 7.79, 11.78, 16.0, 19.92, 24.0),
+    "graveyard": (0.0, 3.76, 7.58, 11.72, 16.0),
+    "recorder": (0.0, 4.0, 7.6, 12.0, 15.52, 19.1),
+    "fracture": (0.0, 2.34, 6.48, 11.64, 16.0),
+    "nine": (0.0, 4.0, 7.42, 12.0, 15.34, 19.2),
+    "lastlight": (0.0, 3.96, 7.98, 12.0, 16.0),
+    "ask": (0.0, 1.65, 6.55, 11.82, 14.28, 19.18, 24.6),
+    "burn": (0.0, 3.82, 7.32, 11.65, 16.0, 21.2, 26.16, 28.6),
+    "keep": (0.0, 3.89, 7.48, 11.96, 16.0, 21.2, 26.16, 28.6),
 }
 LINES = {
     "convoy": ("mara_cv_ask", "kit_cv_alone", "mara_cv_launch", "kit_cv_side"),
@@ -60,7 +60,7 @@ LINES = {
         "mara_relief",
         "mara_home",
         "mara_watch_dawn",
-        "mara_watch_early",
+        "sol_watch_early",
     ),
     "blackout": (
         "mara_cold",
@@ -68,18 +68,18 @@ LINES = {
         "mara_count",
         "kit_switch",
         "mara_watch_cabin",
-        "mara_watch_manual",
+        "sol_watch_lamp",
     ),
     "graveyard": ("kit_wrecks", "mara_tail", "kit_box", "mara_both"),
     "recorder": (
         "kit_playback",
         "mara_download",
         "kit_hunter",
-        "mara_watch_paint",
+        "kit_watch_paint",
         "mara_watch_serial",
     ),
     "fracture": ("mara_drain", "kit_charge", "mara_move", "kit_bait"),
-    "nine": ("kit_nine", "mara_ask", "kit_track", "mara_watch_mic", "mara_watch_helm"),
+    "nine": ("kit_nine", "mara_ask", "kit_track", "mara_watch_mic", "sol_watch_helm"),
     "lastlight": ("mara_beacon", "kit_reflect", "mara_cost", "kit_end"),
     "ask": (
         "kit_watch_ask",
@@ -210,8 +210,9 @@ class Story:
                 self.lines = (*self.lines[:3], "kit_cv_hold")
             if flight and not flight.echoes:
                 # A solo pilot never flew in formation with a recording.
-                self.lines = ("mara_cv_safe", "kit_cv_alone", "mara_home", self.lines[-1])
-                self.times = (0.0, 2.8, 7.6, 10.35, 16.0)
+                self.lines = ("mara_cv_safe", "kit_cv_check", "mara_cv_twice", self.lines[-1])
+                # Both versions return to the present on the same cut to dawn.
+                self.times = (0.0, 1.68, 5.38, *self.times[3:])
         if clip == "recorder":
             cause = self.tracks[1].cause if len(self.tracks) > 1 else ""
             if cause in ("hit", "beam", "strike"):
@@ -219,6 +220,7 @@ class Story:
             elif cause != "rewind":
                 # Older recordings have no cause. A timeout is also involuntary.
                 self.lines = ("kit_voice", *self.lines[1:])
+                self.times = (0.0, 2.96, *self.times[2:])
         if clip == "keep" and losses is not None:
             if losses >= 4:
                 memory = "mara_loss"

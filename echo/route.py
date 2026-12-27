@@ -82,8 +82,8 @@ def log(ui: "Interface") -> None:
     lines = m.log
     if a.mission == 3 and not a.progress.answered:
         lines = (
-            "Dad used to test our signal on the landing field.",
-            "Mara always worked the light. I watched from the fence.",
+            "Dad let us practice with the porch light.",
+            "We blew the bulb before we got the timing right.",
         )
     elif (a.mission in (1, 2) and a.progress.cleared <= a.mission) or (
         a.mission == CONVOY and not a.progress.rescue
