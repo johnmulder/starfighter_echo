@@ -22,6 +22,12 @@ _EVENTS = {
     "sweep": (THREAT, "Beam sweep"),
     "hunter": (THREAT, "Hunter lock"),
     "strike": (THREAT, "Hunter strike"),
+    "carrier": (THREAT, "Shield carrier inbound"),
+    "cover": (THREAT, "Carrier shield up"),
+    "layer": (THREAT, "Mine layer inbound"),
+    "mine": (THREAT, "Mine deployed"),
+    "blast": (THREAT, "Mine blast"),
+    "interceptors": (THREAT, "Interceptors inbound"),
     "mirror": (THREAT, "Copy fire"),
     "shield": (DAMAGE, "Shield lost"),
     "destroy": (DAMAGE, "Turret destroyed"),
@@ -42,6 +48,7 @@ _FINISH = {
     "flanker": "Flanker hit",
     "barrage": "Wing gun hit",
     "collision": "Collision",
+    "mine": "Caught in mine blast",
     "sector": "Sector clear",
     "convoy": "Kestrel lost",
 }
@@ -113,10 +120,18 @@ class Timeline:
                 if g.outcome != "flying":
                     mark(THREAT if g.outcome == "hit" else RELAY, trial_finish(g))
                 continue
-            for event in g.events:
+            for index, event in enumerate(g.events):
                 kind = event.kind
                 if kind in _EVENTS:
                     mark(*_EVENTS[kind])
+                elif kind in ("lead", "crossfire"):
+                    target = f"Echo {event.owner}" if event.owner else "pilot"
+                    attack = "Lock" if kind == "lead" else "Crossfire"
+                    mark(THREAT, f"{attack} on {target}")
+                elif kind in ("generator", "defuse"):
+                    ship = f"Echo {event.owner}" if event.owner else "Pilot"
+                    action = "broke generator" if kind == "generator" else "defused mine"
+                    mark(DAMAGE, f"{ship} {action}")
                 elif kind == "raid":
                     mark(THREAT, f"{SIDES[event.owner]} raid")
                 elif kind == "hull":
@@ -135,6 +150,9 @@ class Timeline:
                     if g.accepts_relay(int(kind == "right"), event.owner):
                         self.relay_hits[event.owner].append((g.tick, kind))
                 elif kind == "kill":
+                    # A named destruction is followed by the generic tracer impact.
+                    if index and g.events[index - 1].kind in ("generator", "defuse"):
+                        continue
                     if isinstance(g, Convoy):
                         ship = f"Echo {event.owner}" if event.owner else "Pilot"
                         mark(RELAY, f"{ship} kill", HZ // 6)

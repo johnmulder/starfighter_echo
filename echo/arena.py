@@ -5,9 +5,9 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import hangar
+from . import elite_art, hangar
 from .campaign import DIFFICULTIES, MISSIONS, TIMEOUTS
-from .challenges import DAILY, MENU, RUSH, SURVIVAL
+from .challenges import DAILY, ELITE, MENU, RUSH, SURVIVAL
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, S, sprite
 from .pilot import draw_record
 from .school import TACTICS
@@ -73,6 +73,8 @@ def hub(ui: "Interface") -> None:
     day = ch.daily
     t = 0.0 if a.settings.reduced else a.page_time
     preview = ui.cinema.approach(day.mission, t, 680, 235) if mode == DAILY else None
+    if mode == ELITE:
+        preview = elite_art.preview(4, 2.0 if a.settings.reduced else t, 680, 235)
     a.scene.background(t, mission=day.mission if mode == DAILY else 4 if mode == SURVIVAL else 0)
     c.shade(155)
     c.shade(136, DARK, 0, 0, 478, 720)
@@ -86,7 +88,7 @@ def hub(ui: "Interface") -> None:
         "right",
     )
     c.line((79, 155), (1201, 155), LINE)
-    ui.menu(80, 216, 378, 68)
+    ui.menu(80, 201, 378, 62)
     if preview:
         c.img(preview, 860, 283)
         c.box(520, 165, 680, 235, LINE, 1)
@@ -122,6 +124,12 @@ def hub(ui: "Interface") -> None:
         rule = "Dodge the incoming waves. Every minute adds your last flight."
         plan = "The last three echoes fight with you. No extra ships."
         note = "Longest survival wins. Squadron kills break ties."
+    elif mode == ELITE:
+        tag = "FIVE REMATCHES    /    UNLIMITED REWINDS"
+        title = "Elite encounters"
+        rule = "Break shields, defuse mines and outfly interceptor pairs."
+        plan = "Fly with prepared echoes or record your own formation."
+        note = "Enemy squads change tactics as you break the boss’s armor."
     elif mode == "Pilot record":
         tag = "CAMPAIGN    /    D THROUGH S"
         title = "Pilot record"
@@ -158,7 +166,7 @@ def hub(ui: "Interface") -> None:
     x = c.key(ui.key("up") + " / " + ui.key("down"), 79, 664, "Navigate")
     x = c.key(ui.key("fire"), x, 664, "Launch" if a.selection < 3 else "Select")
     x = c.key(ui.key("pause"), x, 664, "Back")
-    if a.selection < 4:
+    if mode in (DAILY, RUSH, SURVIVAL, ELITE, "Pilot record"):
         x = c.key(ui.key("left") + " / " + ui.key("right"), max(x, 763), 664, "Difficulty")
         c.text(DIFFICULTIES[d].upper(), x, 664, 18, TEAL, "display")
 

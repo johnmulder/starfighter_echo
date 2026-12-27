@@ -35,6 +35,26 @@ _GAIN = {
 }
 _ENGINE = len(_PARTS)
 _VOICE = _ENGINE + 1
+_CUES = {
+    "raid": "lock",
+    "hull": "destroy",
+    "hunter": "lock",
+    "mirror": "bullet",
+    "shield": "relay",
+    "strike": "destroy",
+    "node": "unlock",
+    "cross": "relay",
+    "carrier": "start",
+    "layer": "start",
+    "interceptors": "start",
+    "cover": "relay",
+    "generator": "unlock",
+    "mine": "warning",
+    "defuse": "relay",
+    "blast": "destroy",
+    "lead": "lock",
+    "crossfire": "bullet",
+}
 
 
 def speech_level(sound: mixer.Sound, elapsed: float) -> int:
@@ -222,17 +242,7 @@ class Audio:
                 self._play("destroy", 190, 0.5)
                 self._play("hit", 1090, 0.75)
                 continue
-            if kind in ("hunter", "mirror", "shield", "strike", "node", "cross", "raid", "hull"):
-                cue = {
-                    "raid": "lock",
-                    "hull": "destroy",
-                    "hunter": "lock",
-                    "mirror": "bullet",
-                    "shield": "relay",
-                    "strike": "destroy",
-                    "node": "unlock",
-                    "cross": "relay",
-                }[kind]
+            if cue := _CUES.get(kind):
                 if game.tick >= self.next_cue.get(kind, 0):
                     self._play(cue, event.x, 0.85)
                     self.next_cue[kind] = game.tick + HZ // 5

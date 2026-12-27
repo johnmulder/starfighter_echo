@@ -12,6 +12,7 @@ from shutil import copyfile
 from typing import Any
 
 from .convoy import CONVOY, Convoy
+from .elite import Elite
 from .sim import CADENCE, HZ, LIMIT, MISSION_IDS, OPEN, SEED, Game, Input, Launch, Pose, Track
 from .survival import SectorStart, Survival
 from .trials import TRIAL_BASE, TRIALS, Trial
@@ -19,13 +20,15 @@ from .trials import TRIAL_BASE, TRIALS, Trial
 MAX_BYTES = 8 * 1024 * 1024
 RULES = 3
 MISSIONS = {
-    f"{key.removesuffix('-1')}-{v}": (mission, v)
+    f"{key.removesuffix('-1')}-{v}": (mission, v, False)
     for v in range(1, RULES + 1)
     for mission, key in enumerate(MISSION_IDS)
 }
-MISSIONS["convoy-3"] = (CONVOY, 3)
+for i, key in enumerate(MISSION_IDS):
+    MISSIONS[f"elite-{key.removesuffix('-1')}-3"] = (i, 3, True)
+MISSIONS["convoy-3"] = (CONVOY, 3, False)
 for i in range(len(TRIALS)):
-    MISSIONS[f"trial-{i + 1:02}-3"] = (TRIAL_BASE + i, 3)
+    MISSIONS[f"trial-{i + 1:02}-3"] = (TRIAL_BASE + i, 3, False)
 _IDS = {key: name for name, key in MISSIONS.items()}
 
 
@@ -41,6 +44,7 @@ class Replay:
     sector: SectorStart | None = None
     # Derived from combat on capture and load. Never trust a score from disk.
     hull: int = 0
+    elite: bool = False
 
     @property
     def legacy(self) -> bool:
@@ -68,6 +72,7 @@ class Replay:
             game.outcome,
             game.start if isinstance(game, Survival) else None,
             game.hull if isinstance(game, Convoy) else 0,
+            elite=isinstance(game, Elite),
         )
 
     def _start(self) -> Game:
@@ -77,6 +82,8 @@ class Replay:
             return Convoy(self.echoes, seed=self.seed, difficulty=self.difficulty)
         if self.mission >= TRIAL_BASE:
             return Trial(self.mission - TRIAL_BASE, self.echoes)
+        if self.elite:
+            return Elite(self.echoes, self.seed, mission=self.mission, difficulty=self.difficulty)
         return Game(
             self.echoes,
             self.seed,
@@ -99,7 +106,7 @@ class Replay:
         if self.outcome != "won" or self.sector is not None:
             raise ValueError("only clears can be saved")
         data = {
-            "mission": _IDS[self.mission, self.version],
+            "mission": _IDS[self.mission, self.version, self.elite],
             "difficulty": self.difficulty,
             "seed": self.seed,
             "inputs": self.inputs,
@@ -133,7 +140,7 @@ class Replay:
             if len(raw) > MAX_BYTES:
                 return None
             data = json.loads(raw)
-            mission, version = MISSIONS[data["mission"]]
+            mission, version, elite = MISSIONS[data["mission"]]
             convoy = mission == CONVOY
             # Split Gate saves from before the campaign used today's Arcade rules.
             difficulty = (
@@ -163,7 +170,9 @@ class Replay:
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
             tracks = tuple(_read_track(item, mission) for item in data["echoes"])
-            replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty, version)
+            replay = cls(
+                inputs, tracks, int(data["seed"]), mission, difficulty, version, elite=elite
+            )
             # Check the outcome before allowing an imported recording into attract mode.
             game = replay._start()
             for controls in inputs:

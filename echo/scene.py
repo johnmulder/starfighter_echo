@@ -6,10 +6,11 @@ from random import Random
 
 import pygame as pg
 
-from . import escort_art, fleet, trial_art
+from . import elite_art, escort_art, fleet, trial_art
 from .campaign import MISSIONS, TIMEOUTS, coverage
 from .controls import Settings
 from .convoy import CONVOY, Convoy
+from .elite import Elite
 from .graphics import (
     DARK,
     DIM,
@@ -717,6 +718,8 @@ class Scene:
                 c.line((shot.x, shot.y), tail, color, 1.5)
         # Keep the strike warning, cockpit and incoming fire readable through explosions.
         self._effects(g.tick + int(ending * HZ))
+        if isinstance(g, Elite):
+            elite_art.squad(c, g, self.prefs.reduced)
         if isinstance(g, Trial):
             trial_art.instruments(c, g)
         if isinstance(g, Convoy):
@@ -754,6 +757,9 @@ class Scene:
             self._timeout(g.mission, ending)
         for bullet in g.bullets:
             x, y = bullet.x, bullet.y
+            if isinstance(g, Elite) and bullet.flanker:
+                elite_art.crossfire(c, bullet)
+                continue
             if bullet.barrage:
                 # The long twin tail distinguishes a wing gun from an escort.
                 for offset in (-3, 3):

@@ -14,6 +14,7 @@ from echo.app import App
 from echo.campaign import Progress
 from echo.convoy import CONVOY, Convoy
 from echo.dialogue import VOICES
+from echo.elite import Elite
 from echo.graphics import SIZE
 from echo.trials import Trial
 
@@ -113,6 +114,18 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if game.page != "trial_result":
                     raise RuntimeError("Trial time limit failed")
+                game.handle("pause")
+                game.handle("pause")
+                game.selection = game.options().index("Challenges")
+                game.handle("fire")
+                game.selection = game.options().index("Elite encounters")
+                game.handle("fire")
+                game.draw()
+                game.handle("fire")
+                game.advance(3)
+                game.draw()
+                if not isinstance(game.game, Elite) or not any(u.cover for u in game.game.units):
+                    raise RuntimeError("Elite shield deployment failed")
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):

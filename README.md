@@ -109,13 +109,24 @@ After a campaign win, choose **Review flight**. Press **R** on simulator or chal
 
 ## Challenges and pilot progression
 
-All three **Challenges** are available immediately. **Left / Right** set difficulty independently of the campaign. **Esc** pauses the run. Rewind is disabled during play. Restarting or leaving forfeits the attempt.
+All **Challenges** are available immediately. **Left / Right** set difficulty independently of the campaign. **Esc** pauses the run. Daily, Boss rush and Survival disable Rewind. Restarting or leaving forfeits those attempts.
 
 | Mode | Record | Finish unlocked |
 | --- | --- | --- |
 | Daily challenge | Fastest clear meeting the displayed time, link or squadron kill goal. The local date at launch determines the challenge, even across midnight. | Daybreak |
 | Boss rush | Fastest five-boss run. Failed attempts count. Spend a spare to retry the current boss. Story gives two, Arcade one and Ace none. | Crownfire |
 | Survival | Longest time, then most squadron kills. Each completed minute adds an echo, up to three. Position and remaining shields carry over. Defeat records the result. | Aurora at 60 seconds or more |
+| Elite encounters | Fastest clear for each boss and difficulty. Fewer echoes break ties. Unlimited retries. | None |
+
+### Elite encounters
+
+Open **Challenges → Elite encounters**. Pick any boss with **Up / Down**. **X** switches between prepared wings and starting empty. Press **Z** to launch. Link the relays, destroy the turret and finish the core by 60 seconds. Reinforcements arrive after the link and at half core health.
+
+- Shoot the blue shield carrier beside its barrier to reopen the firing lane.
+- Destroy the gold mine layer before it drops its payload. You can still shoot a mine before the blast or move clear of the ring.
+- Pink interceptors aim ahead of an echo. If no echo is flying, they mark your current position. Dodge away from both lines after they lock.
+
+Hold **R** to end a flight and change your formation. Tap **R** on a result to review the attempt or in the briefing to watch your best. See [Elite tactics and timing](ELITE.md).
 
 ### Pilot record and hangar
 
@@ -123,7 +134,7 @@ Boss grades rise from **D** through **C**, **B**, **A** and **S**. Earn one step
 
 **Precision** rewards a link by 17 seconds. **Efficiency** requires a clear by 30 seconds with the minimum formation. **Ingenuity** varies by mission. Each mission medal counts once toward your title across difficulties. See [requirements and ranks](CHALLENGES.md).
 
-- **Challenges → Pilot record** shows grades, medals and times. **Z** reviews a saved flight. **X** toggles the amber personal best ghost. A matching campaign or Daily ghost shows your previous route without firing, taking hits or using an echo slot.
+- **Challenges → Pilot record** shows grades, medals and times. **Z** reviews a saved flight. **X** toggles the amber personal best ghost. A matching campaign, Daily or Elite ghost shows your previous route without firing, taking hits or using an echo slot.
 - **Challenges → Hangar** previews all five finishes. **Z** equips an unlocked finish. Your first medal unlocks Northstar. Finishes are cosmetic.
 
 ## Run a local playtest
@@ -143,6 +154,7 @@ Normal saves live in `~/Library/Application Support/Starfighter Echo/`.
 | `pilot.json` | Grades, medals, records, equipped finish and ghost preference |
 | `*.gz` | Campaign bests, alternate clears, dated Daily bests, story memories and archived recordings |
 | `trials/` | Best Echo Trials solutions, including the recordings that earned each medal |
+| `elite/` | Elite bests and alternate clears by boss and difficulty |
 | `playtests/` | Numbered guest reports. Move a report to the Trash to remove it. |
 
 Boss records favor faster clears, then fewer echoes. Earlier recordings play under their original rules. See [combat compatibility](COMBAT.md#replay-compatibility).

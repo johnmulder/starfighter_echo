@@ -24,6 +24,7 @@ from .cinema import Cinema, art
 from .controls import ACTIONS, LEVELS
 from .convoy import CONVOY, Convoy
 from .drills import draw_drill
+from .elite import Elite
 from .escort_art import MINT, draw_convoy, kestrel
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
 from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
@@ -62,6 +63,8 @@ class Interface:
             school.draw(self)
         elif page in ("trials", "trial_result"):
             a.trials.draw(self)
+        elif page in ("elite", "elite_result"):
+            a.elite.draw(self)
         elif page == "analysis":
             draw_analysis(self)
         elif page == "title":
@@ -141,6 +144,10 @@ class Interface:
                     c.mono(a.game.spec.name.upper(), 624, 498, TEAL, 15)
                     c.text(a.game.spec.goal, 624, 530, 19, max_w=565)
                     c.text("Resetting or leaving clears your formation.", 624, 566, 18, DIM)
+                elif isinstance(a.game, Elite):
+                    c.mono("ELITE   /   " + a.game.squad.name.upper(), 624, 498, TEAL, 15)
+                    c.text(a.game.squad.counter, 624, 530, 19, max_w=565)
+                    c.text("Reset restores your starting formation.", 624, 566, 18, DIM)
                 self.footer()
             elif page == "end":
                 c.heading(ROUTES[a.mission].name.upper(), "END SORTIE?", 370, 201)
@@ -229,7 +236,7 @@ class Interface:
         elif a.options()[a.selection] == "Flight Academy":
             c.mono("LESSONS   /   SIMULATOR   /   PLAYTESTS", 1204, 664, TEAL, 14, "right")
         elif a.options()[a.selection] == "Challenges":
-            c.mono("DAILY   /   BOSS RUSH   /   SURVIVAL", 1204, 664, TEAL, 14, "right")
+            c.mono("DAILY   /   BOSS RUSH   /   SURVIVAL   /   ELITE", 1204, 664, TEAL, 14, "right")
         elif a.options()[a.selection] == "Echo Trials":
             c.mono("12 TACTICAL PUZZLES   /   UNLIMITED RETRIES", 1204, 664, TEAL, 14, "right")
         elif a.best:
@@ -484,6 +491,14 @@ class Interface:
 
     def hint(self, g: Game) -> str:
         ch = self.a.challenges
+        if isinstance(g, Elite) and not g.beam:
+            for unit in g.units:
+                if unit.aim and unit.owner == 0:
+                    return "Pincer locked on you. Dodge off the marked lines."
+            if g.mission == 1 and g.mines and not g.crossed and g.tick < g.cross_end:
+                return "Clear the mine or cross right after the blast."
+            if g.opened and any(u.cover for u in g.units):
+                return "Shoot the generator to the right of the shield."
         if ch.mode and not self.a.tactics and not g.opened:
             expired = not coverage(g.echoes, g.tick + 1 - g.sync)
             if expired or (g.mission == 1 and not g.crossed and g.tick >= g.cross_end):
@@ -516,7 +531,10 @@ class Interface:
         status = f"{mode}  /  FLIGHT {self.a.flight_no:02}"
         ch = self.a.challenges
         practice = self.a.tactics
-        if practice:
+        if isinstance(g, Elite):
+            tag = "TAKEOVER  /  UNSCORED" if practice else f"ELITE {g.mission + 1:02}"
+            status = f"{tag}  /  {g.phase.upper()}"
+        elif practice:
             status = f"TAKEOVER  /  {MISSIONS[g.mission].name.upper()}  /  UNSCORED"
         elif ch.mode == challenges.DAILY:
             status = f"DAILY  /  {MISSIONS[g.mission].name.upper()}"
@@ -562,14 +580,18 @@ class Interface:
         c.shade(213, DARK, 0, 671, 1280, 49)
         call = (
             self.a.radio.message(g)
-            if not practice and self.a.settings.story and not self.a.academy.practice
+            if not practice
+            and self.a.settings.story
+            and not self.a.academy.practice
+            and not isinstance(g, Elite)
             else None
         )
         # During a transmission, reserve the entire left and center for captions.
         # Even long remapped key names cannot push the text off the display.
+        end = 23.0
         if practice:
             end = c.key(self.key("rewind"), 23, 695, "Retry from takeover")
-            c.key(self.key("pause"), end, 695, "Pause / leave")
+            end = c.key(self.key("pause"), end, 695, "Pause / leave")
         elif ch.mode:
             if ch.mode == challenges.DAILY:
                 daily = ch.daily
@@ -588,7 +610,6 @@ class Interface:
             c.mono(speaker, 24, 695, GOLD if speaker == "MARA" else TEAL, 15)
             c.text(text, 88, 695, 19, WHITE, max_w=802)
         else:
-            end = 23.0
             for key, txt in (
                 ("fire", "Hold to stop" if self.a.settings.auto_fire else "Fire"),
                 ("focus", "Focus"),
@@ -596,6 +617,10 @@ class Interface:
                 ("pause", "Pause"),
             ):
                 end = c.key(self.key(key), end, 695, txt)
+        if isinstance(g, Elite) and g.threat:
+            c.text(
+                g.threat, (end + 880) / 2, 695, 16, GOLD, "mono", "center", max_w=max(90, 880 - end)
+            )
         if g.beam:
             status = (
                 "DODGE THE SWEEP" if g.beam.active else f"BEAM IN {2 * (1 - g.beam.charge):.1f} s"

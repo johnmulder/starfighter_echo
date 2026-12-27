@@ -12,6 +12,8 @@ from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, bu
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
 from .convoy import CONVOY, Convoy
 from .dialogue import SCRIPT
+from .elite import Elite
+from .elite_deck import EliteDeck
 from .graphics import ASSETS, Canvas, S
 from .pilot import Award, Pilot
 from .radio import Radio
@@ -75,6 +77,7 @@ class App:
         self.pilot = Pilot.load(self.pilot_path)
         self.scene.livery = self.pilot.livery
         self.challenges = challenges.Challenges(self)
+        self.elite = EliteDeck(self)
         self.award: Award | None = None
         self.unlocked = ""
         self.rival: Replay | None = None
@@ -108,7 +111,7 @@ class App:
             legacy = self.best
             if not legacy and self.settings.difficulty != 1:
                 legacy = Replay.load(best_file(folder, 0, 1))
-            if legacy and legacy.mission == 0:
+            if legacy and not legacy.elite and legacy.mission == 0:
                 self.progress.cleared = 1
         self.latest: Replay | None = None
         self.pending_echoes: tuple[Track, ...] = ()
@@ -173,7 +176,12 @@ class App:
 
     def load_best(self) -> Replay | None:
         best = Replay.load(self.best_path)
-        if best and best.mission == self.mission and best.difficulty == self.settings.difficulty:
+        if (
+            best
+            and not best.elite
+            and best.mission == self.mission
+            and best.difficulty == self.settings.difficulty
+        ):
             return best
         return None
 
@@ -210,7 +218,7 @@ class App:
 
     @property
     def rewinds_left(self) -> int | None:
-        if self.academy.training or self.challenges.mode or isinstance(self.game, Trial):
+        if self.academy.training or self.challenges.mode or isinstance(self.game, (Elite, Trial)):
             return None
         total = budget(self.mission, self.settings.difficulty)
         return None if total is None else total - max(0, self.flight_no - 1)
@@ -309,6 +317,9 @@ class App:
         self.controls.held.discard(self.settings.pad[rewind])
         if isinstance(self.game, Trial):
             self.trials.finish(self.game)
+            return
+        if isinstance(self.game, Elite):
+            self.elite.finish(self.game)
             return
         if self.challenges.mode:
             self.challenges.finish()
@@ -422,12 +433,12 @@ class App:
         if destination == "chapters" and (clip in ("recorder", "docking") or clip in ENDINGS):
             result = Replay.load_clear(self.folder / f"memory-{clip}.gz")
             mission = {"recorder": 2, "docking": CONVOY}.get(clip, 4)
-            if not result or result[0].mission != mission:
+            if not result or result[0].elite or result[0].mission != mission:
                 for level in dict.fromkeys((self.settings.difficulty, 1, 0, 2)):
                     result = Replay.load_clear(best_file(self.folder, mission, level))
-                    if result and result[0].mission == mission:
+                    if result and not result[0].elite and result[0].mission == mission:
                         break
-            if result and result[0].mission == mission:
+            if result and not result[0].elite and result[0].mission == mission:
                 flight = result[1]
         prologue = destination == "play" and self._shock_remaining > 0
         progress = self.progress
@@ -474,6 +485,8 @@ class App:
             return self.academy.options()
         if self.page in ("trials", "trial_result"):
             return self.trials.options()
+        if self.page in ("elite", "elite_result"):
+            return self.elite.options()
         if self.page == "title":
             replay = ("Best replay",) if self.best else ()
             returning = bool(self.progress.cleared)
@@ -510,6 +523,8 @@ class App:
                 if self.rival
                 else ()
             )
+            if isinstance(self.game, Elite):
+                return ("Resume", "Settings", *ghost, "Reset formation", "Elite briefing")
             if self.challenges.mode:
                 spare = ("Use spare ship",) if self.challenges.spares else ()
                 return ("Resume", "Settings", *ghost, *spare, "Restart run", "Leave run")
@@ -593,7 +608,7 @@ class App:
             radio = (
                 not self.academy.training
                 and not self.challenges.mode
-                and not isinstance(self.game, Trial)
+                and not isinstance(self.game, (Elite, Trial))
             )
             if self.challenges.mode:
                 controls = controls._replace(rewind=False)
@@ -722,6 +737,8 @@ class App:
             return
         if self.page in ("trials", "trial_result") and self.trials.handle(action):
             return
+        if self.page in ("elite", "elite_result") and self.elite.handle(action):
+            return
         if action == "rewind" and self.page in ("lost", "analysis", "results", "practice_clear"):
             self.open_replay(Replay.capture(self.game), instant=self.game.outcome != "won")
             return
@@ -841,6 +858,11 @@ class App:
             self.trials.open()
         elif self.page in ("trials", "trial_result") or choice in ("Reset trial", "Trial board"):
             self.trials.activate(choice)
+        elif self.page in ("elite", "elite_result") or choice in (
+            "Reset formation",
+            "Elite briefing",
+        ):
+            self.elite.activate(choice)
         elif choice.startswith("Best ghost · "):
             self.pilot.ghost = not self.pilot.ghost
             self.set_reference(self.rival)
@@ -982,8 +1004,9 @@ class App:
 
     def remember_practice(self, new: Replay) -> None:
         # Only retain two distinct approaches within the current profile session.
-        prior = next((old for old in self.practice_wins if compare.compatible(new, old)), None)
-        self.practice_wins = [new, prior] if prior else [new]
+        wins = self.elite.practice_wins if new.elite else self.practice_wins
+        prior = next((old for old in wins if compare.compatible(new, old)), None)
+        wins[:] = [new, prior] if prior else [new]
 
     def open_replay(self, replay: Replay, *, instant: bool = False) -> None:
         self.playback = Playback(replay)

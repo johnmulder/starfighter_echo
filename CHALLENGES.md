@@ -1,8 +1,8 @@
 # Challenges and pilot progression
 
-All three **Challenges** modes are available offline from the first launch.
-Choose a difficulty independently of the campaign. Scored flights disable
-Rewind. Menus, replays and [takeovers](TACTICS.md) cost no flight time.
+All four **Challenges** modes are available offline from the first launch.
+Choose a difficulty independently of the campaign. Only Elite encounters
+allow rewinds. Menus, replays and [takeovers](TACTICS.md) cost no flight time.
 
 ## Scored modes
 
@@ -21,6 +21,10 @@ Rewind. Menus, replays and [takeovers](TACTICS.md) cost no flight time.
   remaining shields and any brief invulnerability. On defeat, longest time
   wins, with squadron kills breaking ties. Restarting or leaving forfeits
   the run.
+- **[Elite encounters](ELITE.md).** Fight all five bosses with new,
+  coordinated enemy squads. Start with prepared wings or record your own.
+  Each boss and difficulty has a fastest clear and a separate replay.
+  Ties favor fewer echoes. These scores stay out of campaign grades.
 
 ## Campaign grades and medals
 
@@ -55,7 +59,7 @@ Boss rush and Aurora with a recorded Survival time of at least 60 seconds.
 All finishes share the same cockpit, speed and weapons.
 
 Toggle the amber **PB** ghost in **Pilot record** or from Pause when a
-matching best exists. Only campaign and Daily flights support ghosts.
+matching best exists. Campaign, Daily and Elite flights support ghosts.
 The recording follows its old path, takes no slot and cannot fire, collide
 or draw enemy fire. A new best still lets you review the flight alongside
 the previous ghost.

@@ -85,6 +85,8 @@ class Coach:
 
 
 def _cause(g: Game) -> tuple[str, str]:
+    if g.fatal_source == "mine":
+        return "Mine blast", "Your cockpit was inside the blast radius when the mine detonated."
     if isinstance(g, Convoy) and g.outcome == "convoy" and g.last_hit:
         return "Kestrel lost", f"A raider from the {SIDES[g.last_hit[1]].lower()} broke the hull."
     if g.outcome == "rewind":

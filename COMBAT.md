@@ -5,6 +5,9 @@ The briefing and animated scenes use the same [fleet parts](ART.md) as combat.
 Deployment finishes before the relays activate at 16 seconds. The moving parts
 leave the active relay, turret and core hitboxes in place.
 
+[Elite encounters](ELITE.md) add coordinated squads to separate rematches
+of these bosses. The original campaign keeps the timing below.
+
 ## Boss patterns
 
 Linking the relays opens the armor and starts the wing gun clock. Dashed orange

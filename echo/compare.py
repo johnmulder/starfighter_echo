@@ -7,6 +7,7 @@ import pygame as pg
 
 from .campaign import DIFFICULTIES, ROUTES
 from .convoy import Convoy
+from .elite import Elite
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, Color, px
 from .replay import Replay
 from .scene import Scene
@@ -23,6 +24,7 @@ def compatible(first: Replay, other: Replay) -> bool:
         or first.sector is not None
         or other.sector is not None
         or first.version != other.version
+        or first.elite != other.elite
         or first.mission != other.mission
         or first.difficulty != other.difficulty
         or first.seed != other.seed
@@ -164,9 +166,8 @@ def draw(
         gap = f"{winner} FASTER BY {delta:.3f} s" if delta else "SAME CLEAR TIME"
         if not delta:
             color = WHITE
-    title = (
-        f"COMPARE CLEARS   /   {ROUTES[left.mission].name}   /   {DIFFICULTIES[left.difficulty]}"
-    )
+    mode = "COMPARE ELITE" if isinstance(left, Elite) else "COMPARE CLEARS"
+    title = f"{mode}   /   {ROUTES[left.mission].name}   /   {DIFFICULTIES[left.difficulty]}"
     c.mono(title.upper(), 69, 26, WHITE, 15, tracking=2)
     c.mono(gap, 1244, 26, color, 16, "right")
     c.line((36, 47), (1244, 47), LINE)

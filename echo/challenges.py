@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 
 PAGES = ("challenges", "records", "hangar", "results")
 DAILY, RUSH, SURVIVAL = "Daily challenge", "Boss rush", "Survival"
-MENU = (DAILY, RUSH, SURVIVAL, "Pilot record", "Hangar", "Back")
+ELITE = "Elite encounters"
+MENU = (DAILY, RUSH, SURVIVAL, ELITE, "Pilot record", "Hangar", "Back")
 SEEDS = (76, 305, 524, 832)
 QUOTAS = (18, 8, 9, 11, 9)
 
@@ -73,6 +74,7 @@ class Daily:
 def current_best(replay: Replay | None, mission: int, level: int, seed: int = SEED) -> bool:
     return bool(
         replay
+        and not replay.elite
         and not replay.legacy
         and (replay.mission, replay.difficulty, replay.seed) == (mission, level, seed)
     )
@@ -177,8 +179,14 @@ class Challenges:
                 a.save_pilot()
         elif a.page == "records":
             replay = Replay.load(best_file(a.folder, a.selection, self.difficulty))
-            if replay and (replay.mission, replay.difficulty) == (a.selection, self.difficulty):
+            if (
+                replay
+                and not replay.elite
+                and (replay.mission, replay.difficulty) == (a.selection, self.difficulty)
+            ):
                 a.open_replay(replay)
+        elif choice == ELITE:
+            a.elite.open()
         elif choice == "Pilot record":
             a.goto("records")
         elif choice == "Hangar":

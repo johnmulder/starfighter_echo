@@ -8,6 +8,7 @@ from . import compare, escort_art
 from .analysis import _cause
 from .campaign import DIFFICULTIES, ROUTES
 from .convoy import Convoy
+from .elite import Elite
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, px
 from .sim import HZ, Game
 from .survival import Survival, draw_survival
@@ -28,6 +29,8 @@ def _mission(g: Game) -> str:
         return f"SURVIVAL  /  SECTOR {g.sector:02}"
     if isinstance(g, Trial):
         return f"TRIAL {g.index + 1:02}  /  {g.spec.name.upper()}"
+    if isinstance(g, Elite):
+        return f"ELITE  /  {ROUTES[g.mission].name.upper()}"
     return ROUTES[g.mission].name.upper()
 
 
@@ -103,6 +106,8 @@ def _field(ui: "Interface", t: Tactics, *, detail: bool = False) -> None:
     c.text(label.upper(), 640, 30, 23, color, "display", "center", max_w=336)
     if isinstance(g, Trial):
         c.mono(f"TRIAL {g.index + 1:02}", 904, 31, GOLD, 14, "center")
+    elif isinstance(g, Elite):
+        c.mono(f"ELITE / {g.phase.upper()}", 904, 31, GOLD, 14, "center")
     elif isinstance(g, Convoy):
         c.mono(f"HULL {g.hull}/{g.max_hull}", 904, 31, GOLD, 14, "center")
     elif reference and a.solo in (-1, 0):

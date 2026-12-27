@@ -788,11 +788,14 @@ class Game:
             and hypot(self.hunter.x - x, self.hunter.y - y) <= self.hunter.radius + COCKPIT
         ):
             damage = "strike"
+        self._damage(damage, source, reflected)
+
+    def _damage(self, damage: str, source: str, reflected: bool = False) -> None:
         if damage and not self.invulnerable:
             if self.shields:
                 self.shields -= 1
                 self.invulnerable = SHIELD_GRACE
-                self.events.append(Event("shield", x, y, 0))
+                self.events.append(Event("shield", self.pilot.x, self.pilot.y, 0))
             else:
                 self.outcome = damage
                 self.mirror_hit = reflected and damage == "hit"

@@ -197,17 +197,22 @@ class Tactics:
         if isinstance(self.pb.game, Survival):
             self.message = "Survival records time, with no boss to clear."
             return
+        practice = a.elite.practice_wins if self.pb.replay.elite else a.practice_wins
         if self.pb.replay.outcome == "won":
             self.left = self.pb
         elif self.branch and self.branch.outcome == "won":
-            self.left = Playback(a.practice_wins[0])
+            self.left = Playback(practice[0])
         else:
             self.message = "Clear this encounter to compare two wins."
             return
         source = self.left.replay
         self.candidates.clear()
-        path = best_file(a.folder, source.mission, source.difficulty)
-        choices = [(rep, "Practice") for rep in a.practice_wins]
+        path = (
+            a.elite.path(source.mission, source.difficulty)
+            if source.elite
+            else best_file(a.folder, source.mission, source.difficulty)
+        )
+        choices = [(rep, "Practice") for rep in practice]
         if a.rival:
             choices.append((a.rival, "Prior best"))
         choices.extend((rep, "Saved clear") for rep in compare.alternatives(path, source))
@@ -243,6 +248,7 @@ class Tactics:
             g.echoes,
             g.mission,
             pilot=self.timeline.track,
+            choice="Elite recording" if self.pb.replay.elite else "",
             difficulty=g.difficulty,
             survival=isinstance(g, Survival),
             relay_hits=self.timeline.relay_hits,
