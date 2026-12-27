@@ -105,6 +105,7 @@ class App:
         self.pad_column = False
         self.problem = ""
         self.flight_no = 0
+        self.captain_log = False
         self.game = Game()
         self.best = self.load_best()
         if not self.progress.cleared:
@@ -760,6 +761,10 @@ class App:
         if self.page == "brief" and not self.mission and action == "focus":
             self.academy.hub()
             return
+        if self.page == "log" and action in ("left", "right", "focus"):
+            self.captain_log = not self.captain_log
+            self.audio.ui()
+            return
         if self.page in ("campaign", "brief") and action in ("left", "right"):
             self.settings.difficulty = (
                 self.settings.difficulty + (1 if action == "right" else -1)
@@ -771,6 +776,7 @@ class App:
         if self.page == "campaign" and self.selection <= self.progress.available:
             if action == "focus":
                 self.select_mission(self.selection)
+                self.captain_log = False
                 self.goto("log")
                 return
             if action == "rewind":

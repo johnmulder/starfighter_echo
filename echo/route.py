@@ -1,9 +1,10 @@
-"""Mission selection, Kit's private log and the final decision."""
+"""Mission selection, paired crew logs and the final decision."""
 
 from typing import TYPE_CHECKING
 
 import pygame as pg
 
+from . import mara
 from .campaign import ASSISTS, DIFFICULTIES, ROUTES, best_file, budget
 from .cinema import art
 from .convoy import CONVOY
@@ -64,7 +65,7 @@ def campaign(ui: "Interface") -> None:
         c.text(m.purpose, 519, 469, 20, WHITE, max_w=674)
         text = f"{remaining} REWINDS PER SORTIE" if remaining else "UNLIMITED REWINDS"
         c.mono("60 s    /    " + text, 519, 508, TEAL, 14)
-        end = c.key(ui.key("focus"), 519, 556, "Kit’s log")
+        end = c.key(ui.key("focus"), 519, 556, "Kit & Mara’s logs")
         if best_file(a.folder, i, a.settings.difficulty).is_file():
             c.key(ui.key("rewind"), end, 556, "Watch best flight")
     else:
@@ -78,11 +79,6 @@ def log(ui: "Interface") -> None:
     m = ROUTES[a.mission]
     a.scene.background(a.page_time, mission=a.mission)
     c.shade(182)
-    c.heading(f"KIT   /   PRIVATE LOG   /   0{a.mission + 1}", m.log_title.upper())
-    c.img(art("kit"), 164, 290)
-    c.box(85, 218, 4, 144, TEAL)
-    c.mono("ECHO  07", 166, 394, TEAL, 15, "center", 3)
-    # Release the rest of the entry once Kit has lived through the event.
     lines = m.log
     if a.mission == 3 and not a.progress.answered:
         lines = (
@@ -93,21 +89,36 @@ def log(ui: "Interface") -> None:
         a.mission == CONVOY and not a.progress.rescue
     ):
         lines = m.log[:2]
+    complete = len(lines) == len(m.log)
+    title, name, ship, color = m.log_title, "Kit", "ECHO  07", TEAL
+    if a.captain_log:
+        title, lines, complete = mara.entry(a.mission, a.progress)
+        name, ship, color = "Mara", "MARIGOLD", GOLD
+    c.heading(f"{name.upper()}   /   {m.name.upper()}   /   0{a.mission + 1}", title.upper())
+    c.img(art(name.lower()), 164, 290)
+    c.box(85, 218, 4, 144, color)
+    c.mono(ship, 166, 394, color, 15, "center", 3)
     for n, line in enumerate(lines):
         c.text(line, 302, 232 + 48 * n, 26, WHITE, max_w=864)
-    if len(lines) < len(m.log):
+    if not complete:
         c.mono("TRANSMISSION INCOMPLETE", 302, 394, GOLD, 14, tracking=2)
     c.line((301, 443), (1160, 443), LINE)
-    c.mono(
-        f"REWINDS   /   {a.progress.rewinds:02}      LIVES LOST   /   {a.progress.deaths:02}",
-        302,
-        479,
-        DIM,
-        14,
-        tracking=2,
-    )
+    if a.captain_log:
+        c.mono("CAPTAIN’S LOG   /   MARIGOLD   /   86 PASSENGERS", 302, 479, GOLD, 14, tracking=2)
+    else:
+        c.mono(
+            f"REWINDS   /   {a.progress.rewinds:02}      LIVES LOST   /   {a.progress.deaths:02}",
+            302,
+            479,
+            DIM,
+            14,
+            tracking=2,
+        )
     ui.menu(80, 565, 260)
-    ui.footer(True)
+    c.line((76, 631), (1205, 631), LINE)
+    label = "Read Kit’s log" if a.captain_log else "Read Mara’s log"
+    end = c.key(ui.key("left") + " / " + ui.key("right"), 79, 664, label)
+    c.key(ui.key("pause"), end, 664, "Back")
 
 
 def choice(ui: "Interface") -> None:
