@@ -124,7 +124,7 @@ WATCHES = (
             Order(17, 22, COMMS, 24, "Pass Kit the approach"),
             Order(23, 28, NAV, 28, "Track the launch"),
             Order(36, 41, NAV, 30, "Align the approach", True, True),
-            Order(42, 46, COMMS, 24, "Confirm twelve aboard"),
+            Order(42, 46, COMMS, 24, "Check Kestrel’s manifest"),
             Order(47, 51, EMERGENCY, 25, "Prime the air seal"),
             Order(51, 55, NAV, 24, "Cancel the drift"),
             Order(56, 60, EMERGENCY, 32, "Catch the launch", True, True),

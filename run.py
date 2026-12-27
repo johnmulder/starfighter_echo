@@ -12,6 +12,7 @@ import pygame as pg
 
 from echo.app import App
 from echo.campaign import Progress
+from echo.chair import TITLE
 from echo.convoy import CONVOY, Convoy
 from echo.dialogue import VOICES
 from echo.elite import Elite
@@ -126,6 +127,15 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if not isinstance(game.game, Elite) or not any(u.cover for u in game.game.units):
                     raise RuntimeError("Elite shield deployment failed")
+                game.load_profile(profile)
+                game.activate(TITLE)
+                game.draw()
+                game.handle("fire")
+                game.advance(2)
+                game.handle("fire")
+                game.draw()
+                if game.page != "watch" or game.chair.game.completed != 1:
+                    raise RuntimeError("Bridge order failed")
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
@@ -139,7 +149,7 @@ def main(profile: Path, smoke: bool = False) -> None:
             break
         game.advance(min(now - before, 0.1))
         before = now
-        pg.mouse.set_visible(game.page not in ("play", "takeover"))
+        pg.mouse.set_visible(game.page not in ("play", "takeover", "watch"))
         screen = game.draw()
         if dest.w and dest.h:
             if dest.size != window.get_size():

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 import pygame as pg
 
-from . import challenges, compare, hangar
+from . import chair, challenges, compare, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
 from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, budget
@@ -90,6 +90,7 @@ class App:
         self.analysis_echoes: tuple[Track, ...] = ()
         self.academy = Academy(self)
         self.trials = TrialBoard(self)
+        self.chair = chair.Chair(self)
         self.logging_flight = False
         self._shock_remaining = 0.0
         self.seen: set[str] = set()
@@ -481,6 +482,8 @@ class App:
                 self.page_time = 1
 
     def options(self) -> tuple[str, ...]:
+        if self.page in chair.PAGES:
+            return self.chair.options()
         if self.tactics:
             return self.tactics.options()
         if self.page in challenges.PAGES:
@@ -503,6 +506,7 @@ class App:
                 "Flight Academy",
                 "Challenges",
                 "Echo Trials",
+                chair.TITLE,
                 "Settings",
                 "Story scenes",
                 "How to play",
@@ -587,6 +591,8 @@ class App:
         self.idle += dt
         if self.tactics:
             self.tactics.advance(dt)
+        elif self.page == "watch":
+            self.chair.advance(dt)
         elif transitioning and not self.transitioning:
             self.end_transition()
         elif self.page == "lost" and not transitioning:
@@ -658,6 +664,8 @@ class App:
                 self.academy.demo.paused = True
             if self.page == "play":
                 self.goto("pause")
+            elif self.page == "watch":
+                self.chair.pause()
             self.binding = False
         code = self.controls.event(e)
         if e.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN) and not self.binding:
@@ -736,6 +744,8 @@ class App:
                 break
 
     def handle(self, action: str) -> None:
+        if self.page in chair.PAGES and self.chair.handle(action):
+            return
         if self.tactics:
             self.tactics.handle(action)
             return
@@ -859,7 +869,11 @@ class App:
             self.selection = len(self.options()) - 1
 
     def activate(self, choice: str) -> None:
-        if self.page in challenges.PAGES or choice in (
+        if self.page in chair.PAGES:
+            self.chair.activate(choice)
+        elif choice == chair.TITLE:
+            self.chair.open()
+        elif self.page in challenges.PAGES or choice in (
             "Restart run",
             "Leave run",
             "Use spare ship",

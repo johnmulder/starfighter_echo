@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import arena, challenges, fleet, review, route, school
+from . import arena, chair, challenges, console, fleet, review, route, school
 from .academy import PAGES
 from .analysis import draw_analysis
 from .campaign import (
@@ -57,7 +57,9 @@ class Interface:
         if a.tactics:
             review.draw(self, a.tactics)
             return
-        if page in challenges.PAGES:
+        if page in chair.PAGES:
+            console.draw(self)
+        elif page in challenges.PAGES:
             arena.draw(self)
         elif page in PAGES:
             school.draw(self)
@@ -161,7 +163,7 @@ class Interface:
         for i, choice in enumerate(a.options()):
             center = y + step * i
             selected = i == a.selection
-            h = step // 2 - 4
+            h = max(11, step // 2 - 4)
             a.buttons.append((pg.Rect(px(x, center - h), px(w, 2 * h)), i))
             if selected:
                 c.poly(
@@ -239,6 +241,8 @@ class Interface:
             c.mono("DAILY   /   BOSS RUSH   /   SURVIVAL   /   ELITE", 1204, 664, TEAL, 14, "right")
         elif a.options()[a.selection] == "Echo Trials":
             c.mono("12 TACTICAL PUZZLES   /   UNLIMITED RETRIES", 1204, 664, TEAL, 14, "right")
+        elif a.options()[a.selection] == chair.TITLE:
+            c.mono("PLAY AS MARA   /   THREE BRIDGE WATCHES", 1204, 664, GOLD, 14, "right")
         elif a.best:
             tag = "ORIGINAL RULES" if a.best.legacy else "BEST CLEAR"
             c.mono("SPLIT GATE   /   " + tag, 1001, 665, TEAL, 13, "right")

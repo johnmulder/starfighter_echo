@@ -154,13 +154,19 @@ class Audio:
             mixer.music.play(start=seconds)
 
     def start(self, game: Game) -> None:
+        self._launch(len(game.echoes))
+
+    def start_bridge(self) -> None:
+        self._launch(0)
+
+    def _launch(self, echoes: int) -> None:
         if not self.enabled:
             return
         self.stop()
         self.next_cue.clear()
         # One continuous stem per pilot. Starting them together lets SDL keep
         # the instruments aligned even when the display drops frames.
-        for slot in range(1 + len(game.echoes)):
+        for slot in range(1 + echoes):
             part = mixer.Channel(slot)
             part.set_volume(1)
             part.play(self.bank[_PARTS[slot]])

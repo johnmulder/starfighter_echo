@@ -1,0 +1,180 @@
+"""Fly the bridge from the title screen via SDL without changing Kit's profile."""
+
+from pathlib import Path
+
+import pygame as pg
+import pytest
+
+from echo.app import App
+from echo.campaign import Progress
+from echo.chair import TITLE, records
+from echo.controls import ACTIONS
+from echo.sim import HZ, LIMIT
+from echo.watch import WATCHES
+from tests.test_academy import choose
+from tests.test_app import key, tap
+from tests.test_watch import command
+
+pytestmark = pytest.mark.usefixtures("desktop")
+
+
+def press(a: App, action: str) -> None:
+    if action in ("focus", "release"):
+        key(a, a.settings.keys[ACTIONS.index("focus")], action == "focus")
+    else:
+        tap(a, a.settings.keys[ACTIONS.index(action)])
+
+
+def run(a: App, choice: int, fps: int, until: int = LIMIT, skip: int = -1) -> None:
+    g = a.chair.game
+    last = -1
+    for _ in range(75 * fps):
+        if a.page == "assignment":
+            a.draw()
+            a.advance(10)
+            assert g.tick == 28 * HZ
+            if choice:
+                press(a, "down")
+            press(a, "fire")
+        if g.tick >= until or a.page != "watch":
+            return
+        if last != g.tick:
+            last = g.tick
+            if (action := command(g, choice)) and g.tick != skip:
+                a.draw()
+                press(a, action)
+        a.advance(1 / fps)
+    pytest.fail("Watch did not reach the expected ship time")
+
+
+@pytest.mark.parametrize(("fps", "choice"), [(30, 0), (60, 1), (120, 0)])
+def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> None:
+    path = tmp_path / "campaign.json"
+    Progress(cleared=5, endings=["keep"], rescue="keep").save(path)
+    before = path.read_bytes()
+    a = App(tmp_path)
+    a.settings.reduced = fps == 30
+    a.settings.auto_fire = fps == 60
+    a.settings.story = fps != 120
+    a.settings.voice = 0 if fps == 30 else 9
+    a.mix()
+    choose(a, TITLE)
+    if fps == 60:
+        for i, code in enumerate((pg.K_w, pg.K_s, pg.K_a, pg.K_d, pg.K_j, pg.K_k)):
+            a.settings.bind(i, code)
+    for index, spec in enumerate(WATCHES):
+        assert a.page == "chair" and a.options()[a.selection] == spec.title
+        a.draw()
+        press(a, "fire")
+        assert a.page == "watch"
+        run(a, choice, fps)
+        a.draw()
+        g = a.chair.game
+        assert a.page == "watch_result" and g.stars == 3 and g.choice == choice
+        assert g.pulses == (3 if index == 1 else 0)
+        assert g.tick == LIMIT and g.docked == (index == 2)
+        assert a.chair.bests == [3] * (index + 1)
+        if index != 2:
+            press(a, "fire")
+    press(a, "pause")
+    press(a, "pause")
+    assert a.page == "title" and a.options()[a.selection] == TITLE
+    assert path.read_bytes() == before and not a.game.tick
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["bridge.json", "campaign.json"]
+    b = App(tmp_path)
+    choose(b, TITLE)
+    assert b.chair.bests == [3, 3, 3] and b.selection == 2
+
+
+def test_retry_pausing_locked_routes_and_guest(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    choose(a, TITLE)
+    choose(a, "Blackout")
+    assert a.page == "chair"
+    choose(a, "Split Gate")
+    a.advance(3)
+    tap(a, pg.K_RIGHT)
+    tap(a, pg.K_z)
+    assert a.chair.game.feedback == "Switch to Navigation"
+    a.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+    assert a.page == "watch_pause"
+    a.advance(60)
+    assert a.chair.game.tick == 3 * HZ
+    choose(a, "Resume")
+    tap(a, pg.K_ESCAPE)
+    choose(a, "Restart watch")
+    assert a.chair.game.tick == 0
+    a.advance(27)
+    assert a.page == "watch_result" and a.chair.game.status == "lost" and not a.chair.path.exists()
+    choose(a, "Retry watch")
+    run(a, 0, 60)
+    choose(a, "Retry watch")
+    run(a, 0, 60, skip=11 * HZ)
+    assert a.chair.game.stars == 1 and records(a.chair.path) == [3]
+    choose(a, "Watch list")
+    choose(a, "Blackout")
+    run(a, 0, 60, until=15 * HZ)
+    assert a.chair.game.holding
+    a.draw()
+    a.event(pg.event.Event(pg.JOYDEVICEREMOVED, instance_id=1))
+    tap(a, pg.K_ESCAPE)
+    a.advance(5)
+    a.draw()
+    assert a.chair.rearm and a.chair.game.tick == 15 * HZ
+    press(a, "focus")
+    a.advance(3)
+    press(a, "release")
+    assert a.chair.game.pulses == 3 and a.page == "watch"
+    tap(a, pg.K_ESCAPE)
+    choose(a, "Watch list")
+    tap(a, pg.K_ESCAPE)
+    a.start_guest()
+    assert a.chair.bests == []
+    choose(a, TITLE)
+    press(a, "fire")
+    run(a, 0, 60, skip=3 * HZ)
+    assert records(a.chair.path) == [1]
+    a.end_guest()
+    assert a.chair.bests == [3]
+
+
+def test_bad_records_and_save_error_are_local(tmp_path: Path) -> None:
+    path = tmp_path / "bridge.json"
+    for invalid in ("{", "null", "[true]", "[4]", "[3,1,1,3]"):
+        path.write_text(invalid)
+        assert not records(path)
+    a = App(tmp_path)
+    choose(a, TITLE)
+    press(a, "fire")
+    a.chair.path = path / "unwritable"
+    run(a, 0, 30)
+    assert a.chair.bests == [3] and "bridge" in a.problem
+    assert path.read_text() == "[3,1,1,3]"
+
+
+def test_docking_panel_tracks_power_and_alignment(tmp_path: Path) -> None:
+    (tmp_path / "bridge.json").write_text("[2,2]")
+    a = App(tmp_path)
+    choose(a, TITLE)
+    press(a, "fire")
+    run(a, 1, 60, until=56 * HZ)
+    assert a.page == "watch" and not a.options()
+    g = a.chair.game
+    g.power[g.selected] = 21 * HZ
+    press(a, "fire")
+    assert g.feedback == "Keep charging"
+    a.draw()
+    a.advance(1)
+    press(a, "fire")
+    assert g.docked
+    a.draw()
+    a.advance(3)
+    assert a.page == "watch_result" and g.stars == 3
+
+    choose(a, "Retry watch")
+    run(a, 1, 60, until=56 * HZ)
+    press(a, "fire")
+    assert a.chair.game.feedback == "Wait for center"
+    a.draw()
+    a.advance(4)
+    assert a.chair.game.status == "lost" and not a.chair.game.docked
