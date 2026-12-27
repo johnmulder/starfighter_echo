@@ -1,5 +1,65 @@
 # The Captain’s Chair
 
+## Bridge guide
+
+Select a watch with **Up / Down** and start with **Z**. The clock in
+the upper right counts **down**. Times in this guide count **from
+launch**. Use the order countdown on the panel to time each action.
+
+1. Start Split Gate with Navigation selected. When the evacuation order
+   appears, press **Z**. The order costs 20 percentage points.
+2. Leave Navigation charging for a moment. Then tap **Right** to route
+   power to Comms before the next order. The controls wrap, so either
+   other circuit is one tap away. Press **Z** again when prompted.
+3. Watch the three gauges while you work. The selected circuit gains
+   16 points per ship second. The other two each lose three points per
+   second, or four in Kestrel. You can switch any time. An early order,
+   a wrong circuit or an off-center docking attempt spends nothing.
+4. At 28 seconds the clock stops. Compare the two assignments, then
+   use **Up / Down** and **Z** to choose. Sol connects the spare cell to
+   that circuit for 20 ship seconds, keeping it from draining. You still
+   have to pay for and confirm the new critical order. Listen for Sol’s
+   reply once the work is done.
+
+### Blackout
+
+The jammer blocks external calls at 4 seconds. Sol can still talk on
+the intercom. Select Emergency and confirm the diversion between 5
+and 10 seconds. Follow the gold cursor on the bow lamp guide. Tap **X**
+once in each short band, then hold **X** on the third until the guide
+reads **Signal sent**. Release between taps.
+
+The three marks correspond to Kit’s 12.5, 13.25 and 14 second signals.
+Ship time runs at one third speed from 10 to 16.5 seconds. Each mark
+accepts a press up to one real second early or late. If switching
+windows interrupts the long flash, resume and hold **X** again.
+
+### Kestrel
+
+Kit covers the launch. Your job is to match its course, prepare the
+bay and catch it. The alignment orders run from 36 to 41 seconds on
+Navigation and 56 to 60 on Emergency. Press **Z** as the diamond crosses
+the center bracket. Each order gives you more than one chance.
+
+| Sol’s post | Critical order cost | Time in the bracket per pass |
+| --- | --- | --- |
+| Winch | 38% Emergency | 1.1 s |
+| Families | 26% Comms | 0.68 s |
+
+### Scores, retries and settings
+
+A clear earns one star. Complete every order for two. To earn three,
+also finish with at least 35% on every circuit. Three missed routine
+orders, one missed critical order or any empty circuit ends a watch.
+**Esc** during play opens Resume, Restart watch and Watch list. At a
+decision or result, **Esc** returns to the list.
+
+The best rating for each clear stays in `bridge.json`. Guest sessions
+use their own temporary records. Bindings follow **Remap controls**.
+Auto fire has no effect on orders. **Voice** at zero keeps captions.
+Turning **Story scenes** off silences crew dialogue and hides its
+captions. **Reduced motion** keeps the essential timing guides moving.
+
 ## Design and implementation plan
 
 Let the player take Mara’s seat on the Marigold. Kit flies outside the
@@ -67,3 +127,34 @@ isolation. Inspect the rendered screens and voice timing. Measure line
 and branch coverage, run Ruff, strict mypy and the full suite, then
 build, sign-check and smoke-test the Apple Silicon app. Push to GitHub
 and inspect the Actions logs on the pushed revision.
+
+## Verification of the bridge update
+
+The 27 focused tests exercise the [simulation](tests/test_watch.py),
+[animated view](tests/test_chair_view.py) and [keyboard and audio
+paths](tests/test_chair.py). The four new game modules reached 100%
+statement and branch coverage. Both choices earned three stars on all
+three watches. Runs at 30, 60 and 120 frames per second used the same
+ship clock. They included remapped keys, Auto fire, Reduced motion,
+muted voices and disabled story dialogue.
+
+The 21 new recordings include eight performances by Mara and thirteen
+by Sol. Sol answers a decision only after the player completes its
+critical order. Existing recordings cover the lamp diversion, renewed
+radio contact and Kestrel’s approach.
+
+An additional scripted run drew every frame at 1920 × 1080 with input
+sampled at 30 Hz. Frame times include input, simulation and offscreen
+drawing. They exclude window scaling, display presentation and physical
+input latency.
+
+| Watch | Frames drawn | 95th percentile |
+| --- | ---: | ---: |
+| Split Gate | 1,800 | 2.05 ms |
+| Blackout | 2,190 | 2.15 ms |
+| Kestrel | 1,800 | 1.93 ms |
+
+For a human playtest, check whether a new captain can explain which
+circuit will drain next, send the long flash without coaching and
+predict what the second winch will change. The scripted runs do not
+measure first-time player success.

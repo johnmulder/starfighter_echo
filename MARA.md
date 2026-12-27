@@ -45,6 +45,9 @@ what she can ask of him, and what she is prepared to carry herself.
 
 ## Playing Mara’s story
 
+To play as Mara, choose [The Captain’s Chair](CAPTAINS_CHAIR.md) from
+the title screen. The campaign and bridge watches have separate saves.
+
 Use **X** on an available campaign route, then **Left** or **Right**
 to change authors. Each of Mara’s entries starts with two lines.
 
@@ -66,7 +69,7 @@ or press **Esc** to return to the same choice. **Z** selects an ending.
 Both endings add the conversation to **Story scenes**, including on
 profiles that completed Last Light before this update.
 
-## Verification
+## Verification of the character update
 
 The focused run covered the app, campaign, bridge, films, logs, radio
 and rescue. All 100 tests passed. The new log and bridge modules each
@@ -76,6 +79,6 @@ passenger lights, and compare moving and reduced-motion frames.
 
 The 24 new recordings run for 75 seconds in total. The 20 bridge shots
 leave at least 0.63 seconds between the end of a take and its cut.
-All 139 captions have a matching mono FLAC. The existing chapter scores
+All 139 captions in that build had a matching mono FLAC. The chapter scores
 keep their original timing. Seeking back from the bridge restores the
 score for that part of the scene.

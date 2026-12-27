@@ -83,6 +83,17 @@ Scenes advance automatically. **Z** or **Right** advances a line, **Left** repea
 
 In **Settings**, turn off **Story scenes** to skip automatic scenes and radio dialogue. For captions alone, leave scenes on and set **Voice** to **0%**. **Reduced motion** stills flybys, simplifies scenes and skips the victory camera move. You can also adjust shake, flashes and trails separately.
 
+## The Captain’s Chair
+
+Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer Sol works beside you on the bridge. Start with **Split Gate**, signal Kit through **Blackout**, then bring **Kestrel** home. Each watch lasts one minute of ship time. You can start on a fresh profile or return to a completed watch.
+
+- **Left / Right** route power. One circuit charges while the others drain. Keep all three above zero.
+- **Z** issues the displayed order. Select its circuit and charge it above the listed cost before the deadline. Missing three routine orders or one critical order ends the watch.
+- **X** operates the bow lamp in Blackout. Tap on each short mark, then hold through the long mark until you see **Signal sent**.
+- **Up / Down** and **Z** choose Sol’s assignment while the clock is stopped. **Esc** pauses during a watch.
+
+In Kestrel, confirm the approach and the catch when the moving diamond is between the brackets. Sending Sol to the winch widens both windows. See the [bridge guide and implementation plan](CAPTAINS_CHAIR.md) for timing, scores and retries. The watches leave Kit’s campaign and flight records alone.
+
 ## Echo Trials
 
 Select **Echo Trials** from the title screen. Use the arrows to choose any of [12 tactical puzzles](TRIALS.md), **X** for a hint and **Z** to fly. Watch the countdowns and keep every target in a wave lit together. Hold **R** to end a recording, then save it to fly alongside it. On limited ammunition, each ship gets its own supply.
@@ -150,6 +161,7 @@ Normal saves live in `~/Library/Application Support/Starfighter Echo/`.
 | File | Contents |
 | --- | --- |
 | `campaign.json` | Mission progress, story choices and campaign history |
+| `bridge.json` | Best star rating for each completed watch in The Captain’s Chair |
 | `settings.json` | Controls, difficulty, accessibility, audio and lesson completion |
 | `pilot.json` | Grades, medals, records, equipped finish and ghost preference |
 | `*.gz` | Campaign bests, alternate clears, dated Daily bests, story memories and archived recordings |
@@ -174,4 +186,4 @@ Use Python 3.13, uv and Make. Run these commands from the repository root.
 
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 
-Sound generated the voices, music and effects. Each of the 139 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. Mara’s bridge sequences and **What Mara wants** play without music.
+Sound generated the voices, music and effects. Each of the 160 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. The Captain’s Chair uses the pilot’s part. Mara’s campaign cutaways and **What Mara wants** play without music.

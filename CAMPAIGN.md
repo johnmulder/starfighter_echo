@@ -63,6 +63,15 @@ it docks. After destroying the drive, Kit tells Mara what she missed.
 After sharing it, she remembers how the crossing felt. The flashback
 leaves both endings and the five original mission records intact.
 
+## The Captain’s Chair
+
+[Mara’s three playable watches](CAPTAINS_CHAIR.md) follow the same
+crossing from the ferry. Kestrel is the rescue between The Graveyard
+and Fracture. Sol and Mara hear each other over the ship’s intercom
+during Blackout. The lamp operates on Kit’s signal schedule. These
+watches have independent progress and do not unlock Kit’s missions,
+gallery scenes or endings.
+
 ## Historical verification
 
 These scripted routes tested two campaign builds before the combat overhaul.
