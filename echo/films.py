@@ -6,6 +6,7 @@ from math import cos, pi, sin, tau
 import pygame as pg
 
 from .cinema import Cinema, art, resized
+from .escort_art import MINT, backdrop, kestrel
 from .fleet import armor, ease, hull
 from .graphics import (
     DARK,
@@ -40,6 +41,8 @@ from .skies import sky
 from .story import SIGNALS, TIMES
 
 STILLS = {
+    "convoy": (2.3, 6.6, 12.6, 16.5),
+    "docking": (1.5, 6.9, 9.4, 13.8),
     "blackout": (2.4, 5.9, 11.6, 12.8),
     "graveyard": (2.5, 5.8, 10.7, 14.9),
     "recorder": (3.3, 6.7, 10.8),
@@ -604,9 +607,133 @@ def _keep(camera: Cinema, t: float, tracks: tuple[Track, ...], deaths: int, rewi
     camera.ferry(fx, fy, 0.64, t)
 
 
+def _crossing(camera: Cinema, t: float) -> None:
+    """Cut from the siblings at dawn to Kestrel breaking free in the wrecks."""
+    c = camera.c
+    _, close, flashback, run, _ = TIMES["convoy"]
+    if t < flashback:
+        camera.background(t, True)
+        if t < close:
+            camera.ferry(382 + 73 * t, 325 - 13 * t, 1.2, t)
+            camera.dart(130 + 182 * t, 484 - 45 * t, 0.64, 6 - 4 * ease(t / close), t)
+        else:
+            u = t - close
+            camera.dart(303 + 102 * u, 369 - 27 * u, 1.32, 2 + 4 * ease(u / 4), t, power=0.6)
+            c.shade(round(245 * ease((t - flashback + 0.6) / 0.6)))
+        return
+    c.screen.blit(backdrop(), (0, 0))
+    if t < run:
+        u = t - flashback
+        camera.ferry(728 + 97 * u, 249 - 22 * u, 1.25 - 0.10 * u, t)
+        f = ease((u - 0.22) / 3.9)
+        kestrel(c, 686 - 403 * f, 309 + 96 * f, 1.5 + 0.9 * f, t)
+        for angle, speed, delay in camera.fragments:
+            age = u - 0.21 - delay * 0.36
+            if 0 < age < 2.4:
+                x = 693 + age * (speed * cos(angle) - 62)
+                y = 296 + age * speed * sin(angle)
+                c.line(
+                    (x, y), (x + 8 * cos(angle), y + 8 * sin(angle)), tint(GOLD, 1 - age / 2.4), 2
+                )
+        if camera.settings.flashes:
+            c.glow(
+                696,
+                296,
+                270,
+                tint(ORANGE, max(0, 1 - abs(u - 0.32)) * camera.settings.flashes / 10),
+            )
+        c.mono("AFTER THE GRAVEYARD   /   RESCUE LAUNCH DETACHED", 63, 102, WHITE, 15, tracking=2)
+    else:
+        u = t - run
+        kestrel(c, 396 + 107 * u, 319 - 14 * u, 3.4 - 0.38 * u, t)
+        for d in (1, -1):
+            camera.dart(
+                -227 + 315 * u,
+                325 - 10 * u + d * 124 * ease(u / 2.1),
+                0.46,
+                4 + d * 3 * sin(u),
+                t,
+                slot=1 if d < 0 else 0,
+            )
+
+
+def _docking(camera: Cinema, t: float, tracks: tuple[Track, ...]) -> None:
+    """Follow the launch through the bay doors, then show the winning formation."""
+    c = camera.c
+    _, formation, answer, dawn, _ = TIMES["docking"]
+    if t < formation:
+        c.screen.blit(backdrop(), (0, 0))
+        # An inset hangar with two rows of approach lights and sliding shutters.
+        camera.ferry(1164, 203, 2.5, t)
+        c.poly([(586, 219), (1280, 119), (1280, 454), (586, 515)], (26, 42, 58))
+        c.poly([(605, 241), (1280, 145), (1280, 430), (605, 494)], DARK)
+        for i in range(12):
+            x = 635.0 + i * 49
+            for y in (254.0 - 7 * i, 471.0 - 5 * i):
+                col = MINT if t >= 0.21 * i else DIM
+                c.line((x, y), (x + 23, y - 3), col, 4)
+                c.glow(x + 11, y, 27, tint(col, 0.38))
+        u = ease(t / 3.4)
+        kestrel(c, 240 + 728 * u, 403 - 92 * u, 3.3 - 1.6 * u, t)
+        close = ease((t - 2.8) / 2.15)
+        for side in (-1, 1):
+            y = 360 + side * (104 * (1 - close))
+            c.poly(
+                [(607, y), (1280, y - 81), (1280, y - 81 + side * 135), (607, y + side * 135)],
+                (39, 56, 69),
+            )
+            # Beveled plates slide inside fixed rails on Marigold's flank.
+            for j in range(9):
+                edge = y + side * (9 + 15 * j)
+                c.line((607, edge), (1280, edge - 81), tint((97, 119, 139), 0.8 - j * 0.066), 15)
+            c.line((607, y), (1280, y - 81), MINT, 3)
+            for i in range(8):
+                x = 624 + 84 * i
+                h = y - 10 * i
+                c.line((x, h + side * 9), (x, h + side * 130), (15, 27, 38), 4)
+                c.line((x + 2, h + side * 9), (x + 2, h + side * 130), DIM, 1)
+                for j in range(4):
+                    u = x + 13 + j * 16
+                    v = h + side * 15 - 2 * j
+                    c.line((u, v), (u + 8, v + 16 * side), GOLD if i % 3 == 0 else DARK, 7)
+                c.line((x + 16, h + side * 71), (x + 69, h + side * 71 - 6), DARK, 6)
+        for i in range(3):
+            c.box(582 + i * 9, 202 - i * 3, 10, 321, (DARK, DIM, (68, 88, 105))[i])
+        for i in range(12):
+            y = 224 + i * 24
+            col = MINT if t >= 0.21 * i else GOLD
+            c.box(589, y, 11, 6, col)
+            c.glow(593, y + 3, 23, tint(col, 0.5))
+        c.mono("MARIGOLD   /   BAY 02", 63, 102, WHITE, 15, tracking=2)
+    elif t < dawn:
+        camera.background(t - formation)
+        u = t - formation
+        # The child remembers even the escorts that faded before docking.
+        count = len(tracks) - 1 if tracks else 3
+        for slot in range(count, -1, -1):
+            k = ease((t - answer + 0.8) / 1.1)
+            x = 250 + 130 * u - slot * 129 * k
+            y = 359 - 22 * u + (0, -81, 115, 12)[slot] * k
+            if slot and k < 0.02:
+                continue
+            camera.dart(x, y, 0.71 - 0.065 * slot, 4 + 2.7 * sin(u + slot), t, slot)
+    else:
+        u = t - dawn
+        camera.background(u, True)
+        camera.ferry(505 + 89 * u, 320 - 15 * u, 0.86 - 0.075 * u, u)
+        camera.dart(242 + 108 * u, 370 - 33 * u, 0.44 - 0.041 * u, 4 + 2 * sin(u), u)
+        camera.signal(242 + 108 * u, 370 - 33 * u, t, "docking")
+
+
 def draw_film(
     camera: Cinema, clip: str, t: float, tracks: tuple[Track, ...], deaths: int, rewinds: int
 ) -> None:
+    if clip == "convoy":
+        _crossing(camera, t)
+        return
+    if clip == "docking":
+        _docking(camera, t, tracks)
+        return
     mission = {"blackout": 1, "graveyard": 2, "recorder": 2, "fracture": 3, "nine": 3}
     if (clip != "burn" or t < TIMES["burn"][2]) and (clip != "keep" or t < TIMES["keep"][3]):
         sky(camera.c, mission.get(clip, 4), 0 if camera.settings.reduced else t)

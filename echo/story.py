@@ -18,9 +18,13 @@ CHAPTERS = {
     "lastlight": "Last Light",
     "burn": "What comes next",
     "keep": "The other seat",
+    "convoy": "The crossing",
+    "docking": "Twelve aboard",
 }
 # Cue boundaries in seconds, including the cut to black. Each scene stays on its score.
 TIMES = {
+    "convoy": (0.0, 4.7, 9.15, 13.55, 18.0),
+    "docking": (0.0, 5.2, 8.2, 10.35, 16.0),
     "intro": (0.0, 4.5, 9.15, 15.3, 20.95, 25.0),
     "echo": (0.0, 4.66, 8.74, 13.15, 17.12, 21.04, 24.0),
     "home": (0.0, 5.18, 9.9, 15.0, 20.68, 25.0),
@@ -34,6 +38,8 @@ TIMES = {
     "keep": (0.0, 4.06, 7.74, 12.05, 16.0),
 }
 LINES = {
+    "convoy": ("mara_cv_ask", "kit_cv_alone", "mara_cv_launch", "kit_cv_side"),
+    "docking": ("mara_cv_count", "kit_cv_which", "mara_cv_answer", "kit_cv_tell"),
     "intro": ("mara_light", "kit_porch", "mara_ferry", "mara_squadron", "kit_promise"),
     "echo": (
         "kit_memory",
@@ -55,6 +61,7 @@ LINES = {
 }
 # Mara counts out the flashes on her bow. Kit sends the same pattern back by hand.
 SIGNALS = {
+    "docking": ((13.32, 0.22), (13.82, 0.22), (14.32, 1.08)),
     "intro": ((2.08, 0.24), (2.51, 0.24), (3.02, 1.16)),
     "home": ((16.2, 0.24), (16.82, 0.24), (17.48, 1.16)),
     "blackout": ((10.5, 0.25), (11.25, 0.25), (12.0, 1.5)),
@@ -64,6 +71,12 @@ ANSWER = sum(SIGNALS["home"][-1])
 # The last half second of Kit's explanation demonstrates the actual sync mechanic.
 UNLOCK = TIMES["echo"][4] + 3.2
 CUES = {
+    "convoy": (
+        (8.9, "rewind", 640, 0.45),
+        (9.42, "destroy", 998, 0.42),
+        (14.1, "start", 250, 0.55),
+    ),
+    "docking": ((2.2, "relay", 910, 0.5), (8.4, "fade", 400, 0.50)),
     "intro": ((4.72, "start", 300, 0.56), (13.2, "warning", 720, 0.58), (23.2, "start", 820, 0.8)),
     "echo": (
         (1.25, "start", 650, 0.6),
@@ -130,6 +143,7 @@ class Story:
         losses: int | None = None,
         rewinds: int = 0,
         remembered: bool = False,
+        shared: bool = False,
     ) -> None:
         self.clip = clip
         self.lines = LINES[clip]
@@ -139,6 +153,15 @@ class Story:
         self.deaths = losses or 0
         self.rewinds = rewinds
         self.side = None
+        if clip == "convoy" and shared:
+            self.lines = ("mara_cv_recall", "kit_cv_both", *self.lines[2:])
+        if clip == "docking":
+            if shared:
+                self.lines = (*self.lines[:3], "kit_cv_hold")
+            if flight and not flight.echoes:
+                # A solo pilot never flew in formation with a recording.
+                self.lines = ("mara_cv_safe", "kit_cv_alone", "mara_home", self.lines[-1])
+                self.times = (0.0, 2.8, 7.6, 10.35, 16.0)
         if clip == "recorder":
             cause = self.tracks[1].cause if len(self.tracks) > 1 else ""
             if cause in ("hit", "beam", "strike"):

@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from .campaign import ASSISTS, DIFFICULTIES, MISSIONS, best_file, budget
+from .campaign import ASSISTS, DIFFICULTIES, ROUTES, best_file, budget
 from .cinema import art
+from .convoy import CONVOY
 from .graphics import DIM, GOLD, LINE, ORANGE, TEAL, WHITE, px
 
 if TYPE_CHECKING:
@@ -17,16 +18,19 @@ def difficulty(ui: "Interface", x: int, y: int) -> None:
     index = ui.a.settings.difficulty
     end = c.key(ui.key("left") + " / " + ui.key("right"), x, y, "Difficulty")
     end = c.text(DIFFICULTIES[index].upper(), end, y, 17, TEAL, "display", tracking=1)
-    c.text(ASSISTS[index], end + 15, y, 16, DIM)
+    a = ui.a
+    mission = a.selection if a.page == "campaign" else a.mission
+    hint = "Dodge tracker locks" if mission == CONVOY and index == 2 else ASSISTS[index]
+    c.text(hint, end + 15, y, 16, DIM)
 
 
 def campaign(ui: "Interface") -> None:
     a, c = ui.a, ui.c
     p = a.progress
-    i = a.selection if a.selection < len(MISSIONS) else p.current
-    m = MISSIONS[i]
+    i = a.selection if a.selection < len(ROUTES) else p.available
+    m = ROUTES[i]
     # Keep undiscovered ships and wreckage out of locked mission previews.
-    if i <= p.current:
+    if i <= p.available:
         frame = ui.cinema.approach(i, a.page_time, 680, 243)
     else:
         a.scene.background(a.page_time, mission=i)
@@ -36,21 +40,27 @@ def campaign(ui: "Interface") -> None:
     a.scene.background(a.page_time, mission=i)
     c.shade(186)
     c.heading("MARIGOLD   /   ROUTE OUT OF LUMEN", "CAMPAIGN")
-    c.mono(f"{p.cleared} / 5   CLEARED", 1195, 95, TEAL, 15, "right", 2)
+    total = f"{p.cleared} / 5   CLEARED"
+    if p.rescue:
+        total += "    +    KESTREL SAFE"
+    c.mono(total, 1195, 95, TEAL, 15, "right", 2)
     c.line((78, 160), (1203, 160), LINE)
     ui.menu(80, 218, 367, 61)
-    for j in range(len(MISSIONS)):
-        color = TEAL if j < p.cleared else GOLD if j <= p.current else DIM
-        c.diamond(56, 218 + j * 61, 6, color, 2 if j > p.current else 0)
+    for j in range(len(ROUTES)):
+        cleared = j < p.cleared or (j == CONVOY and p.rescue)
+        color = TEAL if cleared else GOLD if j <= p.available else DIM
+        c.diamond(56, 218 + j * 61, 6, color, 2 if j > p.available else 0)
         if j < 4:
             c.line((56, 229 + j * 61), (56, 268 + j * 61), color if j < p.cleared else LINE, 2)
     c.img(frame, 859, 315)
     c.box(519, 193, 680, 243, LINE, 1)
     c.stripes(536, 214, ORANGE, h=9)
-    status = "CLEARED" if i < p.cleared else "AVAILABLE" if i <= p.current else "LOCKED"
-    c.mono(f"0{i + 1}   /   {status}", 562, 214, WHITE, 13, tracking=2)
+    cleared = i < p.cleared or (i == CONVOY and p.rescue)
+    status = "CLEARED" if cleared else "AVAILABLE" if i <= p.available else "LOCKED"
+    number = "FLASHBACK" if i == CONVOY else f"0{i + 1}"
+    c.mono(f"{number}   /   {status}", 562, 214, WHITE, 13, tracking=2)
     remaining = budget(i, a.settings.difficulty)
-    if i <= p.current:
+    if i <= p.available:
         c.text(m.purpose, 519, 469, 20, WHITE, max_w=674)
         text = f"{remaining} REWINDS PER SORTIE" if remaining else "UNLIMITED REWINDS"
         c.mono("60 s    /    " + text, 519, 508, TEAL, 14)
@@ -58,14 +68,14 @@ def campaign(ui: "Interface") -> None:
         if best_file(a.folder, i, a.settings.difficulty).is_file():
             c.key(ui.key("rewind"), end, 556, "Watch best flight")
     else:
-        c.text("Clear " + MISSIONS[i - 1].name + " to open this route.", 519, 470, 21, DIM)
+        c.text("Clear " + ROUTES[i - 1].name + " to open this route.", 519, 470, 21, DIM)
     ui.footer(True)
     difficulty(ui, 691, 664)
 
 
 def log(ui: "Interface") -> None:
     a, c = ui.a, ui.c
-    m = MISSIONS[a.mission]
+    m = ROUTES[a.mission]
     a.scene.background(a.page_time, mission=a.mission)
     c.shade(182)
     c.heading(f"KIT   /   PRIVATE LOG   /   0{a.mission + 1}", m.log_title.upper())
@@ -79,7 +89,9 @@ def log(ui: "Interface") -> None:
             "Dad used to test our signal on the landing field.",
             "Mara always worked the light. I watched from the fence.",
         )
-    elif a.mission in (1, 2) and a.progress.cleared <= a.mission:
+    elif (a.mission in (1, 2) and a.progress.cleared <= a.mission) or (
+        a.mission == CONVOY and not a.progress.rescue
+    ):
         lines = m.log[:2]
     for n, line in enumerate(lines):
         c.text(line, 302, 232 + 48 * n, 26, WHITE, max_w=864)
@@ -120,5 +132,5 @@ def choice(ui: "Interface") -> None:
     ):
         c.text(first, 490, 396 + i * 84, 21, WHITE if a.selection == i else DIM)
         c.text(second, 490, 424 + i * 84, 18, DIM)
-    c.mono("THIS CHOICE ENDS THE STORY. REPLAY LAST LIGHT TO CHOOSE AGAIN.", 87, 585, GOLD, 14)
+    c.mono("BOTH ENDINGS UNLOCK THE CONVOY. REPLAY LAST LIGHT TO CHOOSE AGAIN.", 87, 585, GOLD, 14)
     ui.footer()

@@ -45,7 +45,7 @@ from launch. When the armor opens, you're already lined up for the kill.
 - Hold Rewind for 0.6 seconds to end a recording early. Release it sooner
   to cancel. On retry, keep or discard the new flight. If all slots are
   full, choose which echo to replace.
-- Campaign bests rank the winning flight by clear time, then by fewer
+- Boss records rank the winning flight by clear time, then by fewer
   echoes. Review the flight, isolate ships or take control for unscored
   [practice](TACTICS.md).
 
@@ -119,9 +119,9 @@ pilots linking within three launches. Can they explain why the armor
 opened, replace a weak recording and review a clear? The strongest sign
 is a pilot choosing a less useful route now to set up the next flight.
 
-## Proposed expansion
+## Playable expansion
 
-In **The Convoy**, a rescue ship crosses the arena under attack from
+In [The Convoy](CONVOY.md), a rescue ship crosses the arena under attack from
 three directions. An echo can cover part of the journey, but each old
 death leaves a gap. The player must remember *when* to take over as well
 as *where* to fly.

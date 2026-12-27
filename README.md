@@ -63,6 +63,12 @@ Fire early so shots arrive as the relays open at 16 seconds.
 
 The first three missions allow unlimited retries. On Arcade, Fracture gives you six rewinds and Last Light five. Story adds three to each limit and Ace subtracts one. Each relaunch costs one, even if you discard the recording. At zero, you can still win the current flight. **Restart sortie** restores the allowance and clears the formation.
 
+### The Convoy
+
+Either ending unlocks **Campaign → The Convoy**. Protect Kestrel, Marigold’s rescue launch, for a full minute. Aim under each marked lane and stop the raiders before they dive. Record one flank and cover the other as your echoes fade. Both ships must survive docking.
+
+The rescue is a flashback with unlimited retries. Your ending changes Kit and Mara’s dialogue. Escort records favor remaining hull, then fewer echoes. The five boss grades, medals and challenge rotation stay unchanged. See the [escort plan and flight route](CONVOY.md).
+
 ### Dodging wing fire
 
 After the link, move your cockpit between the dashed orange lanes. The wing guns fire twin-tailed rounds along those paths. At half core health, the next attack cycle aims farther inward. Existing warnings stay accurate. Debris is harmless. See [boss patterns and timing](COMBAT.md).
@@ -107,7 +113,7 @@ All three **Challenges** are available immediately. **Left / Right** set difficu
 
 ### Pilot record and hangar
 
-Campaign grades rise from **D** through **C**, **B**, **A** and **S**. Earn one step each for clearing by 35 seconds, clearing by 28 seconds, linking by 17.5 seconds and using the minimum formation. Both time marks can count. The formation mark requires two echoes in The Graveyard and one in every other mission.
+Boss grades rise from **D** through **C**, **B**, **A** and **S**. Earn one step each for clearing by 35 seconds, clearing by 28 seconds, linking by 17.5 seconds and using the minimum formation. Both time marks can count. The formation mark requires two echoes in The Graveyard and one against each other boss.
 
 **Precision** rewards a link by 17 seconds. **Efficiency** requires a clear by 30 seconds with the minimum formation. **Ingenuity** varies by mission. Each mission medal counts once toward your title across difficulties. See [requirements and ranks](CHALLENGES.md).
 
@@ -132,7 +138,7 @@ Normal saves live in `~/Library/Application Support/Starfighter Echo/`.
 | `*.gz` | Campaign bests, alternate clears, dated Daily bests, story memories and archived recordings |
 | `playtests/` | Numbered guest reports. Move a report to the Trash to remove it. |
 
-Campaign bests favor faster clears, then fewer echoes. Earlier recordings play under their original rules. See [combat compatibility](COMBAT.md#replay-compatibility).
+Boss records favor faster clears, then fewer echoes. Earlier recordings play under their original rules. See [combat compatibility](COMBAT.md#replay-compatibility).
 
 ## Development
 
@@ -147,4 +153,4 @@ Use Python 3.13, uv and Make. Run these commands from the repository root.
 
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 
-Sound generated the voices, music and effects. Each of the 98 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 11 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship.
+Sound generated the voices, music and effects. Each of the 115 lines in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship.

@@ -4,7 +4,7 @@ Kit has one minute per flight to protect the Marigold, the last ferry
 out of Lumen. His sister Mara has 86 people aboard. The Echo drive lets
 Kit remember earlier flights. Mara knows only what she sees on this pass.
 
-The five missions build on [Split Gate's original handoff](IDEA.md).
+The five boss missions build on [Split Gate's original handoff](IDEA.md).
 See the [player guide](README.md) for controls, [combat notes](COMBAT.md)
 for boss attacks and [replay notes](TACTICS.md) for practice and comparison.
 
@@ -46,6 +46,15 @@ the allowance and keeps completed missions and best flights.
 - **The dialogue.** Four or more losses change Kit's Last Light briefing
   and take priority over the remembered question in the shared ending.
   The choice itself stays open.
+
+## The Convoy
+
+Either ending opens [a playable flashback](CONVOY.md) to the minute
+between The Graveyard and Fracture when a blast separated twelve of
+Marigold's 86 passengers from the ferry. Protect their rescue launch until
+it docks. After destroying the drive, Kit tells Mara what she missed.
+After sharing it, she remembers how the crossing felt. The flashback
+leaves both endings and the five original mission records intact.
 
 ## Historical verification
 

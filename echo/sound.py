@@ -219,8 +219,10 @@ class Audio:
                 self._play("destroy", 190, 0.5)
                 self._play("hit", 1090, 0.75)
                 continue
-            if kind in ("hunter", "mirror", "shield", "strike", "node", "cross"):
+            if kind in ("hunter", "mirror", "shield", "strike", "node", "cross", "raid", "hull"):
                 cue = {
+                    "raid": "lock",
+                    "hull": "destroy",
                     "hunter": "lock",
                     "mirror": "bullet",
                     "shield": "relay",

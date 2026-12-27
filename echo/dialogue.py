@@ -111,6 +111,26 @@ SCRIPT = {
     "mara_clean": ("MARA", "I saw you turn back. You came back for me."),
     "mara_nav": ("MARA", "Kit, I’ve lost the stars!"),
     "mara_lock": ("MARA", "It’s locked on the ferry!"),
+    "mara_cv_ask": ("MARA", "Kit? When the Kestrel came in,\nwhy were your hands shaking?"),
+    "kit_cv_alone": ("KIT", "I keep thinking… if I miss just one of them…"),
+    "mara_cv_recall": (
+        "MARA",
+        "Kit, I remember that crossing now.\nI can feel your hands shaking.",
+    ),
+    "kit_cv_both": ("KIT", "You felt that? I thought I hid it pretty well."),
+    "mara_cv_launch": ("MARA", "Twelve people on that launch.\nThey need a minute to reach us."),
+    "kit_cv_side": ("KIT", "I can record one side. Then cover the other."),
+    "mara_cv_count": ("MARA", "Twelve aboard. The little one wants to know\nwhich ship was yours."),
+    "kit_cv_which": ("KIT", "What… what did you tell her?"),
+    "mara_cv_answer": ("MARA", "All of them."),
+    "mara_cv_safe": ("MARA", "Twelve aboard."),
+    "kit_cv_tell": ("KIT", "That’s the part I wanted you to know."),
+    "kit_cv_hold": ("KIT", "Feels better holding on with both of us."),
+    "mara_cv_inbound": ("MARA", "They’re going for the Kestrel."),
+    "kit_cv_guard": ("KIT", "I’ve got a wingman this time."),
+    "kit_cv_gap": ("KIT", "Echo’s gone. I’ll take over."),
+    "mara_cv_dock": ("MARA", "Bay doors open. Bring them in."),
+    "kit_cv_lost": ("KIT", "Kestrel, come in. Let me try again."),
 }
 
 VOICES = {line: stem for stem, line in SCRIPT.items()}

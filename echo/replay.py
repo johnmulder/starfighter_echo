@@ -5,11 +5,12 @@ import json
 import zlib
 from collections.abc import Iterator
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from shutil import copyfile
 from typing import Any
 
+from .convoy import CONVOY, Convoy
 from .sim import HZ, LIMIT, MISSION_IDS, OPEN, Game, Input, Launch, Pose, Track
 from .survival import SectorStart, Survival
 
@@ -20,6 +21,7 @@ MISSIONS = {
     for v in range(1, RULES + 1)
     for mission, key in enumerate(MISSION_IDS)
 }
+MISSIONS["convoy-3"] = (CONVOY, 3)
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,8 @@ class Replay:
     version: int = RULES
     outcome: str = "won"
     sector: SectorStart | None = None
+    # Derived from combat on capture and load. Never trust a score from disk.
+    hull: int = 0
 
     @property
     def legacy(self) -> bool:
@@ -58,11 +62,14 @@ class Replay:
             version,
             game.outcome,
             game.start if isinstance(game, Survival) else None,
+            game.hull if isinstance(game, Convoy) else 0,
         )
 
     def _start(self) -> Game:
         if self.sector is not None:
             return Survival.from_start(self.difficulty, self.echoes, self.sector)
+        if self.mission == CONVOY:
+            return Convoy(self.echoes, seed=self.seed, difficulty=self.difficulty)
         return Game(
             self.echoes,
             self.seed,
@@ -79,13 +86,14 @@ class Replay:
 
     @property
     def rank(self) -> tuple[int, int]:
-        return self.duration, len(self.echoes)
+        return (-self.hull if self.mission == CONVOY else self.duration), len(self.echoes)
 
     def save(self, path: Path, *, previous: "Replay | None" = None) -> None:
         if self.outcome != "won" or self.sector is not None:
             raise ValueError("only clears can be saved")
+        name = "convoy" if self.mission == CONVOY else MISSION_IDS[self.mission].removesuffix("-1")
         data = {
-            "mission": f"{MISSION_IDS[self.mission].removesuffix('-1')}-{self.version}",
+            "mission": f"{name}-{self.version}",
             "difficulty": self.difficulty,
             "seed": self.seed,
             "inputs": self.inputs,
@@ -120,6 +128,7 @@ class Replay:
                 return None
             data = json.loads(raw)
             mission, version = MISSIONS[data["mission"]]
+            convoy = mission == CONVOY
             # Split Gate saves from before the campaign used today's Arcade rules.
             difficulty = (
                 data.get("difficulty", 1) if version == 1 and mission == 0 else data["difficulty"]
@@ -128,7 +137,8 @@ class Replay:
                 type(difficulty) is not int
                 or difficulty not in range(3)
                 or not OPEN < len(data["inputs"]) <= LIMIT
-                or not 1 <= len(data["echoes"]) <= 3
+                or (convoy and len(data["inputs"]) != LIMIT)
+                or not (0 if convoy else 1) <= len(data["echoes"]) <= 3
             ):
                 return None
             inputs = tuple(Input(*row) for row in data["inputs"])
@@ -137,15 +147,17 @@ class Replay:
                     return None
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
-            tracks = tuple(_read_track(item) for item in data["echoes"])
+            tracks = tuple(_read_track(item, convoy) for item in data["echoes"])
             replay = cls(inputs, tracks, int(data["seed"]), mission, difficulty, version)
             # Check the outcome before allowing an imported recording into attract mode.
             game = replay._start()
             for controls in inputs:
                 game.step(controls)
-            return (
-                (replay, game) if game.outcome == "won" and game.tick == replay.duration else None
-            )
+            if game.outcome != "won" or game.tick != replay.duration:
+                return None
+            if isinstance(game, Convoy):
+                replay = replace(replay, hull=game.hull)
+            return replay, game
         except (
             OSError,
             EOFError,
@@ -160,11 +172,16 @@ class Replay:
             return None
 
 
-def _read_track(data: dict[str, Any]) -> Track:
+def _read_track(data: dict[str, Any], convoy: bool) -> Track:
     if not 1 <= len(data["poses"]) <= LIMIT:
         raise ValueError("bad duration")
     cause = data.get("cause", "")
-    if cause not in ("", "hit", "beam", "strike", "rewind", "timeout"):
+    causes = (
+        ("hit", "rewind", "convoy")
+        if convoy
+        else ("", "hit", "beam", "strike", "rewind", "timeout")
+    )
+    if cause not in causes:
         raise ValueError("invalid recording outcome")
     track = Track(cause=cause)
     for x, y, bank, focus in data["poses"]:
@@ -185,10 +202,9 @@ def _read_track(data: dict[str, Any]) -> Track:
             ):
                 raise ValueError("invalid tracer")
         track.volleys[tick] = volley
+    kinds = ("kill",) if convoy else ("left", "right", "core", "turret", "kill")
     for tick, kind in data["hits"]:
-        if not (
-            1 <= tick <= track.duration and kind in ("left", "right", "core", "turret", "kill")
-        ):
+        if not (1 <= tick <= track.duration and kind in kinds):
             raise ValueError("invalid hit")
         track.hits.append((int(tick), kind))
     return track

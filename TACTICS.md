@@ -62,6 +62,10 @@ The faster flight holds its final frame.
   screen. Practice wins stay in memory.
 - **Challenges.** A compatible previous best can appear in a Daily comparison.
   Survival has no boss clear to compare.
+- **[The Convoy](CONVOY.md).** Compare hull remaining at docking and the
+  number of echoes used. The timeline marks raids and hull impacts. The
+  retry map starts at the arrival of the last raider to hit Kestrel, or
+  at launch if none got through.
 
 ## Verification at build `bd790c8`
 

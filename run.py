@@ -11,6 +11,8 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame as pg
 
 from echo.app import App
+from echo.campaign import Progress
+from echo.convoy import CONVOY, Convoy
 from echo.dialogue import VOICES
 from echo.graphics import SIZE
 
@@ -83,6 +85,20 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if game.page != "takeover" or game.game.outcome == "flying":
                     raise RuntimeError("Replay takeover failed")
+                game.load_profile(profile)
+                game.progress = Progress(cleared=5, endings=["burn"])
+                game.begin(CONVOY)
+                game.advance(12)
+                game.draw()
+                game.handle("pause")
+                game.draw()
+                game.handle("fire")
+                game.advance(2)
+                game.draw()
+                if not isinstance(game.game, Convoy) or not game.game.raiders:
+                    raise RuntimeError("Convoy launch failed")
+                game.start_story("docking", "chapters")
+                game.draw()
                 break
         for event in pg.event.get():
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):

@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field
 from math import hypot
 from pathlib import Path
 
+from .convoy import CONVOY, SIDES, Convoy
 from .sim import (
     COPY_LENGTH,
     CROSS_START,
@@ -202,15 +203,50 @@ MISSIONS = (
 )
 
 
+# Boss rotations, grades and the main story still end at Last Light.
+ESCORT = Mission(
+    "The Convoy",
+    "convoy",
+    "Kestrel",
+    "A blast tore a rescue launch from Marigold. Bring twelve of the 86 back to the ferry.",
+    (
+        (
+            "Intercept the dive",
+            "Fire from below each marked lane. Hold Focus to aim.",
+            "Go left first, then center, then right. Watch for escorts.",
+        ),
+        (
+            "Record a flank",
+            "At 13 s, raiders attack both sides. Hold the left.",
+            "Save your flight, even after a loss. Take the right next.",
+        ),
+        (
+            "Take over",
+            "All three lanes light up at 29 s. Watch your echoes fade.",
+            "Fill the gaps. Keep Kestrel and your pilot alive for 60 s.",
+        ),
+    ),
+    "The empty clamp",
+    (
+        "One of the lifeboat clamps was hanging open.",
+        "I could see twelve little windows getting smaller.",
+        "I flew that minute until I could cover every window.",
+        "I still count them when I walk past the bay.",
+    ),
+    "Kestrel docked",
+)
+ROUTES = (*MISSIONS, ESCORT)
+
+
 def budget(mission: int, difficulty: int) -> int | None:
-    base = MISSIONS[mission].rewinds
+    base = ROUTES[mission].rewinds
     return base + (3, 0, -1)[difficulty] if base else None
 
 
 def best_file(folder: Path, mission: int, difficulty: int) -> Path:
     if mission == 0 and difficulty == 1:
         return folder / "split-gate.gz"
-    return folder / f"{MISSIONS[mission].clip}-{DIFFICULTIES[difficulty].lower()}.gz"
+    return folder / f"{ROUTES[mission].clip}-{DIFFICULTIES[difficulty].lower()}.gz"
 
 
 @dataclass
@@ -223,6 +259,11 @@ class Progress:
     answered: bool = False
     # A later playthrough must not rewrite what Mara saw in an earlier ending.
     memories: dict[str, list[int]] = field(default_factory=dict)
+    rescue: str = ""
+
+    @property
+    def available(self) -> int:
+        return CONVOY if self.endings else self.current
 
     @property
     def current(self) -> int:
@@ -241,7 +282,12 @@ class Progress:
             clips.append(m.clip)
             if m.clip == "fracture" and self.answered:
                 clips.append("nine")
-        return (*clips, *(ending for ending in ENDINGS if ending in self.endings))
+        clips.extend(ending for ending in ENDINGS if ending in self.endings)
+        if self.endings:
+            clips.append("convoy")
+        if self.rescue:
+            clips.append("docking")
+        return tuple(clips)
 
     @classmethod
     def load(cls, path: Path) -> "Progress":
@@ -259,6 +305,7 @@ class Progress:
                 and (not data.answered or data.cleared >= 3)
                 and isinstance(data.memories, dict)
                 and isinstance(data.endings, list)
+                and (data.rescue == "" or data.rescue in data.endings)
                 and all(
                     key in data.endings
                     and isinstance(counts, list)
@@ -419,6 +466,27 @@ def plan_hint(
 
 def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[str, str]:
     """Plan the next flight for the selected formation and remaining rewinds."""
+    if isinstance(g, Convoy):
+        if not tracks:
+            return (
+                "Follow left, center, right. Hold left at 13 s.",
+                "Save that pass to cover a flank next time.",
+            )
+        if not any(track.volleys for track in tracks):
+            return (
+                "This formation has no recorded fire.",
+                "Fire under a marked lane on your next pass.",
+            )
+        if g.last_hit:
+            tick, lane = g.last_hit
+            return (
+                f"{SIDES[lane]} got through at {tick / HZ:.1f} s.",
+                "Focus under that lane before the dive. Check Squadron paths.",
+            )
+        return (
+            "Watch for the next gap when a recording ends.",
+            "Cover the other flank, then reinforce the center at 29 s.",
+        )
     if rewinds == 0:
         return "Drive empty. Restart with a full charge.", "Your campaign progress is safe."
     wing = coverage(tracks)

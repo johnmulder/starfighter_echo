@@ -3,6 +3,7 @@
 from bisect import bisect_left, bisect_right
 from typing import NamedTuple
 
+from .convoy import SIDES, Convoy
 from .replay import Playback
 from .sim import CADENCE, CORE, HZ, Track
 
@@ -41,6 +42,7 @@ _FINISH = {
     "barrage": "Wing gun hit",
     "collision": "Collision",
     "sector": "Sector clear",
+    "convoy": "Kestrel lost",
 }
 
 
@@ -71,6 +73,10 @@ class Timeline:
                 kind = event.kind
                 if kind in _EVENTS:
                     mark(*_EVENTS[kind])
+                elif kind == "raid":
+                    mark(THREAT, f"{SIDES[event.owner]} raid")
+                elif kind == "hull":
+                    mark(DAMAGE, f"Kestrel hit from {SIDES[event.owner].lower()}")
                 elif kind in ("lock", "bullet"):
                     if (event.x, event.y) == CORE:
                         mark(THREAT, "Wing warning" if kind == "lock" else "Wing volley")
@@ -85,7 +91,11 @@ class Timeline:
                     if g.accepts_relay(int(kind == "right"), event.owner):
                         self.relay_hits[event.owner].append((g.tick, kind))
                 elif kind == "kill":
-                    mark(DAMAGE, "Escort down", HZ // 6)
+                    if isinstance(g, Convoy):
+                        ship = f"Echo {event.owner}" if event.owner else "Pilot"
+                        mark(RELAY, f"{ship} kill", HZ // 6)
+                    else:
+                        mark(DAMAGE, "Escort down", HZ // 6)
                 elif kind == "fade":
                     mark(RELAY, f"Echo {event.owner} faded")
             if g.mission == 4:
@@ -106,7 +116,10 @@ class Timeline:
                     mark(RELAY, "Link started")
             if g.outcome != "flying":
                 reason = g.fatal_source if g.outcome == "hit" else g.outcome
-                mark(DAMAGE, _FINISH.get(reason, "Flight ended"))
+                if isinstance(g, Convoy) and g.outcome == "won":
+                    mark(RELAY, "Kestrel docked")
+                else:
+                    mark(DAMAGE, _FINISH.get(reason, "Flight ended"))
 
         self.marks = tuple(marks)
         self._ticks = tuple(m.tick for m in marks)

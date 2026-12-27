@@ -13,6 +13,7 @@ use the bundled assets in `echo/assets/` and need no rendering tools.
 | `.venv/bin/python tools/stations.py` | Jammer and Vault hulls, wings, dishes and clamps |
 | `.venv/bin/python tools/flagships.py` | Hunter and Beacon hulls, wings, blades and vanes |
 | `.venv/bin/python tools/cinema_models.py` | Marigold ferry, nine fighter angles and a damaged fighter in `story/` |
+| `.venv/bin/python tools/kestrel.py` | Kestrel rescue launch with twelve illuminated windows in `story/kestrel.png` |
 | `.venv/bin/python tools/model_icon.py` | Mac app icon, `icon.icns` |
 
 [The fleet renderer](echo/fleet.py) animates the same parts in briefings,

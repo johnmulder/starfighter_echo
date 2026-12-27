@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from .campaign import DIFFICULTIES, MISSIONS, TIMEOUTS, coverage, next_plan
+from .campaign import DIFFICULTIES, ROUTES, TIMEOUTS, coverage, next_plan
+from .convoy import SIDES, Convoy
 from .graphics import DIM, GOLD, LINE, TEAL, WHITE, Canvas, px
 from .scene import Scene
 from .sim import CADENCE, HZ, OPEN, SYNC, Game, paired_window
@@ -16,6 +17,14 @@ if TYPE_CHECKING:
 def _coaching(g: Game) -> str:
     """Return advice that Coach compares across consecutive attempts."""
     if g.outcome in ("won", "flying") or (g.opened and g.outcome == "rewind"):
+        return ""
+    if isinstance(g, Convoy):
+        if g.outcome == "hit":
+            return "Dodge escort fire with a short vertical move to keep your aim."
+        if not g.track.volleys:
+            return "Record shots under a marked lane so your echo can intercept raiders."
+        if g.outcome == "convoy":
+            return "Record one flank through the triple waves. Fly center next."
         return ""
     if g.outcome == "beam":
         return "When the dashed line appears, release Focus and move off it."
@@ -76,6 +85,8 @@ class Coach:
 
 
 def _cause(g: Game) -> tuple[str, str]:
+    if isinstance(g, Convoy) and g.outcome == "convoy" and g.last_hit:
+        return "Kestrel lost", f"A raider from the {SIDES[g.last_hit[1]].lower()} broke the hull."
     if g.outcome == "rewind":
         return "Manual rewind", "You ended the recording. Your echo fades at this time."
     if g.outcome == "timeout":
@@ -97,6 +108,11 @@ def _cause(g: Game) -> tuple[str, str]:
 
 
 def _evidence(g: Game) -> tuple[str, str]:
+    if isinstance(g, Convoy):
+        return (
+            f"Kestrel hull   {g.hull} / {g.max_hull}",
+            f"Interceptions and escort kills   {g.stats[0].kills} pilot   /   {sum(s.kills for s in g.stats[1:])} echoes",
+        )
     if g.opened:
         return (
             f"Armor opened at {g.opened / HZ:.2f} s.",
@@ -154,6 +170,8 @@ def _telemetry(c: Canvas, g: Game) -> None:
         )
     # Show where firing lined up with the first scans and the opening.
     marks = [(OPEN, "RELAY")]
+    if isinstance(g, Convoy):
+        marks = [(tick, "HIT") for tick, _ in g.missed]
     if g.mission == 4:
         marks += [(4 * HZ, "SCAN"), (12 * HZ, "SCAN")]
     label_end = 690.0
@@ -161,13 +179,24 @@ def _telemetry(c: Canvas, g: Game) -> None:
         if at < g.tick:
             x = 660 + scale * at
             c.box(x - 1, 282, 2, 25, GOLD)
-            if label_end + 46 < x < 1080:
-                label_end = c.mono(f"{name} {at // HZ} s", x, 321, GOLD, 12, "center", 0)
+            if label_end + 50 < x < 1080:
+                label_end = c.mono(f"{name} {at / HZ:g} s", x, 321, GOLD, 12, "center", 0)
             elif x >= 1080 and label_end < 1052:
-                label_end = c.mono(f"{name} {at // HZ} s", min(x, 1128), 321, GOLD, 12, "right", 0)
+                label_end = c.mono(f"{name} {at / HZ:g} s", min(x, 1128), 321, GOLD, 12, "right", 0)
     c.mono("0 s", 660, 321)
     c.mono(f"{g.tick / HZ:.2f} s", 1196, 321, DIM, 13, "right")
     c.mono("HITS", 660, 358, DIM, 14)
+    if isinstance(g, Convoy):
+        for i, name in enumerate(SIDES):
+            x = 814 + 135 * i
+            c.mono(name.upper(), x, 358, DIM, 14)
+            losses = sum(lane == i for _, lane in g.missed)
+            c.mono(str(losses), x, 389, GOLD if losses else WHITE, 19)
+        c.text("Kestrel", 660, 389, 19)
+        c.mono("LAST IMPACTS", 660, 439, DIM, 14)
+        hits = "   ".join(f"{SIDES[i][0]} {tick / HZ:.1f}s" for tick, i in g.missed[-3:])
+        c.mono(hits or "NONE", 1196, 439, WHITE, 15, "right")
+        return
     c.text("Pilot", 660, 388, 19)
     c.text("Echoes", 660, 417, 19, TEAL)
     for i, field in enumerate(("left", "right", "turret", "core")):
@@ -188,14 +217,15 @@ def draw_analysis(ui: "Interface") -> None:
     # The final battlefield without camera shake, death particles or flash.
     Scene(c, a.settings).flight(g)
     color = TEAL if g.outcome == "rewind" else GOLD
+    x, y = g.ship if isinstance(g, Convoy) and g.outcome == "convoy" else (g.pilot.x, g.pilot.y)
     for n in range(4):
-        c.arc(g.pilot.x, g.pilot.y, 52, n / 4 + 0.03, 0.19, color, 4)
-    c.diamond(g.pilot.x, g.pilot.y, 12, WHITE, 3)
+        c.arc(x, y, 52, n / 4 + 0.03, 0.19, color, 4)
+    c.diamond(x, y, 12, WHITE, 3)
     still = pg.transform.smoothscale(c.screen, px(544, 306))
     a.scene.background(g.tick / HZ, mission=g.mission)
     c.shade(210)
     c.heading(
-        f"{MISSIONS[g.mission].name.upper()}   /   {DIFFICULTIES[g.difficulty].upper()}",
+        f"{ROUTES[g.mission].name.upper()}   /   {DIFFICULTIES[g.difficulty].upper()}",
         "FLIGHT ANALYSIS",
         84,
         63,

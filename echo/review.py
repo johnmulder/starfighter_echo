@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import compare
+from . import compare, escort_art
 from .analysis import _cause
-from .campaign import DIFFICULTIES, MISSIONS
+from .campaign import DIFFICULTIES, ROUTES
+from .convoy import Convoy
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, px
 from .sim import HZ, Game
 from .survival import Survival, draw_survival
@@ -22,7 +23,7 @@ _PANEL = (11, 26, 42)
 def _mission(g: Game) -> str:
     if isinstance(g, Survival):
         return f"SURVIVAL  /  SECTOR {g.sector:02}"
-    return MISSIONS[g.mission].name.upper()
+    return ROUTES[g.mission].name.upper()
 
 
 def _clock(t: Tactics) -> str:
@@ -76,7 +77,7 @@ def _field(ui: "Interface", t: Tactics, *, detail: bool = False) -> None:
     a.scene.flight(g, solo=-1 if detail else a.solo, reference=None if detail else reference)
     ended = g.outcome not in ("won", "flying")
     if ended and (detail or a.solo in (-1, 0)):
-        x, y = g.pilot.x, g.pilot.y
+        x, y = g.ship if isinstance(g, Convoy) and not g.hull else (g.pilot.x, g.pilot.y)
         for i in range(4):
             c.arc(x, y, 44, i / 4 + 0.04, 0.17, GOLD, 4)
         c.diamond(x, y, 13, WHITE, 2)
@@ -91,7 +92,9 @@ def _field(ui: "Interface", t: Tactics, *, detail: bool = False) -> None:
     label = _cause(g)[0] if ended else ship
     color = GOLD if ended else WHITE if a.solo < 0 else ECHO[a.solo]
     c.text(label.upper(), 640, 30, 23, color, "display", "center", max_w=336)
-    if reference and a.solo in (-1, 0):
+    if isinstance(g, Convoy):
+        c.mono(f"HULL {g.hull}/{g.max_hull}", 904, 31, GOLD, 14, "center")
+    elif reference and a.solo in (-1, 0):
         c.mono(f"PB {reference.duration / HZ:.2f} s", 904, 31, GOLD, 14, "center")
     c.mono(_clock(t), 1244, 31, WHITE, 16, "right")
 
@@ -100,7 +103,8 @@ def _events(c: Canvas, t: Tactics) -> None:
     x0, end = CHART
     scale = (end - x0) / t.duration
     c.box(40, 484, 1200, 148, _PANEL)
-    for lane, name in enumerate(("THREATS", "DAMAGE", "RELAYS")):
+    objective = "DEFENSE" if isinstance(t.pb.game, Convoy) else "RELAYS"
+    for lane, name in enumerate(("THREATS", "DAMAGE", objective)):
         y = ROWS[lane]
         c.mono(name, 58, y, _COLORS[lane], 14, tracking=2)
         c.box(x0, y - 9, end - x0, 18, DARK)
@@ -108,7 +112,7 @@ def _events(c: Canvas, t: Tactics) -> None:
     for tick in range(0, t.duration, step * HZ):
         x = x0 + scale * tick
         c.line((x, 501), (x, 600), LINE)
-        if x < end - 45:
+        if x < end - 78:
             c.mono(f"{tick // HZ}s", x, 616, DIM, 12, "center")
     c.mono(f"{t.duration / HZ:.2f}s", end, 616, DIM, 12, "right")
     for mark in t.timeline.marks:
@@ -151,6 +155,13 @@ def _timeline(ui: "Interface", t: Tactics) -> None:
     c.box(43, 433, 702, 29, _PANEL)
     if isinstance(g, Survival):
         metrics = (f"WAVE {g.wave}", f"KILLS {g.kills}", f"SHIELDS {g.shields}")
+    elif isinstance(g, Convoy):
+        active = sum(g.tick < tr.duration for tr in g.echoes)
+        metrics = (
+            f"HULL {g.hull}/{g.max_hull}",
+            f"ECHOES {active}/{len(g.echoes)}",
+            f"RAIDERS {len(g.raiders)}",
+        )
     else:
         link = f"LINKED {g.opened / HZ:.3f} s" if g.opened else f"SYNC {g.sync / HZ:.3f} s"
         metrics = (link, f"TURRET {g.turret_hp} HP", f"CORE {g.core_hp} HP")
@@ -204,7 +215,9 @@ def _practice(ui: "Interface", t: Tactics, g: Game) -> None:
     a, c = ui.a, ui.c
     a.scene.flight(g)
     if a.page == "takeover":
-        if isinstance(g, Survival):
+        if isinstance(g, Convoy):
+            escort_art.draw_convoy(ui, g)
+        elif isinstance(g, Survival):
             draw_survival(ui, g)
             c.box(0, 671, 1280, 49, DARK)
             c.mono("TAKEOVER   /   UNSCORED", 28, 695, TEAL, 15)

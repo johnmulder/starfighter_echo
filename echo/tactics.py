@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from . import compare
 from .campaign import best_file
+from .convoy import LIFETIME, Convoy
 from .formation import Formation
 from .replay import Playback, Replay
 from .sim import HZ, Game
@@ -52,13 +53,19 @@ class Tactics:
         app.scene.reset()
         if self.origin == "analysis":
             self.paths = Formation(
-                app.analysis_echoes, app.game.mission, choice=app.analysis_choice
+                app.analysis_echoes,
+                app.game.mission,
+                choice=app.analysis_choice,
+                difficulty=app.game.difficulty,
             )
             # Lead with the relay handoff, or the start of a scouting flight.
             self.tick = min(
                 (start for holds in self.paths.windows.values() for start, _, _ in holds),
                 default=0,
             )
+            if isinstance(app.game, Convoy) and app.game.last_hit:
+                # Show the formation as the last raider to hit Kestrel arrived.
+                self.tick = app.game.last_hit[0] - LIFETIME[app.game.difficulty]
             self.duration = self.paths.duration
             app.playing = False
             app.goto("paths")
@@ -131,7 +138,7 @@ class Tactics:
                     if g.outcome == "won":
                         # A v1 encounter can share v2 physics. Preserve the exact source version.
                         a.remember_practice(
-                            replace(self.pb.replay, inputs=tuple(g.inputs), outcome="won")
+                            replace(Replay.from_game(g), version=self.pb.replay.version)
                         )
                     a.goto("take_result")
                     break
@@ -231,6 +238,7 @@ class Tactics:
             g.echoes,
             g.mission,
             pilot=self.timeline.track,
+            difficulty=g.difficulty,
             survival=isinstance(g, Survival),
             relay_hits=self.timeline.relay_hits,
         )

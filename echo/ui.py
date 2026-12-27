@@ -12,6 +12,7 @@ from .campaign import (
     DEADLINES,
     MISSIONS,
     RESOLUTIONS,
+    ROUTES,
     TIMEOUTS,
     budget,
     coverage,
@@ -21,7 +22,9 @@ from .campaign import (
 )
 from .cinema import Cinema, art
 from .controls import ACTIONS, LEVELS
+from .convoy import CONVOY, Convoy
 from .drills import draw_drill
+from .escort_art import MINT, draw_convoy, kestrel
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
 from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
@@ -75,6 +78,9 @@ class Interface:
             elif isinstance(a.game, Survival):
                 a.scene.flight(a.game)
                 draw_survival(self, a.game)
+            elif isinstance(a.game, Convoy):
+                a.scene.flight(a.game, reference=a.reference)
+                draw_convoy(self, a.game)
             else:
                 a.scene.flight(a.game, reference=a.reference)
                 self.hud(a.game)
@@ -93,12 +99,14 @@ class Interface:
                     c.mono(speaker, 24, 695, GOLD, 14)
                     c.text(text, 90, 695, 17, WHITE)
             else:
-                if won:
+                if won and not isinstance(a.game, Convoy):
                     a.scene.aftermath(a.game, a.page_time)
                 else:
                     a.scene.background(a.game.tick / HZ, mission=a.mission)
                 c.shade(218)
-                if won:
+                if won and isinstance(a.game, Convoy):
+                    self.rescue(a.game)
+                elif won:
                     self.debrief()
                 else:
                     self.retry()
@@ -124,7 +132,7 @@ class Interface:
                     c.text("Restarting or leaving forfeits this run.", 624, 530, 19, DIM)
                 self.footer()
             elif page == "end":
-                c.heading(MISSIONS[a.mission].name.upper(), "END SORTIE?", 370, 201)
+                c.heading(ROUTES[a.mission].name.upper(), "END SORTIE?", 370, 201)
                 c.text("This clears the current squadron. Your best replay is safe.", 370, 312, 21)
                 self.menu(366, 397, 375)
         if a.problem and page not in ("play", "review"):
@@ -353,11 +361,12 @@ class Interface:
 
     def brief(self) -> None:
         a, c = self.a, self.c
-        m = MISSIONS[a.mission]
+        m = ROUTES[a.mission]
         frame = self.cinema.approach(a.mission, a.page_time, 470, 155)
         a.scene.background(a.page_time, mission=a.mission)
         c.shade(193)
-        c.heading(f"MISSION 0{a.mission + 1}   /   FLIGHT PLAN", m.name.upper())
+        label = "FLASHBACK" if a.mission == CONVOY else f"MISSION 0{a.mission + 1}"
+        c.heading(f"{label}   /   FLIGHT PLAN", m.name.upper())
         c.text(m.purpose, 87, 179, 21, max_w=1100)
         total = budget(a.mission, a.settings.difficulty)
         c.mono(
@@ -377,8 +386,12 @@ class Interface:
             c.text(t, 139, y + 54, 18, DIM, max_w=555)
         c.img(frame, 959, 300)
         c.box(724, 222, 470, 155, LINE, 1)
-        c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
-        c.mono(fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right")
+        if a.mission == CONVOY:
+            c.mono("KESTREL", 724, 204, MINT, 14, tracking=2)
+            c.mono("AFTER THE GRAVEYARD", 1194, 204, DIM, 13, "right")
+        else:
+            c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
+            c.mono(fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right")
         self.legend(724, 402, compact=True)
         if not a.mission:
             c.key(self.key("focus"), 724, 568, "Try Flight Academy")
@@ -654,9 +667,10 @@ class Interface:
             "strike": "HUNTER STRIKE",
             "beam": "BEAM STRIKE",
             "rewind": "REWOUND",
-            "timeout": TIMEOUTS[g.mission],
+            "convoy": "KESTREL LOST",
         }
-        c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", reason[g.outcome], 86, 96)
+        title = TIMEOUTS[g.mission] if g.outcome == "timeout" else reason[g.outcome]
+        c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", title, 86, 96)
         if a.options()[a.selection] == "End practice":
             lines = ("Return to the practice simulator.", "Your campaign progress stays unchanged.")
         elif a.options()[a.selection] == "End sortie":
@@ -759,7 +773,7 @@ class Interface:
         slots = "1 ECHO" if len(g.echoes) == 1 else f"{len(g.echoes)} ECHOES"
         flights = "1 FLIGHT" if a.flight_no == 1 else f"{a.flight_no} FLIGHTS"
         c.mono(f"{flights}    /    {slots}", 92, 359, DIM, 14)
-        self.menu(85, 424, 397, 53)
+        self.menu(85, 424, 397, 47 if len(a.options()) > 4 else 53)
         for x, text in (
             (621, "SHIP"),
             (781, "KILLS"),
@@ -780,4 +794,37 @@ class Interface:
             ):
                 c.mono(str(n), x, y, WHITE, 20)
         c.text("Relay, turret and core columns count hits.", 622, 561, 17, DIM)
+        self.footer(True)
+
+    def rescue(self, g: Convoy) -> None:
+        a, c = self.a, self.c
+        c.heading("THE CONVOY   /   12 RETURNED   /   86 SAFE", "KESTREL DOCKED", 87, 89)
+        c.mono("NEW BEST" if a.record else "HULL REMAINING", 90, 214, MINT, 16, tracking=2)
+        c.text(f"{g.hull} / {g.max_hull}", 87, 274, 54, WHITE, "display")
+        for i in range(g.max_hull):
+            c.box(92 + i * 52, 323, 47, 9, MINT if i < g.hull else LINE)
+        c.text("Best hull wins. Fewer echoes break ties.", 90, 368, 18, DIM)
+        if a.best:
+            c.mono(
+                f"BEST   /   {a.best.hull} HULL   /   {len(a.best.echoes)} ECHOES",
+                1192,
+                104,
+                MINT,
+                15,
+                "right",
+            )
+        self.menu(85, 427, 397, 53)
+        t = 0 if a.settings.reduced else a.page_time
+        kestrel(c, 888, 226 + 4 * sin(t), 2.9, t)
+        c.mono("FLIGHT", 602, 370, TEAL, 14)
+        c.mono("KILLS", 1190, 370, TEAL, 14, "right")
+        for i, track in enumerate((g.track, *g.echoes)):
+            y = 408 + i * 53
+            c.mono("PILOT" if not i else f"ECHO {i}", 602, y, ECHO[i], 16)
+            c.box(705, y - 3, 323, 6, LINE)
+            x = 705 + 323 * track.duration / LIMIT
+            c.box(705, y - 3, x - 705, 6, ECHO[i])
+            c.diamond(x, y, 6, ECHO[i])
+            c.mono(f"{track.duration / HZ:.1f} s", 1112, y, WHITE, 15, "right")
+            c.mono(str(g.stats[i].kills), 1190, y, WHITE, 17, "right")
         self.footer(True)

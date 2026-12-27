@@ -9,6 +9,8 @@ import pygame as pg
 
 from . import fleet
 from .controls import Settings
+from .convoy import CONVOY
+from .escort_art import backdrop, kestrel
 from .fleet import ease
 from .graphics import (
     ASSETS,
@@ -193,6 +195,12 @@ class Cinema:
         """Render the flyby on the shared canvas before drawing the menu."""
         c = self.c
         t = 2.0 if self.settings.reduced else elapsed
+        if mission == CONVOY:
+            c.screen.blit(backdrop(), (0, 0))
+            self.ferry(1004 + 54 * sin(t / 3), 189, 0.60, t)
+            self.dart(204 + 38 * sin(t), 370, 0.57, 4 + 2 * sin(t), t)
+            kestrel(c, 644 + 68 * sin(t * 0.8), 266 + 18 * sin(t), 4.6, t)
+            return self._frame(width, height)
         sky(c, mission, t)
         phase = t % 8
         y = 240 + 33 * sin(t * 0.76) - 28 * (1 - ease(t))
@@ -211,6 +219,10 @@ class Cinema:
         u = (t + 0.5) % 6
         if u < 3.2:
             self.dart(-218 + 556 * u, 468 - 92 * u + 62 * sin(1.5 * u), 0.68, 4 + 4 * sin(u * 2), t)
+        return self._frame(width, height)
+
+    def _frame(self, width: int, height: int) -> pg.Surface:
+        c = self.c
         h = round(1280 * height / width)
         frame = c.screen.subsurface(pg.Rect(px(0, 280 - h / 2), px(1280, h)))
         return pg.transform.smoothscale(frame, px(width, height))

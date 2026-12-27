@@ -6,9 +6,10 @@ from random import Random
 
 import pygame as pg
 
-from . import fleet
+from . import escort_art, fleet
 from .campaign import MISSIONS, TIMEOUTS, coverage
 from .controls import Settings
+from .convoy import CONVOY, Convoy
 from .graphics import (
     DARK,
     DIM,
@@ -155,6 +156,9 @@ class Scene:
 
     def update(self, g: Game) -> None:
         for e in g.events:
+            if e.kind == "won" and isinstance(g, Convoy):
+                # Kestrel docks safely. Only a boss victory erupts in debris.
+                continue
             chips = {"kill": 4, "destroy": 15, "unlock": 9, "node": 6, "breach": 20}.get(e.kind, 0)
             if e.kind in ("turret", "core") and g.tick % 3 == 0:
                 chips = 1
@@ -183,6 +187,7 @@ class Scene:
                 "right": 2,
                 "fade": 22,
                 "hit": 2,
+                "hull": 30,
                 "shield": 28,
                 "node": 44,
                 "cross": 25,
@@ -212,6 +217,8 @@ class Scene:
     def background(self, seconds: float, cover: bool = False, mission: int = 0) -> None:
         if cover:
             self.c.screen.blit(sprite("cover"), (0, 0))
+        elif mission == CONVOY:
+            self.c.screen.blit(escort_art.backdrop(), (0, 0))
         else:
             sky(self.c, mission, 0 if self.prefs.reduced else seconds)
         if not self.prefs.reduced:
@@ -571,9 +578,11 @@ class Scene:
             self.c.shade((7 - (tick - self.flash)) * self.prefs.flashes, WHITE)
 
     def aftermath(self, g: Game, seconds: float) -> None:
-        """Let the wreck coast behind the controls while the score clock is stopped."""
+        """Show the final ship behind the controls after the clock stops."""
         self.background(g.tick / HZ + seconds, mission=g.mission)
-        if g.outcome == "won" and not self.prefs.reduced and seconds < 2.5:
+        if isinstance(g, Convoy):
+            escort_art.kestrel(self.c, *g.ship, 1, 0 if self.prefs.reduced else seconds)
+        elif g.outcome == "won" and not self.prefs.reduced and seconds < 2.5:
             fleet.breakup(self.c, g.mission, seconds, self.prefs.flashes)
 
     def _escape(self, g: Game, seconds: float) -> None:
@@ -619,11 +628,18 @@ class Scene:
         reference: Track | None = None,
     ) -> None:
         c = self.c
-        if g.outcome == "won" and ending > 0 and not self.prefs.reduced:
+        if (
+            g.outcome == "won"
+            and ending > 0
+            and not self.prefs.reduced
+            and not isinstance(g, Convoy)
+        ):
             self._escape(g, ending)
             return
         self.background(g.tick / HZ, mission=g.mission)
-        if not isinstance(g, Survival):
+        if isinstance(g, Convoy):
+            escort_art.crossing(c, g, self.prefs.reduced)
+        elif not isinstance(g, Survival):
             self._carrier(g)
         if reference and solo in (-1, 0):
             self._reference(reference, g.tick, g.pilot)
@@ -690,6 +706,12 @@ class Scene:
                 c.line((shot.x, shot.y), tail, color, 1.5)
         # Keep the strike warning, cockpit and incoming fire readable through explosions.
         self._effects(g.tick + int(ending * HZ))
+        if isinstance(g, Convoy):
+            escort_art.warnings(c, g)
+            if g.outcome == "won" and ending > 0:
+                c.box(0, 0, 1280, 55, DARK)
+                c.mono("KESTREL DOCKED", 30, 28, escort_art.MINT, 19, tracking=3)
+                c.mono(f"HULL   {g.hull} / {g.max_hull}", 1250, 28, WHITE, 16, "right")
         if g.hunter:
             target = g.hunter
             mark(c, target.x, target.y, target.charge, target.active, target.radius)
@@ -701,7 +723,7 @@ class Scene:
             if 0 < g.tick < track.duration and solo in (-1, slot):
                 self._trail(track, g.tick, slot)
                 self._ship(track.poses[g.tick - 1], slot, g.tick)
-        if solo in (-1, 0) and g.outcome in ("flying", "rewind", "won"):
+        if solo in (-1, 0) and g.outcome in ("flying", "rewind", "won", "convoy"):
             self._trail(g.track, g.tick, 0)
             self._ship(g.pilot, 0, g.tick)
             if g.invulnerable:

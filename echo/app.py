@@ -8,8 +8,9 @@ import pygame as pg
 from . import challenges, compare, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
-from .campaign import ENDINGS, MISSIONS, Progress, best_file, budget
+from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, budget
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
+from .convoy import CONVOY, Convoy
 from .dialogue import SCRIPT
 from .graphics import ASSETS, Canvas, S
 from .pilot import Award, Pilot
@@ -39,7 +40,7 @@ OPTIONS = (
     "Back",
 )
 CLIPS = {name: clip for clip, name in CHAPTERS.items()}
-MISSION_NAMES = tuple(m.name for m in MISSIONS)
+MISSION_NAMES = tuple(m.name for m in ROUTES)
 TRANSITION = {"won": 0.75, "lost": 0.48}
 
 
@@ -218,13 +219,13 @@ class App:
             self.problem = "Could not save campaign progress."
 
     def begin(self, index: int) -> None:
-        if index > self.progress.current:
+        if index > self.progress.available:
             return
         self.select_mission(index)
         self.ending = ""
         self.flight_no = 0
         if self.settings.story:
-            self.start_story(MISSIONS[index].clip, "brief")
+            self.start_story(ROUTES[index].clip, "brief")
         else:
             self.goto("brief")
 
@@ -278,10 +279,14 @@ class App:
         self.pending_echoes = ()
         self.flight_no += 1
         difficulty = self.academy.difficulty if practice else self.settings.difficulty
-        self.game = Game(echoes, mission=self.mission, difficulty=difficulty)
+        if self.mission == CONVOY:
+            self.game = Convoy(echoes, difficulty=difficulty)
+        else:
+            self.game = Game(echoes, mission=self.mission, difficulty=difficulty)
         match = not practice and challenges.current_best(self.best, self.mission, difficulty)
         self.set_reference(self.best if match else None)
-        self.log_activity("launch")
+        if self.mission != CONVOY:
+            self.log_activity("launch")
         if not practice:
             self.radio.launch(
                 self.game, shock=self._shock_remaining > 0, final=self.rewinds_left == 0
@@ -315,21 +320,26 @@ class App:
                 self.page_time = 1
             return
         if self.game.outcome == "won":
-            self.first_clear = self.progress.cleared == self.mission
+            self.first_clear = self.mission < CONVOY and self.progress.cleared == self.mission
             if self.mission < len(MISSIONS) - 1:
                 self.progress.cleared = max(self.progress.cleared, self.mission + 1)
                 self.save_progress()
             self.latest = Replay.from_game(self.game)
             previous = self.best
             before = self.pilot.unlocked
-            if (
-                previous
-                and challenges.current_best(previous, self.mission, self.game.difficulty)
-                and (self.mission, self.game.difficulty) not in self.pilot.missions
-            ):
-                self.pilot.award(Playback(previous).seek(previous.duration))
-            self.award = self.pilot.award(self.game)
-            self.save_pilot(before)
+            if self.mission == CONVOY:
+                self.progress.rescue = self.progress.endings[-1]
+                self.save_memory("docking")
+                self.save_progress()
+            else:
+                if (
+                    previous
+                    and challenges.current_best(previous, self.mission, self.game.difficulty)
+                    and (self.mission, self.game.difficulty) not in self.pilot.missions
+                ):
+                    self.pilot.award(Playback(previous).seek(previous.duration))
+                self.award = self.pilot.award(self.game)
+                self.save_pilot(before)
             self.record = previous is None or previous.legacy or self.latest.rank < previous.rank
             if self.record:
                 self.best = self.latest
@@ -347,10 +357,10 @@ class App:
                 self.save_memory("recorder")
             self.goto("won")
         else:
-            if self.game.outcome == "rewind":
+            if self.mission != CONVOY and self.game.outcome == "rewind":
                 self.progress.rewinds += 1
                 self.save_progress()
-            if self.game.outcome in ("beam", "hit", "strike"):
+            if self.mission != CONVOY and self.game.outcome in ("beam", "hit", "strike"):
                 self.progress.deaths += 1
                 self.save_progress()
             self.goto("lost")
@@ -370,6 +380,8 @@ class App:
             self.page_time = 1
         if self.page == "won" and self.mission == len(MISSIONS) - 1:
             self.goto("choice")
+        elif self.page == "won" and self.mission == CONVOY and self.settings.story:
+            self.start_story("docking", "won")
         elif self.page == "won" and self.mission == 0 and self.settings.story:
             self.start_story("home", "won")
         elif self.page == "won" and self.mission == 2 and self.settings.story:
@@ -383,7 +395,7 @@ class App:
             self.audio.say(self.radio.loss)
 
     def save_memory(self, name: str) -> None:
-        # The fastest flight may be a completely different formation.
+        # The best flight may be a completely different formation.
         if self.latest:
             try:
                 self.latest.save(self.folder / f"memory-{name}.gz")
@@ -401,18 +413,23 @@ class App:
             replay = self.best or Replay.load(ASSETS / "story" / "approach.gz")
             if replay:
                 flight = Playback(replay).seek(replay.duration)
-        if destination == "chapters" and (clip == "recorder" or clip in ENDINGS):
-            replay = Replay.load(self.folder / f"memory-{clip}.gz")
-            mission = 2 if clip == "recorder" else 4
-            if replay is None:
-                for level in (self.settings.difficulty, 1, 0, 2):
-                    replay = Replay.load(best_file(self.folder, mission, level))
-                    if replay:
+        if destination == "chapters" and (clip in ("recorder", "docking") or clip in ENDINGS):
+            result = Replay.load_clear(self.folder / f"memory-{clip}.gz")
+            mission = {"recorder": 2, "docking": CONVOY}.get(clip, 4)
+            if not result or result[0].mission != mission:
+                for level in dict.fromkeys((self.settings.difficulty, 1, 0, 2)):
+                    result = Replay.load_clear(best_file(self.folder, mission, level))
+                    if result and result[0].mission == mission:
                         break
-            if replay and replay.mission == mission:
-                flight = Playback(replay).seek(replay.duration)
+            if result and result[0].mission == mission:
+                flight = result[1]
         prologue = destination == "play" and self._shock_remaining > 0
         progress = self.progress
+        choice = (
+            progress.rescue
+            if clip == "docking"
+            else (progress.endings[-1] if progress.endings else "")
+        )
         losses, rewinds, answered = progress.memories.get(
             clip, [progress.deaths, progress.rewinds, int(progress.answered)]
         )
@@ -424,6 +441,7 @@ class App:
             losses=losses,
             rewinds=rewinds,
             remembered=bool(answered),
+            shared=choice == "keep",
         )
         self._shock_remaining = 0
 
@@ -511,6 +529,8 @@ class App:
                 )
             return ("Save echo & fly", "Discard & fly", end)
         if self.page == "won":
+            if self.mission == len(MISSIONS) - 1:
+                return (ESCORT.name, "Review flight", "Campaign", "New sortie", "Main menu")
             if self.first_clear and self.mission < len(MISSIONS) - 1:
                 return ("Next mission", "Review flight", "New sortie", "Main menu")
             advance = ("Next mission",) if self.mission < len(MISSIONS) - 1 else ("Campaign",)
@@ -718,7 +738,7 @@ class App:
             self.save_settings()
             self.audio.ui()
             return
-        if self.page == "campaign" and self.selection <= self.progress.current:
+        if self.page == "campaign" and self.selection <= self.progress.available:
             if action == "focus":
                 self.select_mission(self.selection)
                 self.goto("log")
@@ -819,17 +839,21 @@ class App:
         elif choice == "Flight Academy":
             self.academy.hub(self.academy.drill.index if self.academy.drill else 0)
         elif choice == "Campaign":
-            self.goto("campaign", self.progress.current)
+            self.goto("campaign", self.mission if self.mission == CONVOY else self.progress.current)
         elif choice.startswith("Continue · "):
             self.begin(self.progress.current)
         elif choice == "Replay Split Gate":
             self.begin(0)
         elif self.page == "campaign" and choice in MISSION_NAMES:
             self.begin(MISSION_NAMES.index(choice))
+        elif self.page == "won" and choice == ESCORT.name:
+            self.begin(CONVOY)
         elif self.page == "choice":
             self.ending = next(key for key, label in ENDINGS.items() if label == choice)
-            if self.ending not in self.progress.endings:
-                self.progress.endings.append(self.ending)
+            # Keep the latest choice last even on a return to an older ending.
+            if self.ending in self.progress.endings:
+                self.progress.endings.remove(self.ending)
+            self.progress.endings.append(self.ending)
             self.progress.cleared = len(MISSIONS)
             self.progress.memories[self.ending] = [
                 self.progress.deaths,

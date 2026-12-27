@@ -449,6 +449,12 @@ def test_every_caption_has_a_recording_that_fits(app: App) -> None:
     limits[SCRIPT["kit_wrecked"]] = limits[SCRIPT["kit_playback"]]
     for name in ("mara_remember", "mara_loss", "mara_clean"):
         limits[SCRIPT[name]] = limits[SCRIPT["mara_feel"]]
+    for alternate, original in (
+        ("mara_cv_recall", "mara_cv_ask"),
+        ("kit_cv_both", "kit_cv_alone"),
+        ("kit_cv_hold", "kit_cv_tell"),
+    ):
+        limits[SCRIPT[alternate]] = limits[SCRIPT[original]]
     for branch in ("left", "right", "unarmed", "longer", "missed"):
         limits[SCRIPT["mara_" + branch]] = limits[SCRIPT["mara_plan"]]
     for line, sample in voices.items():

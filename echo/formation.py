@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import fleet, hangar
-from .campaign import MISSIONS
+from . import escort_art, fleet, hangar
+from .campaign import ROUTES
+from .convoy import CONVOY, LANES, LIFETIME, SIDES, WAVES, route
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, Color, px, tint
 from .scene import ghost
 from .sim import CADENCE, CORE, HZ, LIMIT, OPEN, RELAYS, Point, Track
@@ -22,15 +23,24 @@ def _map(x: float, y: float) -> Point:
 def _chart(mission: int, survival: bool) -> pg.Surface:
     """Static field, aligned with the 800 by 450 tactical plot."""
     c = Canvas()
-    sky(c, mission, 0)
-    if not survival:
+    if mission == CONVOY:
+        c.screen.blit(escort_art.backdrop(), (0, 0))
+    else:
+        sky(c, mission, 0)
+    if not survival and mission != CONVOY:
         fleet.hull(c, mission, 0, CORE[1])
     c.shade(158, (4, 20, 38))
     for x in range(80, 1280, 80):
         for y in range(80, 720, 80):
             c.line((x - 3, y), (x + 3, y), LINE)
             c.line((x, y - 3), (x, y + 3), LINE)
-    if not survival:
+    if mission == CONVOY:
+        for x in LANES:
+            for y in range(90, 700, 25):
+                c.line((x, y), (x, y + 12), (76, 113, 135), 2)
+        for tick in range(0, LIMIT, HZ):
+            c.line(route(tick), route(tick + HZ // 2), escort_art.MINT, 2)
+    elif not survival:
         for (x, y), name in zip((*RELAYS, CORE), ("LEFT", "RIGHT", "CORE"), strict=True):
             for at in range(y + 46, 700, 25):
                 c.line((x, at), (x, at + 12), (76, 113, 135), 2)
@@ -40,6 +50,28 @@ def _chart(mission: int, survival: bool) -> pg.Surface:
             c.disc(x, y, 32, DIM, 2)
             c.diamond(x, y, 11, DIM, 3)
     return pg.transform.smoothscale(c.screen, px(800, 450))
+
+
+def _escort(c: Canvas, tick: int, difficulty: int) -> None:
+    """Plot the scheduled raids over Kestrel's route."""
+    lifetime = LIFETIME[difficulty]
+    for i, lane in enumerate(LANES):
+        x, y = _map(lane, 50)
+        arrival = next((at for at, lanes in WAVES if i in lanes and tick < at + lifetime), None)
+        color, label = DIM, "CLEAR"
+        if arrival is not None:
+            if tick < arrival:
+                label = "IN  " + escort_art.countdown(arrival - tick)
+            else:
+                color = GOLD
+                label = "RAID  " + escort_art.countdown(arrival + lifetime - tick)
+        c.box(x - 69, y - 26, 138, 52, DARK)
+        c.mono(SIDES[i].upper(), x, y - 10, color, 14, "center", 2)
+        c.mono(label, x, y + 10, WHITE, 15, "center")
+    x, y = _map(*route(tick))
+    c.disc(x, y, 13, DARK)
+    c.disc(x, y, 12, escort_art.MINT, 2)
+    c.poly([(x - 4, y - 6), (x + 7, y), (x - 4, y + 6)], escort_art.MINT)
 
 
 def _tracers(c: Canvas, track: Track, tick: int, color: Color) -> None:
@@ -61,15 +93,18 @@ class Formation:
         *,
         pilot: Track | None = None,
         choice: str = "",
+        difficulty: int = 1,
         survival: bool = False,
         relay_hits: dict[int, list[tuple[int, str]]] | None = None,
     ):
         self.mission = mission
         self.choice = choice
         self.survival = survival
+        self.difficulty = difficulty
+        self.has_relays = not survival and mission != CONVOY
         self.tracks = {i: tr for i, tr in enumerate((pilot, *echoes)) if tr is not None}
         self.slots = (-1, *self.tracks)
-        self.duration = 1
+        self.duration = LIMIT if mission == CONVOY else 1
         self.windows: dict[int, list[tuple[int, int, str]]] = {}
         self.paths: dict[int, list[tuple[int, int]]] = {}
         self.chart: pg.Surface | None = None
@@ -78,7 +113,7 @@ class Formation:
             # including those from echoes that faded before a shot arrived.
             # A future launch only has the recorded and projected windows.
             windows = tr.relay_windows
-            if survival:
+            if not self.has_relays:
                 windows = []
             elif relay_hits is not None:
                 windows = Track(hits=relay_hits.get(slot, [])).relay_windows
@@ -95,7 +130,7 @@ class Formation:
     def draw(self, ui: "Interface", tick: int, solo: int) -> None:
         c = ui.c
         tick = max(0, min(tick, self.duration))
-        mission = "SURVIVAL" if self.survival else MISSIONS[self.mission].name.upper()
+        mission = "SURVIVAL" if self.survival else ROUTES[self.mission].name.upper()
         title = self.choice.upper() or "RECORDED FLIGHT"
         ui.a.scene.background(0, mission=self.mission)
         c.shade(210)
@@ -105,7 +140,9 @@ class Formation:
         name = "All ships" if solo < 0 else "Pilot" if not solo else f"Echo {solo}"
         c.mono(name.upper(), 1232, 33, ECHO[max(0, solo)], 15, "right", 2)
         clock = (
-            f"{tick / HZ:06.3f}  /  {self.duration / HZ:06.3f} s" if self.tracks else "NO ECHOES"
+            f"{tick / HZ:06.3f}  /  {self.duration / HZ:06.3f} s"
+            if self.tracks or self.mission == CONVOY
+            else "NO ECHOES"
         )
         c.mono(clock, 1232, 76, WHITE, 24, "right")
         if self.chart is None:
@@ -134,9 +171,11 @@ class Formation:
                     c.disc(x, y, 20, GOLD, 2)
                     c.diamond(x, y, 7, GOLD)
         markers: list[Point] = []
+        if self.mission == CONVOY:
+            _escort(c, tick, self.difficulty)
         for slot in reversed(visible):
             self._marker(ui, slot, tick, markers)
-        if not self.tracks:
+        if not self.tracks and self.mission != CONVOY:
             c.text("No recorded paths", 448, 364, 26, WHITE, "display", "center")
             c.text("This selection keeps no echoes.", 448, 403, 20, DIM, align="center")
         c.mono("SHIP", 881, 122, TEAL, 14)
@@ -147,11 +186,16 @@ class Formation:
         c.text("Path end", 77, 599, 17, DIM)
         c.box(186, 595, 22, 8, TEAL)
         c.text("Fire", 218, 599, 17, DIM)
-        if not self.survival:
+        if self.mission == CONVOY:
+            c.disc(292, 599, 8, escort_art.MINT, 2)
+            c.text("Kestrel", 313, 599, 17, DIM)
+        elif self.has_relays:
             c.box(281, 595, 22, 8, GOLD)
             c.text("Relay hold of 0.5 s or more", 313, 599, 17, DIM)
         c.text(
-            "Shot paths ignore collisions. Hits can change on the next flight.",
+            "Raid windows show time to impact if no one intercepts."
+            if self.mission == CONVOY
+            else "Shot paths ignore collisions. Hits can change on the next flight.",
             1232,
             599,
             18,
@@ -214,7 +258,7 @@ class Formation:
         windows = self.windows[slot]
         for a, b, _ in windows:
             c.box(882 + a * scale, y + 38, max(1, (b - 1 - a) * scale), 5, GOLD)
-        if not self.survival and OPEN <= self.duration:
+        if self.has_relays and OPEN <= self.duration:
             c.box(882 + OPEN * scale, y + 22, 1, 19, GOLD)
         c.box(879 + tick * scale, y + 20, 6, 23, DARK)
         c.box(881 + tick * scale, y + 20, 2, 23, WHITE)
@@ -228,6 +272,6 @@ class Formation:
         else:
             count = len(tr.volleys)
             detail = f"{count} volleys" if count != 1 else "1 volley"
-            if not self.survival:
+            if self.has_relays:
                 detail += "    /    No relay hold"
             c.text(detail, 881, y + 60, 18, DIM)

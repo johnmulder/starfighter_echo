@@ -1,5 +1,6 @@
 """Short transmissions tied to live flights. Only Kit remembers earlier attempts."""
 
+from .convoy import Convoy
 from .dialogue import SCRIPT
 from .sim import BLACKOUT_PULSES, HZ, SYNC, Game, Track, paired_relays, sustained_relay
 
@@ -38,7 +39,10 @@ class Radio:
             for track, cause in self._endings
             if any(track is echo for echo in game.echoes)
         ]
-        if shock:
+        if isinstance(game, Convoy):
+            if game.echoes:
+                self._say(game, "guard", SCRIPT["kit_cv_guard"])
+        elif shock:
             self._say(game, "shock", SCRIPT["kit_alive"])
         elif final:
             self._say(game, "last", SCRIPT["kit_last"])
@@ -92,6 +96,15 @@ class Radio:
             self._heard.add(name)
             if name == "beam":
                 self._heard.add("fade")
+        if isinstance(game, Convoy):
+            if game.tick == 56 * HZ:
+                self._say(game, "dock", SCRIPT["mara_cv_dock"])
+            for event in game.events:
+                if event.kind == "raid" and not game.echoes:
+                    self._say(game, "raiders", SCRIPT["mara_cv_inbound"])
+                elif event.kind == "fade" and game.tick < 53 * HZ:
+                    self._say(game, "handoff", SCRIPT["kit_cv_gap"])
+            return
         if game.jammed and game.tick == 4 * HZ:
             self._say(game, "blind", SCRIPT["kit_blind"])
         if game.jammed and game.tick == BLACKOUT_PULSES[0][0] and game.echoes:
@@ -130,7 +143,9 @@ class Radio:
             return _QUIET if game.jammed else SCRIPT[cue]
         if rewinds == 0:
             return _QUIET
-        if game.mirror_hit:
+        if game.outcome == "convoy":
+            line = SCRIPT["kit_cv_lost"]
+        elif game.mirror_hit:
             line = SCRIPT["kit_avoid"]
         elif rewinds == 1 and not game.jammed:
             line = SCRIPT["mara_few"]
