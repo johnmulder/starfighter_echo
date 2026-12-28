@@ -14,6 +14,7 @@ _BANK = Path(__file__).parent / "assets" / "audio"
 _SPEECH = _BANK.parent / "voices"
 _PARTS = ("pulse", "echo1", "echo2", "echo3")
 _GAIN = {
+    "cabin": 0.39,
     "engine": 0.15,
     "ui": 0.22,
     "start": 0.40,
@@ -158,6 +159,13 @@ class Audio:
 
     def start_bridge(self) -> None:
         self._launch(0)
+
+    def start_cabin(self) -> None:
+        self.stop()
+        if self.enabled:
+            channel = mixer.Channel(_ENGINE)
+            channel.set_volume(1)
+            channel.play(self.bank["cabin"], loops=-1)
 
     def _launch(self, echoes: int) -> None:
         if not self.enabled:

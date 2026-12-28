@@ -8,7 +8,7 @@ import pytest
 from echo.app import App
 from echo.chair import LINE_TIME
 from echo.controls import Settings
-from echo.dialogue import BRIDGE_LINES, SCRIPT
+from echo.dialogue import BRIDGE_LINES, DAWN_LINES, SCRIPT
 from echo.graphics import ASSETS, SIZE, px
 from echo.radio import call_ticks
 from echo.replay import Replay
@@ -439,6 +439,7 @@ def test_every_caption_has_a_recording_that_fits(app: App) -> None:
     assert {p.stem for p in (ASSETS / "voices").glob("*.flac")} == SCRIPT.keys()
     assert len(voices) == len(SCRIPT) and voices.keys() == set(SCRIPT.values())
     limits = dict.fromkeys(BRIDGE_LINES.values(), LINE_TIME)
+    limits.update(dict.fromkeys(DAWN_LINES.values(), 5.0))
     for clip, lines in LINES.items():
         times = TIMES[clip]
         assert len(times) == len(lines) + 1 and times[0] == 0
