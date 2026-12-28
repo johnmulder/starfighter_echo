@@ -1,7 +1,8 @@
-"""Launch the game or run a smoke test with a temporary profile."""
+"""Launch the game, a guest Dawn Run playtest, or the packaged smoke test."""
 
 import os
 import sys
+from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter, sleep
@@ -11,8 +12,9 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame as pg
 
 from echo.app import App
-from echo.campaign import Progress
+from echo.campaign import MISSIONS, Progress
 from echo.chair import TITLE
+from echo.controls import Settings
 from echo.convoy import CONVOY, Convoy
 from echo.dawn import TITLE as EPILOGUE
 from echo.dialogue import VOICES
@@ -180,12 +182,32 @@ def main(profile: Path, smoke: bool = False) -> None:
             deadline = perf_counter()
 
 
+def launch(args: list[str]) -> None:
+    endings = {"destroy": "burn", "share": "keep"}
+    parser = ArgumentParser(allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--smoke-test", action="store_true")
+    mode.add_argument(
+        "--dawn-playtest",
+        choices=endings,
+        help="Start at the title with a temporary, muted, completed campaign.",
+    )
+    options = parser.parse_args(args)
+    if not (options.smoke_test or options.dawn_playtest):
+        main(Path.home() / "Library" / "Application Support" / "Starfighter Echo")
+        return
+
+    with TemporaryDirectory() as folder:
+        profile = Path(folder)
+        if options.dawn_playtest:
+            ending = endings[options.dawn_playtest]
+            Progress(cleared=len(MISSIONS), endings=[ending]).save(profile / "campaign.json")
+            Settings(story=True, music=0, effects=0, voice=0).save(profile / "settings.json")
+        main(profile, smoke=options.smoke_test)
+
+
 if __name__ == "__main__":
     try:
-        if "--smoke-test" in sys.argv:
-            with TemporaryDirectory() as folder:
-                main(Path(folder), smoke=True)
-        else:
-            main(Path.home() / "Library" / "Application Support" / "Starfighter Echo")
+        launch(sys.argv[1:])
     finally:
         pg.quit()
