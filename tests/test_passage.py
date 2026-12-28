@@ -14,6 +14,24 @@ def wait(g: Passage, tick: int, *, fire: bool = False) -> None:
     assert g.tick == tick
 
 
+def test_approach_waits_for_live_signals() -> None:
+    g = Passage(True)
+    for attempt in range(2):
+        g.start()
+        assert g.approach == 0
+        for i in range(2):
+            wait(g, g.due)
+            g.step(False, False, True)
+            assert g.approach == (i / 2 if attempt else 0)
+            wait(g, g.tick + HZ // 2)
+            assert g.approach == ((i + 0.5) / 2 if attempt else 0)
+            wait(g, g.tick + HZ // 2)
+            assert g.approach == ((i + 1) / 2 if attempt else 0)
+        wait(g, g.due)
+        wait(g, g.due + LONG + 1, fire=True)
+        assert g.approach == attempt
+
+
 @pytest.mark.parametrize("fps", (30, 60, 120))
 @pytest.mark.parametrize("shared", (False, True))
 def test_keyboard_passes(fps: int, shared: bool) -> None:

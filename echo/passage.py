@@ -52,6 +52,16 @@ class Passage:
         return self.status == "running" and self.tick < self.lit_until
 
     @property
+    def approach(self) -> float:
+        """The pilot advances after each live short flash, never during recording."""
+        if not self.pulses or (self.shared and not self.replaying):
+            return 0.0
+        if self.holding or self.pulses == 3:
+            return 1.0
+        travel = max(0, self.lit_until + SHORT - self.tick) / HZ
+        return (self.pulses - travel) / 2
+
+    @property
     def echo_lamp(self) -> bool:
         return (
             self.status == "running"

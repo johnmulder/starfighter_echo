@@ -480,8 +480,8 @@ def _mailboat() -> pg.Surface:
     return c.screen
 
 
-def _traffic(c: Canvas, t: float, signal: Color, docked: bool) -> None:
-    scale = 1.46 if docked else 0.84 + 0.23 * (1 - cos(0.28 * min(t, 11)))
+def _traffic(c: Canvas, t: float, signal: Color, docked: bool, approach: float) -> None:
+    scale = 1.46 if docked else 0.84 + 0.46 * approach
     x = 640 if docked else 640 + 15 * sin(0.41 * t)
     y = 242 if docked else 232 + 9 * cos(0.6 * t)
     if docked:
@@ -498,6 +498,34 @@ def _traffic(c: Canvas, t: float, signal: Color, docked: bool) -> None:
         c.disc(u, v, 4, WHITE)
         c.glow(x + s * 100 * scale, y - 2 * scale, 32, signal)
     c.glow(x, y - 52 * scale, 41, signal)
+
+
+@lru_cache(maxsize=5)
+def _beam(side: int, echo: bool) -> pg.Surface:
+    """Light scattered between a landing lamp and the approaching pilot."""
+    light = pg.Surface(px(1280, 152))
+    source = 640 + 396 * side
+    target = 640 + 63 * side
+    for width in range(62, 0, -2):
+        rgb = (66, 190, 210) if echo else (232, 164, 78)
+        pg.draw.polygon(
+            light,
+            tint(rgb, 0.42 * (1 - width / 62) ** 1.7),
+            [
+                px(source + width, 152),
+                px(target + width * 0.3, 44),
+                px(target - width * 0.3, 44),
+                px(source - width, 152),
+            ],
+        )
+    return light
+
+
+def lamp(c: Canvas, side: int, *, echo: bool = False) -> None:
+    c.screen.blit(_beam(side, echo), px(0, 200), special_flags=pg.BLEND_ADD)
+    hue = (70, 155, 187) if echo else (209, 145, 60)
+    c.glow(640 + side * 396, 352, 115, hue)
+    c.glow(640 + side * 63, 244, 62, tint(hue, 0.56))
 
 
 @lru_cache(maxsize=3)
@@ -526,6 +554,7 @@ def draw(
     reduced: bool,
     alarm: bool = False,
     docked: bool = False,
+    approach: float = 0.0,
 ) -> None:
     if reduced:
         t = 4.0
@@ -535,7 +564,7 @@ def draw(
     c.img(_sky(room), x + (0 if room == "bridge" else drift), y + 4 * cos(t * 0.23))
     signal = MINT if docked else ORANGE if alarm else TEAL
     if room == "bridge":
-        _traffic(c, t, signal, docked)
+        _traffic(c, t, signal, docked, 0.5 if reduced else approach)
     c.screen.blit(_interior(room), (0, 0))
     if room == "bridge":
         for s in (-1, 1):
