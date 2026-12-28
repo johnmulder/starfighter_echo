@@ -13,7 +13,7 @@ from echo.graphics import Canvas
 pytestmark = pytest.mark.usefixtures("desktop")
 
 
-@pytest.mark.parametrize("person", ["KIT", "MARA", "SOL"])
+@pytest.mark.parametrize("person", ["KIT", "MARA", "SOL", "PILOT"])
 def test_cast_has_distinct_poses_and_stable_reduced_motion(person: str) -> None:
     c = Canvas()
 

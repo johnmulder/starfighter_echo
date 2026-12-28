@@ -1,4 +1,4 @@
-"""Hand-directed poses and speech-synchronized cels for Marigold close-ups."""
+"""Hand-directed poses and speech-synchronized cels aboard Marigold and Echo."""
 
 from functools import lru_cache
 from math import sin
@@ -11,9 +11,10 @@ from .sound import speech_level
 REST, PARTED, OPEN, BLINK, SMILE, WORRIED = range(6)
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _sheet(person: str) -> pg.Surface:
-    return pg.image.load(ASSETS / "story" / f"{person.lower()}-dawn.png").convert_alpha()
+    name = "kit-flight" if person == "PILOT" else f"{person.lower()}-dawn"
+    return pg.image.load(ASSETS / "story" / f"{name}.png").convert_alpha()
 
 
 @lru_cache(maxsize=48)
@@ -54,7 +55,7 @@ def actor(
     pose = expression(sample, t, rest, reduced)
     if not reduced:
         # A listener can blink over a word. A speaker blinks between syllables.
-        phase = {"MARA": 1.72, "SOL": 1.04, "KIT": 2.18}[person]
+        phase = {"MARA": 1.72, "SOL": 1.04, "KIT": 2.18, "PILOT": 2.18}[person]
         if pose in (REST, SMILE) and (t - phase) % 4.1 < 0.12:
             pose = BLINK
         y += 1.5 * sin(2.47 * t + phase)
