@@ -35,7 +35,7 @@ actual bundled dimensions. The original prompts record the requested sizes.
 
 ## Character animation
 
-The built-in generator also produced three 1536 × 1024 transparent sheets.
+The built-in generator also produced four 1536 × 1024 transparent sheets.
 Each contains six 512-pixel square poses. See the [character sheets and
 prompts](DAWN_ART.md). The game selects mouth shapes from the recorded
 voice level and draws the headset, landing lights and cabin props at runtime.

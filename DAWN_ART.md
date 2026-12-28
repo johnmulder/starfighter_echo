@@ -1,6 +1,6 @@
-# Dawn Run character art
+# Ferry and cockpit character art
 
-The built-in ImageGen tool produced three transparent six-pose sheets. Kit and Mara use the existing character portraits as references. Each final prompt consists of the character paragraph followed by the shared direction below.
+The built-in ImageGen tool produced four transparent six-pose sheets. Kit and Mara use the existing character portraits as references. For each ferry portrait, the prompt combines the character paragraph with the shared direction below. [Kit in flight](#kit-in-flight) has a separate prompt.
 
 ## [Kit](echo/assets/story/kit-dawn.png)
 

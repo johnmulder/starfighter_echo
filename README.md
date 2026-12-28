@@ -45,7 +45,9 @@ The three lessons protect you from damage and save completion on this Mac. The s
 
 ## Start or resume the campaign
 
-After Split Gate, **Continue** takes you to the furthest unlocked mission. On the **Campaign** board, select an unlocked mission and press **Z** to fly, **X** to read the logs or **R** to review a saved best. Use **Left**, **Right** or **X** to switch between Kit and Mara. Each sortie starts with empty echo slots.
+After Split Gate, **Continue** takes you to the furthest unlocked mission. After an ending, it becomes **Replay Last Light**. Choose **The Dawn Run** to see what happens next.
+
+On the **Campaign** board, select an unlocked mission and press **Z** to fly, **X** to read the logs or **R** to review a saved best. Use **Left**, **Right** or **X** to switch between Kit and Mara in the logs. Each sortie starts with empty echo slots.
 
 Use **Left / Right** on a mission or flight plan to change difficulty. **Story** absorbs two hits per flight. One hit ends a flight on **Arcade** or **Ace**. Ace adds faster fire and flankers after the link. Move when the flankers lock on. Progress carries across difficulties, with separate best flights.
 
@@ -71,9 +73,14 @@ The rescue is a flashback with unlimited retries. Your ending changes Kit and Ma
 
 ### The Dawn Run
 
-After either ending, choose **The Dawn Run** on the title screen or Campaign board. Use **Left / Right** to move between rooms and **Z** to interact. Visit Sol in the galley and draw with Nell at the window before joining Mara on the bridge.
+After either ending, choose **The Dawn Run** on the title screen or Campaign board. Use **Left / Right** to move and **Z** to interact. Before joining Mara on the bridge, you can visit Sol in the galley or use the arrow keys and **Z** to choose a drawing with Nell.
 
-Guide the mailboat with two taps of **Z** and a long hold. Press inside each gold band. After **Destroy**, steer the lamp with **Left / Right**. After **Share**, record the port lamp, then match it on starboard. You can retry freely. The [epilogue](DAWN_RUN.md) follows your latest ending and leaves your save untouched.
+Press **Z** to start, then release it. Tap **Z** in each of the first two gold bands. In the third, hold **Z** until the bar fills. Your latest ending changes the rescue.
+
+- **Destroy** — Aim at the gold panel with **Left / Right**. You can aim before starting or retrying. A miss keeps the flashes you’ve sent.
+- **Share** — Record the port lamp, then press **Z** to start the starboard pass. Match your recorded flashes. A miss on starboard keeps the port recording.
+
+The [epilogue](DAWN_RUN.md) allows unlimited retries and leaves your save untouched.
 
 **X** skips a conversation. **Esc** pauses the episode. While paused, press **Z** to resume or **X** to leave. If you paused during the long signal, hold **Z** to pick it up again.
 
@@ -157,6 +164,8 @@ Boss grades rise from **D** through **C**, **B**, **A** and **S**. Earn one step
 - **Challenges → Hangar** previews all five finishes. **Z** equips an unlocked finish. Your first medal unlocks Northstar. Finishes are cosmetic.
 
 ## Run a local playtest
+
+For a captions-only test of either ending, use the [Dawn Run playtest guide](DAWN_RUN.md#first-time-player-test). These sessions use a temporary profile and produce no report.
 
 With the participant’s consent, choose **Flight Academy → Playtests → Start guest session**. The guest gets default controls and a fresh profile. **End playtest → Finish session** deletes temporary saves, restores your profile and opens the report.
 

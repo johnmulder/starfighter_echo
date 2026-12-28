@@ -43,7 +43,7 @@ even if the player rescued Kestrel under a different one.
    then the full repository checks, build and smoke test. Inspect the actual
    rendered shots and listen through handoffs. Check packaged assets offline.
 
-## First playable version
+## Aboard Marigold
 
 Both paths open from the title screen and Campaign board after Last Light.
 See the [keyboard guide](README.md#the-dawn-run). Boarding never writes a
@@ -56,14 +56,25 @@ The [cast](DAWN_ART.md) has six poses each. The game samples voice levels
 their own reaction shots. Reduced motion holds a still expression. The
 37 recorded lines and cabin ambience play offline.
 
-| Campaign scene | First cinematic pass |
+## Campaign scenes
+
+Twelve chapters cut to Kit in the cockpit. *Blackout* follows Sol and
+Mara on the bridge during the power transfer. In *What Mara wants*, the
+camera stays on Mara as Kit answers. All 14 gallery previews hold still
+with reduced motion.
+
+| Campaign scene | Performance |
 | --- | --- |
-| Porch light | Mara puts in for the dawn run as the route lights up. |
-| Stolen coordinates | Cut from the scratches to Mara recognizing Kit’s ship. |
+| Last ferry, Afterimage | Meet Kit behind the visor. After his first death, catch him checking that he’s still alive. |
+| Porch light | Kit listens to Mara, reaches for the switch and answers with the wing light. Cut outside on the first flash. |
+| Blackout | Sol throws the switch during Mara’s pause. Cabin power drops as the bow lights up. |
+| The Graveyard, Fracture, Last Light | Cut between Kit’s reactions and the flight demonstrations. |
+| Stolen coordinates | Follow Kit’s response to the recording, then show Mara recognizing the scratches on his ship. |
 | Nine | Mara raises her mic after calling Sol. The indicator follows the boom. |
 | What Mara wants | Her fingers tighten around the lever and release. Stay with her for the end of Kit’s reply. |
 | What comes next | Mara offers to listen, then the camera finds Kit’s seat. |
 | The other seat | Mara sets a condition for sharing the drive. The display shows both signals. |
+| The crossing, Twelve aboard | Kit’s hand shakes before the flashback and steadies for the answering light. |
 
 ## Verification
 
@@ -72,29 +83,44 @@ their own reaction shots. Reduced motion holds a still expression. The
   a hold, early release, retries, caption timing and both drawing choices.
 - Lamp tests run at 30, 60 and 120 frames per second. A recorded signal
   only moves the mailboat when the player matches it on starboard.
-- The bridge tests check that the count reaches 86, Mara releases the
-  lever and Kit’s reply cannot animate her mouth. Seeking and reduced
-  motion are checked separately.
-- The Mac smoke test boards with a temporary completed profile and visits
-  Sol to load all three character sheets. First-time player observations
-  are still outstanding.
+- Scene tests check the count of 86, the switch and bow light, and whose
+  mouth moves during a reply. They cover seeking, reduced motion and
+  all five signal sequences with sound and flashes disabled.
+- The Mac smoke test enters Kit’s cockpit, boards with a temporary
+  completed profile and visits Sol to load all four character sheets.
 
-## Next cinematic pass
+The captions-only keyboard walkthrough led to four changes. The menu
+identifies Last Light as a replay, the lamp can be aimed before starting,
+early and off-target presses get immediate feedback, and the long flash
+shows when to keep holding. On Share, the second pass follows the actual
+port timing and preserves that recording through repeated misses.
 
-1. Watch first-time players attempt both lamp routes with captions alone.
-   Note where they first look for the timing cue and how they interpret
-   the second pass. Revisit the instructions if they need coaching.
-2. Stage Kit’s helmeted reactions in the cockpit. Start with the silence
-   before the answering light and the recorder playback. Keep the visor,
-   light direction and controls consistent between shots.
-3. Block Sol’s station and the shared bridge in Blackout. Match a hand on
-   the cabin power switch to the exterior bow light. Check every transition
-   at normal speed, on a backward seek and with motion reduced.
+## First-time player test
 
-## Playtest questions
+Human observations are still pending. Run each command separately from
+the project folder, alternating which route players see first.
 
-- Can a returning player find the ferry and finish both kinds of rescue
-  without reading this plan?
+```sh
+.venv/bin/python run.py --dawn-playtest destroy
+.venv/bin/python run.py --dawn-playtest share
+```
+
+For the Mac build, replace `.venv/bin/python run.py` with
+`"dist/Starfighter Echo.app/Contents/MacOS/Starfighter Echo"`.
+Each session starts at the title with default keys, story on, audio muted
+and one ending unlocked. Quit the game between routes. Normal exit removes
+the temporary profile. The launcher leaves the owner’s saves alone and
+creates no playtest report.
+
+Ask the player to board Marigold for her first morning run. Let them
+find the ferry and work out the controls unaided. Note the first cue
+they follow, the first miss, how they recover and any help they request.
+After both runs, ask what changed and why. Record the route order along
+with these observations.
+
+### Questions for the observer
+
+- Can players find the ferry and finish both rescues without help?
 - Can a player tell why the other lamp works differently after Share?
 - Do the passenger encounters make the rescue feel personal?
 - Where does a reaction need a longer hold, a closer shot or silence?
