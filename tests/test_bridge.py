@@ -11,6 +11,7 @@ from echo.cinema import Cinema
 from echo.controls import Settings
 from echo.graphics import GOLD, LINE, TEAL, Canvas, px
 from echo.story import BRIDGE_START, LINES, TIMES
+from echo.throttle import PAD
 
 pytestmark = pytest.mark.usefixtures("desktop")
 
@@ -57,7 +58,12 @@ def test_mara_checks_all_eighty_six_before_leaving_the_throttle() -> None:
             dots += int(c.screen.get_at(px(x, 351 + 29 * row))[:3] == TEAL)
     assert dots == 86
     assert c.screen.get_at(px(800, 337))[:3] == GOLD
+    # Her fingers cover the center of the bar until she releases it.
+    assert c.screen.get_at(px(915, 315))[:3] == PAD
+    draw(camera, "ask", 2, 0, 4.5)
+    assert c.screen.get_at(px(893, 177))[:3] == PAD
     draw(camera, "ask", 2, 4.5, 4.5)
+    assert c.screen.get_at(px(893, 177))[:3] != PAD
     assert c.screen.get_at(px(800, 337))[:3] != GOLD
 
 

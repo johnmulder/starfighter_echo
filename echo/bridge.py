@@ -10,6 +10,7 @@ from .cinema import Cinema, art, resized
 from .fleet import ease
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, Color, tint
 from .skies import sky
+from .throttle import draw_hand
 
 STEEL = (34, 52, 70)
 RIM = (103, 132, 153)
@@ -250,6 +251,7 @@ def _reverse(c: Canvas, u: float) -> None:
     for side in (-1, 1):
         c.box(x + side * 98 - 9, y - 55, 18, 60, GOLD)
         c.disc(x + side * 98, y - 27, 4, DARK)
+    draw_hand(c, x, y, u)
 
 
 def _seat(c: Canvas, u: float) -> None:
