@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 import pygame as pg
 
-from . import chair, challenges, compare, hangar
+from . import chair, challenges, compare, dawn, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
 from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, budget
@@ -97,6 +97,7 @@ class App:
         self.ui = Interface(self)
         self.running = True
         self.page = "title"
+        self.dawn = dawn.Dawn(self)
         self.page_time = 0.0
         self.idle = 0.0
         self.accumulator = 0.0
@@ -503,6 +504,7 @@ class App:
                 if returning
                 else "Launch sortie",
                 "Campaign",
+                *((dawn.TITLE,) if self.progress.endings else ()),
                 *(("Replay Split Gate",) if returning else ()),
                 "Flight Academy",
                 "Challenges",
@@ -515,7 +517,8 @@ class App:
                 "End playtest" if self.report else "Quit",
             )
         if self.page == "campaign":
-            return (*MISSION_NAMES, "Back")
+            epilogue = (dawn.TITLE,) if self.progress.endings else ()
+            return (*MISSION_NAMES, *epilogue, "Back")
         if self.page == "log":
             return ("Back",)
         if self.page == "choice":
@@ -587,6 +590,9 @@ class App:
     def advance(self, dt: float) -> None:
         if self.page == "story" and self.story.paused:
             return
+        if self.page == "dawn" and (self.dawn.paused or self.dawn.rearm):
+            self.dawn.advance(dt)
+            return
         transitioning = self.transitioning
         self.page_time += dt
         self.idle += dt
@@ -594,6 +600,8 @@ class App:
             self.tactics.advance(dt)
         elif self.page == "watch":
             self.chair.advance(dt)
+        elif self.page == "dawn":
+            self.dawn.advance(dt)
         elif transitioning and not self.transitioning:
             self.end_transition()
         elif self.page == "lost" and not transitioning:
@@ -669,6 +677,8 @@ class App:
                 self.goto("pause")
             elif self.page == "watch":
                 self.chair.pause()
+            elif self.page == "dawn":
+                self.dawn.pause()
             self.binding = False
         code = self.controls.event(e)
         if e.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN) and not self.binding:
@@ -747,6 +757,9 @@ class App:
                 break
 
     def handle(self, action: str) -> None:
+        if self.page == "dawn":
+            self.dawn.handle(action)
+            return
         if self.page in chair.PAGES and self.chair.handle(action):
             return
         if self.tactics:
@@ -780,6 +793,12 @@ class App:
         if self.page == "log" and action in ("left", "right", "focus"):
             self.captain_log = not self.captain_log
             self.audio.ui()
+            return
+        if (
+            self.page == "campaign"
+            and self.options()[self.selection] == dawn.TITLE
+            and action in ("left", "right")
+        ):
             return
         if self.page in ("campaign", "brief") and action in ("left", "right"):
             self.settings.difficulty = (
@@ -872,7 +891,10 @@ class App:
             self.selection = len(self.options()) - 1
 
     def activate(self, choice: str) -> None:
-        if self.page in chair.PAGES:
+        if choice == dawn.TITLE and self.page in ("title", "campaign") and self.progress.endings:
+            self.dawn = dawn.Dawn(self)
+            self.dawn.board()
+        elif self.page in chair.PAGES:
             self.chair.activate(choice)
         elif choice == chair.TITLE:
             self.chair.open()

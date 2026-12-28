@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from . import mara
+from . import dawn, daybreak, mara
 from .campaign import ASSISTS, DIFFICULTIES, ROUTES, best_file, budget
 from .cinema import art
 from .convoy import CONVOY
@@ -28,10 +28,16 @@ def difficulty(ui: "Interface", x: int, y: int) -> None:
 def campaign(ui: "Interface") -> None:
     a, c = ui.a, ui.c
     p = a.progress
+    epilogue = a.options()[a.selection] == dawn.TITLE
     i = a.selection if a.selection < len(ROUTES) else p.available
     m = ROUTES[i]
     # Keep undiscovered ships and wreckage out of locked mission previews.
-    if i <= p.available:
+    if epilogue:
+        daybreak.draw(c, "window", a.page_time, reduced=a.settings.reduced)
+        frame = pg.transform.smoothscale(
+            c.screen.subsurface(pg.Rect(px(0, 55), px(1280, 458))), px(680, 243)
+        )
+    elif i <= p.available:
         frame = ui.cinema.approach(i, a.page_time, 680, 243)
     else:
         a.scene.background(a.page_time, mission=i)
@@ -46,16 +52,30 @@ def campaign(ui: "Interface") -> None:
         total += "    +    KESTREL SAFE"
     c.mono(total, 1195, 95, TEAL, 15, "right", 2)
     c.line((78, 160), (1203, 160), LINE)
-    ui.menu(80, 218, 367, 61)
+    step = 53 if p.endings else 61
+    ui.menu(80, 218, 367, step)
     for j in range(len(ROUTES)):
         cleared = j < p.cleared or (j == CONVOY and p.rescue)
         color = TEAL if cleared else GOLD if j <= p.available else DIM
-        c.diamond(56, 218 + j * 61, 6, color, 2 if j > p.available else 0)
+        c.diamond(56, 218 + j * step, 6, color, 2 if j > p.available else 0)
         if j < 4:
-            c.line((56, 229 + j * 61), (56, 268 + j * 61), color if j < p.cleared else LINE, 2)
+            c.line(
+                (56, 229 + j * step),
+                (56, 207 + (j + 1) * step),
+                color if j < p.cleared else LINE,
+                2,
+            )
     c.img(frame, 859, 315)
     c.box(519, 193, 680, 243, LINE, 1)
     c.stripes(536, 214, ORANGE, h=9)
+    if epilogue:
+        c.mono("EPILOGUE   /   NOW BOARDING", 562, 214, WHITE, 13, tracking=2)
+        c.text("Three months later. Your sister saved you a window seat.", 519, 469, 20)
+        mode = "SHARED DRIVE" if p.endings[-1] == "keep" else "MANUAL BEAM"
+        c.mono("MARIGOLD   /   " + mode, 519, 508, TEAL, 14)
+        c.key(ui.key("fire"), 519, 556, "Board the ferry")
+        ui.footer(True)
+        return
     cleared = i < p.cleared or (i == CONVOY and p.rescue)
     status = "CLEARED" if cleared else "AVAILABLE" if i <= p.available else "LOCKED"
     number = "FLASHBACK" if i == CONVOY else f"0{i + 1}"
