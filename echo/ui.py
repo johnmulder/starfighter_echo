@@ -314,7 +314,7 @@ class Interface:
         c.mono(role, 343, 565, DIM, 14, tracking=1)
         # Let the wing light answer first. The pattern stays legible with flashes or sound off.
         if (
-            (clip in ("home", "burn") and story.beat == 3)
+            (clip in ("home", "burn", "docking") and story.beat == 3)
             or (clip == "intro" and story.beat == 0)
             or (clip == "blackout" and 2 <= story.beat < 4)
         ):
