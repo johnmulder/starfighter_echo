@@ -286,6 +286,7 @@ class Interface:
             deaths=story.deaths,
             rewinds=story.rewinds,
             sample=a.audio.voices.get(story.spoken) if story.spoken else None,
+            times=None if story.lead else story.times,
         )
         if not a.settings.reduced and story.duration - story.elapsed < 0.48:
             c.shade(round(255 * (1 - (story.duration - story.elapsed) / 0.48)))

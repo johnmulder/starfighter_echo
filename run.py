@@ -55,6 +55,9 @@ def main(profile: Path, smoke: bool = False) -> None:
             if frame == 6:
                 if game.page != "story" or game.story.clip != "intro":
                     raise RuntimeError("Opening scene failed")
+                # Load the cockpit sheet through the real scene and skip controls.
+                game.story.elapsed = game.story.times[-2]
+                game.draw()
                 pg.event.post(pg.event.Event(pg.KEYDOWN, key=game.settings.keys[7]))
                 pg.event.post(pg.event.Event(pg.KEYUP, key=game.settings.keys[7]))
             if frame == 36:

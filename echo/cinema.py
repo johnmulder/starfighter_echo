@@ -7,7 +7,7 @@ from random import Random
 
 import pygame as pg
 
-from . import fleet
+from . import cockpit, fleet
 from .controls import Settings
 from .convoy import CONVOY
 from .escort_art import backdrop, kestrel
@@ -301,7 +301,7 @@ class Cinema:
         if t < 0.5 and self.settings.flashes:
             c.shade(int(15 * self.settings.flashes * (1 - 2 * t)), WHITE)
 
-    def intro(self, t: float) -> None:
+    def intro(self, t: float, sample: pg.mixer.Sound | None) -> None:
         _, memory, warning, _, promise, _ = TIMES["intro"]
         if t < warning:
             self.background(t)
@@ -336,6 +336,10 @@ class Cinema:
             # Hold on Kit for his answer, then accelerate on the score cue.
             u = (t - promise) * 4.05 / (TIMES["intro"][-1] - promise)
             self.background(u * 1.7, speed=6)
+            if u < 2.1:
+                self.ferry(962 + u * 29, 258 - u * 12, 0.54, t)
+                cockpit.pilot(self, "intro", t, t - promise, sample)
+                return
             boost = max(u - 2.1, 0) ** 2
             self.dart(
                 356 + 92 * u + 210 * boost,
@@ -346,14 +350,16 @@ class Cinema:
                 power=1 + boost * 0.54,
             )
 
-    def echo(self, t: float, tracks: tuple[Track, ...], side: str | None) -> None:
+    def echo(
+        self, t: float, tracks: tuple[Track, ...], side: str | None, sample: pg.mixer.Sound | None
+    ) -> None:
         c = self.c
         _, split, _, plan, reply, _, _ = TIMES["echo"]
         if t < 0:
             # Hold on the returning pilot before the explanation.
             u = t + PROLOGUE
             self.background(u)
-            self.dart(500 + 55 * u, 340 - 14 * u, 1.04, 4, u, power=0.48)
+            cockpit.pilot(self, "echo", t, u, sample)
             self.ripple(1 - u / PROLOGUE)
         elif t < split:
             u = t if t < 2.35 else 2.35 * (split - t) / (split - 2.35)
@@ -494,6 +500,9 @@ class Cinema:
             u = t - wreck
             self.background(u * 0.65)
             self.wreckage(u)
+            if 12.98 <= t < SIGNALS["home"][0][0]:
+                cockpit.pilot(self, "home", t, u, None)
+                return
             zoom = ease((u - 0.4) / 5.5)
             x, y = 287 + 58 * u, 361 - 10 * u
             scale = 0.27 + 0.7 * zoom
@@ -515,8 +524,9 @@ class Cinema:
         deaths: int = 0,
         rewinds: int = 0,
         sample: pg.mixer.Sound | None = None,
+        times: tuple[float, ...] | None = None,
     ) -> None:
-        times = TIMES[clip]
+        times = times or TIMES[clip]
         if clip in BRIDGE_START and elapsed >= times[BRIDGE_START[clip]]:
             from . import bridge
 
@@ -535,19 +545,15 @@ class Cinema:
             from .films import draw_film
 
             if self.settings.reduced:
-                elapsed = film_stills[clip][bisect_right(TIMES[clip], elapsed) - 1]
-            draw_film(self, clip, elapsed, tracks, deaths, rewinds)
+                elapsed = film_stills[clip][bisect_right(times, elapsed) - 1]
+            draw_film(self, clip, elapsed, tracks, deaths, rewinds, sample)
             return
         t = elapsed
         if self.settings.reduced:
-            t = (
-                -PROLOGUE / 2
-                if elapsed < 0
-                else STILLS[clip][bisect_right(TIMES[clip], elapsed) - 1]
-            )
+            t = -PROLOGUE / 2 if elapsed < 0 else STILLS[clip][bisect_right(times, elapsed) - 1]
         if clip == "intro":
-            self.intro(t)
+            self.intro(t, sample)
         elif clip == "echo":
-            self.echo(t, tracks, side)
+            self.echo(t, tracks, side, sample)
         else:
             self.home(t, tracks)

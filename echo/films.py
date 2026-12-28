@@ -5,6 +5,7 @@ from math import cos, pi, sin, tau
 
 import pygame as pg
 
+from . import cockpit
 from .cinema import Cinema, art, resized
 from .escort_art import MINT, backdrop, kestrel
 from .fleet import armor, ease, hull
@@ -45,7 +46,7 @@ STILLS = {
     "docking": (1.5, 6.9, 9.4, 13.8),
     "blackout": (2.4, 5.9, 11.6, 12.8),
     "graveyard": (2.5, 5.8, 10.7, 14.9),
-    "recorder": (3.3, 6.7, 10.8),
+    "recorder": (2.8, 6.7, 10.8),
     "fracture": (2.1, 5.9, 10.8, 13.8),
     "nine": (2.9, 6.7, 10.1),
     "lastlight": (2.8, 6.7, 10.2, 13.1),
@@ -288,7 +289,9 @@ def _endpoint(tr: Track) -> str:
     return "END OF TRACK"
 
 
-def _recovered(camera: Cinema, t: float, tracks: tuple[Track, ...]) -> None:
+def _recovered(
+    camera: Cinema, t: float, tracks: tuple[Track, ...], sample: pg.mixer.Sound | None
+) -> None:
     c = camera.c
     camera.wreckage(t)
     _scope(c)
@@ -306,6 +309,10 @@ def _recovered(camera: Cinema, t: float, tracks: tuple[Track, ...]) -> None:
         c.mono(f"X {p.x:06.1f}    Y {p.y:06.1f}", 712, 459, DIM, 16, "right")
     else:
         c.mono("E–07   /   FLIGHT RECORDER", *endpoint, TEAL, 15, "center")
+    # Cut away before Mara's earliest possible reply on older recordings.
+    if t < 2.96:
+        cockpit.playback(camera, t, sample)
+        return
     # The recorder is still transmitting. The shape behind the interference resolves
     # into a hostile fighter and locks its reticle on the very same coordinates.
     steal = ease((t - breach) / (reveal - breach))
@@ -360,18 +367,24 @@ def _hunter() -> pg.Surface:
     return c.screen
 
 
-def _fracture(camera: Cinema, t: float) -> None:
+def _fracture(camera: Cinema, t: float, sample: pg.mixer.Sound | None) -> None:
     c = camera.c
     if t < TIMES["fracture"][2]:
         # The hunter siphons a charge, pulling light out of both annuli.
         f = ease((t - 2.0) / 4.3)
+        charge = 1 - 0.72 * f
         dx, dy = 387 + 45 * sin(t * 0.7), 294 + 18 * cos(t * 0.8)
         hx, hy = 1000 - 86 * f, 268 + 38 * sin(t)
+        # Catch the Hunter in the canopy as Kit realizes how few tries remain.
+        if TIMES["fracture"][1] <= t < 4.03:
+            c.img(pg.transform.rotozoom(_hunter(), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
+            cockpit.pilot(camera, "fracture", t, t - TIMES["fracture"][1], sample, charge=charge)
+            return
         _trail(c, (dx, dy), (hx, hy), -85, ORANGE, 2 * t)
         _trail(c, (dx, dy), (hx, hy), 85, GOLD, 2 * t)
         _drive(c, dx, dy, t, 105 - 38 * f)
         c.arc(dx, dy, 132, 0, 1, DARK, 10)
-        c.arc(dx, dy, 132, 0, 1 - 0.72 * f, TEAL, 6)
+        c.arc(dx, dy, 132, 0, charge, TEAL, 6)
         c.img(pg.transform.rotozoom(_hunter(), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
         c.glow(hx, hy, 137, tint(ORANGE, 0.7 * f))
         c.mono("ECHO DRIVE   /   CHARGE DRAIN", dx, 470, TEAL, 16, "center")
@@ -437,6 +450,9 @@ def _lastlight(camera: Cinema, t: float) -> None:
         c.disc(x, y, r * 0.49, ORANGE)
         c.disc(x, y, r * 0.4, GOLD)
         c.disc(x, y, r * 0.32, WHITE)
+        if t < 1.63:
+            cockpit.pilot(camera, "lastlight", t, t, None)
+            return
         c.mono("SOURCE   /   THE BEACON", 67, 112, GOLD, 16, tracking=2)
         if t < TIMES["lastlight"][1]:
             for slot in (2, 1, 0):
@@ -607,7 +623,7 @@ def _keep(camera: Cinema, t: float, tracks: tuple[Track, ...], deaths: int, rewi
     camera.ferry(fx, fy, 0.64, t)
 
 
-def _crossing(camera: Cinema, t: float) -> None:
+def _crossing(camera: Cinema, t: float, sample: pg.mixer.Sound | None) -> None:
     """Cut from the siblings at dawn to Kestrel breaking free in the wrecks."""
     c = camera.c
     _, close, flashback, run, _ = TIMES["convoy"]
@@ -618,7 +634,8 @@ def _crossing(camera: Cinema, t: float) -> None:
             camera.dart(130 + 182 * t, 484 - 45 * t, 0.64, 6 - 4 * ease(t / close), t)
         else:
             u = t - close
-            camera.dart(303 + 102 * u, 369 - 27 * u, 1.32, 2 + 4 * ease(u / 4), t, power=0.6)
+            camera.ferry(859 + 28 * u, 239 + 6 * u, 0.67 - 0.03 * u, t)
+            cockpit.pilot(camera, "convoy", t, u, sample)
             c.shade(round(245 * ease((t - flashback + 0.6) / 0.6)))
         return
     c.screen.blit(backdrop(), (0, 0))
@@ -726,11 +743,31 @@ def _docking(camera: Cinema, t: float, tracks: tuple[Track, ...]) -> None:
 
 
 def draw_film(
-    camera: Cinema, clip: str, t: float, tracks: tuple[Track, ...], deaths: int, rewinds: int
+    camera: Cinema,
+    clip: str,
+    t: float,
+    tracks: tuple[Track, ...],
+    deaths: int,
+    rewinds: int,
+    sample: pg.mixer.Sound | None = None,
 ) -> None:
     if clip == "convoy":
-        _crossing(camera, t)
+        _crossing(camera, t, sample)
         return
+    if clip in ("burn", "keep", "docking"):
+        line = 2 if clip == "burn" else 3
+        start = TIMES[clip][line]
+        end = {"burn": TIMES["burn"][3], "keep": 14.0, "docking": SIGNALS["docking"][0][0]}[clip]
+        if start <= t < end:
+            u = t - start
+            if clip == "keep":
+                sky(camera.c, 1, u + 4)
+                _trail(camera.c, (480, 356), (928, 255), 75, GOLD, u)
+            else:
+                camera.background(u, True)
+            camera.ferry(923 + 21 * u, 250 - 8 * u, 0.6, t)
+            cockpit.pilot(camera, clip, t, u, sample)
+            return
     if clip == "docking":
         _docking(camera, t, tracks)
         return
@@ -738,7 +775,18 @@ def draw_film(
     if (clip != "burn" or t < TIMES["burn"][2]) and (clip != "keep" or t < TIMES["keep"][3]):
         sky(camera.c, mission.get(clip, 4), 0 if camera.settings.reduced else t)
     if clip == "recorder":
-        _recovered(camera, t, tracks)
+        _recovered(camera, t, tracks, sample)
+    elif clip == "fracture":
+        _fracture(camera, t, sample)
+    elif clip == "graveyard" and TIMES[clip][2] <= t < 9.64:
+        u = t - TIMES[clip][2]
+        camera.wreckage(u)
+        camera.c.img(pg.transform.rotozoom(_wreck(), -22 + u * 2, 1.3), 974 - 17 * u, 273)
+        cockpit.pilot(camera, clip, t, u, sample)
+    elif clip == "nine" and TIMES[clip][2] <= t < 9.12:
+        u = t - TIMES[clip][2]
+        camera.ferry(958 - 34 * u, 253 + 6 * u, 0.64, t)
+        cockpit.pilot(camera, clip, t, u, sample)
     elif clip == "burn":
         _burn(camera, t, tracks, deaths, rewinds)
     elif clip == "keep":
@@ -747,7 +795,6 @@ def draw_film(
         render = {
             "blackout": _blackout,
             "graveyard": _graveyard,
-            "fracture": _fracture,
             "nine": _nine,
             "lastlight": _lastlight,
         }
