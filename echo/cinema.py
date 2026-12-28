@@ -514,6 +514,7 @@ class Cinema:
         *,
         deaths: int = 0,
         rewinds: int = 0,
+        sample: pg.mixer.Sound | None = None,
     ) -> None:
         times = TIMES[clip]
         if clip in BRIDGE_START and elapsed >= times[BRIDGE_START[clip]]:
@@ -521,7 +522,12 @@ class Cinema:
 
             i = min(len(times) - 2, bisect_right(times, elapsed) - 1)
             bridge.draw(
-                self, clip, i - BRIDGE_START[clip], elapsed - times[i], times[i + 1] - times[i]
+                self,
+                clip,
+                i - BRIDGE_START[clip],
+                elapsed - times[i],
+                times[i + 1] - times[i],
+                sample=sample,
             )
             return
         if clip not in STILLS:

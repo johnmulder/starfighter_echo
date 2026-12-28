@@ -5,35 +5,55 @@ from math import cos, pi, sin
 
 import pygame as pg
 
+from .acting import REST, SMILE, WORRIED, actor
 from .cinema import Cinema, art, resized
 from .fleet import ease
-from .graphics import ASSETS, DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, Color, px, tint
+from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, Color, tint
 from .skies import sky
 
 STEEL = (34, 52, 70)
 RIM = (103, 132, 153)
 
 
-@lru_cache(maxsize=2)
-def _captain(close: bool) -> pg.Surface:
-    """Keep the camera on her eyes, with space for the rim of the forward glass."""
-    size = 1032 if close else 602
-    source = pg.image.load(ASSETS / "story" / "mara.png").convert()
-    face = pg.transform.smoothscale(source, px(size, size))
-    frame = pg.Surface(px(650, 460), pg.SRCALPHA)
-    frame.blit(face, px(321 - size * (0.61 if close else 0.53), 175 - size * 0.374))
-    pg.draw.polygon(frame, (0, 0, 0, 0), [px(615, 0), px(650, 0), px(650, 460), px(510, 460)])
-    return frame
+def _headset(c: Canvas, x: float, y: float, size: int, lift: float) -> None:
+    """Pivot Mara's mic around the earpiece in sync with the mute indicator."""
+    r = 0.042 * size
+    c.line((x - r, y - 2.4 * r), (x, y), DARK, 0.53 * r)
+    c.line((x - r, y - 2.4 * r), (x, y), RIM, 0.12 * r)
+    for radius, color in ((1.19, DARK), (1, RIM), (0.9, STEEL), (0.69, DARK)):
+        c.disc(x, y, r * radius, color)
+    angle = 0.6 - 2.1 * lift
+    tx, ty = x + 4.5 * r * cos(angle), y + 4.5 * r * sin(angle)
+    c.line((x, y), (tx, ty), DARK, r * 0.27)
+    c.line((x, y), (tx, ty), RIM, r * 0.065)
+    c.line((tx - 0.68 * r * cos(angle), ty - 0.68 * r * sin(angle)), (tx, ty), DARK, r * 0.45)
+    c.disc(tx, ty, r * 0.23, DARK)
+    led = GOLD if lift else TEAL
+    c.disc(x, y, r * 0.26, led)
+    c.glow(x, y, round(r), tint(led, 0.35))
 
 
-def _portrait(c: Canvas, t: float, close: bool = False) -> None:
-    # Light reflected from passing instruments.
-    c.screen.blit(_captain(close), px(0, 64))
+def _mute(u: float) -> float:
+    # Finish calling Sol before raising the boom. Her breath stays on our side.
+    return ease((u - 0.08) / 0.37)
+
+
+def _portrait(
+    camera: Cinema, clip: str, u: float, elapsed: float, sample: pg.mixer.Sound | None
+) -> None:
+    c = camera.c
+    close = clip in ("nine", "ask")
+    size = 858 if close else 598
+    x = (253 if close else 291) + 16 * u
+    y = -98 if close else 31
+    mood = WORRIED if close else REST if clip == "keep" else SMILE
+    c.glow(404, 212, 321, (57, 34, 13))
+    actor(c, "MARA", x, y, size, elapsed, sample=sample, rest=mood, reduced=camera.settings.reduced)
+    lift = _mute(u) if clip == "nine" else 0.0
+    _headset(c, x - 0.2 * size, y + 0.414 * size, size, lift)
+    t = 4 * u
     c.glow(100 + 94 * sin(t / 2), 410, 233, (11, 29, 41))
     c.glow(501 + 45 * sin(t), 260, 198, (40, 17, 3))
-    c.line((615, 64), (510, 523), DARK, 24)
-    c.line((607, 64), (502, 523), GOLD, 2)
-    c.line((622, 64), (517, 523), LINE, 4)
 
 
 def _glass(c: Canvas, u: float) -> None:
@@ -67,9 +87,9 @@ def _wave(c: Canvas, x: float, y: float, color: Color, t: float, level: float) -
         c.box(x + j * 6, y - h, 3, h * 2 + 2, color)
 
 
-def _channel(c: Canvas, clip: str, beat: int, t: float, u: float) -> None:
+def _channel(c: Canvas, clip: str, t: float, u: float) -> None:
     if clip == "nine":
-        level = 1 - ease(u * 3)
+        level = 1 - _mute(u)
         c.shade(91)
         c.glow(923, 262, 224, (78, 41, 34))
         # A pivot on the left earpiece shows the boom folding back.
@@ -83,7 +103,8 @@ def _channel(c: Canvas, clip: str, beat: int, t: float, u: float) -> None:
         c.disc(x, y, 11, GOLD)
         c.disc(x, y, 7, DARK)
         c.shade(185, DARK, 741, 342, 364, 111)
-        c.mono("MIC   /   MUTED", 923, 374, GOLD, 17, "center", 3)
+        state = "MUTED" if level < 0.5 else "LIVE"
+        c.mono(f"MIC   /   {state}", 923, 374, GOLD, 17, "center", 3)
         _wave(c, 923, 410, GOLD, t, level)
     elif clip == "home":
         x = 711 + 380 * u
@@ -123,7 +144,6 @@ def _channel(c: Canvas, clip: str, beat: int, t: float, u: float) -> None:
         _wave(c, 904, 426, GOLD, t, 0.62)
         if paired:
             _wave(c, 904, 441, TEAL, t + 2, 0.46)
-    _portrait(c, t, clip == "nine" or (clip == "ask" and beat == 4))
 
 
 def _power(c: Canvas, camera: Cinema, t: float, u: float, manual: bool) -> None:
@@ -273,7 +293,14 @@ def _seat(c: Canvas, u: float) -> None:
     c.glow(x + 178, 265, 253, (95, 38, 9))
 
 
-def draw(camera: Cinema, clip: str, beat: int, elapsed: float, duration: float) -> None:
+def draw(
+    camera: Cinema,
+    clip: str,
+    beat: int,
+    elapsed: float,
+    duration: float,
+    sample: pg.mixer.Sound | None = None,
+) -> None:
     """Render a single bridge beat, also when entered by a skip or a backward seek."""
     c = camera.c
     u = 0.69 if camera.settings.reduced else ease(elapsed / duration)
@@ -297,7 +324,8 @@ def draw(camera: Cinema, clip: str, beat: int, elapsed: float, duration: float) 
     elif clip == "recorder":
         _evidence(c, u, not beat)
         if beat:
-            _channel(c, clip, beat, t, u)
+            _channel(c, clip, t, u)
+            _portrait(camera, clip, u, elapsed, sample)
     elif clip == "nine" and beat:
         camera.dart(333 + 266 * u, 236 + 41 * u, 0.69, 2 + 4 * u, t)
         _glass(c, u)
@@ -310,12 +338,17 @@ def draw(camera: Cinema, clip: str, beat: int, elapsed: float, duration: float) 
     elif clip == "ask" and beat == 0:
         camera.dart(462 + u * 238, 268 + u * 30, 1.24 - u * 0.28, 1 + 5 * u, t)
         _glass(c, u)
-    elif clip == "ask" and beat == 3:
+    elif clip == "ask" and beat == 3 and (camera.settings.reduced or elapsed < 1.5):
         camera.dart(678 + u * 100, 278, 2.1 - 0.38 * u, 2 - 3 * u, t)
     elif (clip == "home" and beat) or (clip == "ask" and beat == 5):
         camera.ferry(812 + 130 * u, 256 - 24 * u, 0.83, t)
         camera.dart(255 + 269 * u, 375 - 37 * u, 0.66, 3 + 3 * sin(pi * u), t)
     else:
+        if clip == "ask" and beat == 3:
+            # Cut to Mara for the end of Kit's reply. Stay on her through “No.”
+            sample = None
+            u = 0.0
         if clip in ("burn", "keep", "ask"):
             camera.dart(799 + 184 * u, 246 - 27 * u, 0.65, 4 + 3 * sin(pi * u), t)
-        _channel(c, clip, beat, t, u)
+        _channel(c, clip, t, u)
+        _portrait(camera, clip, u, elapsed, sample)

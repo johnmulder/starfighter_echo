@@ -1,13 +1,16 @@
 """Verify the animated bridge inserts without relying on a specific system font renderer."""
 
+from pathlib import Path
+
 import pygame as pg
 import pytest
 
+from echo.app import App
 from echo.bridge import draw
 from echo.cinema import Cinema
 from echo.controls import Settings
 from echo.graphics import GOLD, LINE, TEAL, Canvas, px
-from echo.story import BRIDGE_START, LINES
+from echo.story import BRIDGE_START, LINES, TIMES
 
 pytestmark = pytest.mark.usefixtures("desktop")
 
@@ -56,3 +59,29 @@ def test_mara_checks_all_eighty_six_before_leaving_the_throttle() -> None:
     assert c.screen.get_at(px(800, 337))[:3] == GOLD
     draw(camera, "ask", 2, 4.5, 4.5)
     assert c.screen.get_at(px(800, 337))[:3] != GOLD
+
+
+def test_muted_gallery_uses_line_time_for_speech_and_ignores_kits_voice(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.settings.voice = 0
+    a.mix()
+    a.start_story("ask", "chapters")
+
+    def face(beat: int, t: float) -> bytes:
+        a.story.elapsed = TIMES["ask"][beat] + t
+        cheek = a.draw().subsurface(pg.Rect(px(196, 290), px(233, 130)))
+        return pg.image.tobytes(cheek, "RGB")
+
+    spoken = face(4, 0.2)
+    reply = face(3, 1.65)
+    voice = a.audio.voices.pop(a.story.line)
+    assert face(3, 1.65) == reply
+    a.audio.voices[a.story.line] = voice
+    assert face(4, 0.2) == spoken
+    line = a.story.line
+    voice = a.audio.voices.pop(line)
+    assert face(4, 0.2) != spoken
+    a.settings.reduced = True
+    still = face(4, 0.2)
+    a.audio.voices[line] = voice
+    assert face(4, 0.2) == still == face(4, 3.9)
