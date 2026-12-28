@@ -147,44 +147,104 @@ def _channel(c: Canvas, clip: str, t: float, u: float) -> None:
             _wave(c, 904, 441, TEAL, t + 2, 0.46)
 
 
-def _power(c: Canvas, camera: Cinema, t: float, u: float, manual: bool) -> None:
-    """Cabin load falls as the bow circuit comes online, then the switch closes."""
-    # The hull falls into shadow as the bow lights up. The exhaust stays bright.
-    x, y, scale = (
-        (395 + 85 * u, 396 - 40 * u, 1.67) if manual else (669 + 120 * u, 340 - 29 * u, 1.24)
-    )
-    charge = 1.0 if manual else ease((u - 0.12) * 1.5)
-    camera.ferry(x, y, scale, t)
-    shadow = resized(art("ferry"), scale / 2)
-    shadow.fill((25, 46, 70), special_flags=pg.BLEND_RGB_MULT)
-    shadow.set_alpha(round(199 * charge))
-    c.img(shadow, x, y)
-    bx, by = x + 272 * scale, y - 84 * scale
-    if manual:
-        c.shade(212, DARK, 138, 163, 350, 164)
-        c.mono("BOW    /    MANUAL", 170, 193, GOLD, 16)
-        c.line((158, 217), (465, 217), LINE)
-        depth = 16 * ease((u - 0.18) * 3)
-        c.box(167, 246, 143, 63, LINE)
-        c.box(172, 249 + depth, 133, 41, ORANGE)
-        c.box(172, 249 + depth, 133, 4, GOLD)
+def _transfer(c: Canvas, charge: float, grip: float, flashes: bool) -> None:
+    """Keep Sol’s transfer lever and the load meter locked across the cut."""
+    c.poly([(33, 64), (465, 64), (495, 91), (534, 523), (0, 523)], STEEL)
+    c.poly([(49, 64), (453, 64), (480, 94), (514, 523), (13, 523)], DARK)
+    c.mono("MARIGOLD    /    ENGINEERING", 91, 88, DIM, 13, tracking=3)
+    c.line((88, 107), (453, 107), LINE)
+    c.line((88, 210), (453, 210), LINE)
+    powered = round(20 * charge)
+    for n, (name, col, load) in enumerate((("CABIN", TEAL, 20 - powered), ("BOW", GOLD, powered))):
+        yy = 137 + 42 * n
+        c.mono(name, 95, yy, col, 17, tracking=3)
+        for i in range(20):
+            c.box(201 + 12 * i, yy - 9, 9, 18, col if i < load else LINE)
+    for x in (272, 319):
+        c.box(x, 254, 18, 222, STEEL)
+        c.box(x, 254, 2, 222, RIM)
+    if charge == 1:
+        c.mono("LAMP   /   MANUAL", 95, 232, GOLD, 15)
         for i in range(3):
-            c.box(336 + 31 * i, 275, 17 if i < 2 else 51, 9, GOLD)
-        c.line((488, 193), (bx - 110, 193), GOLD)
-        c.line((bx - 110, 193), (bx, by), GOLD)
-        c.glow(bx, by, 146, tint((227, 138, 36), depth / 16))
-        c.glow(bx, by, 31, WHITE)
+            c.box(327 + 31 * i, 228, 17 if i < 2 else 51, 8, GOLD)
+    for i in range(13):
+        c.box(172, 288 + 12 * i, 28 if i % 3 == 0 else 15, 3, LINE)
+    y = 315 + 144 * charge
+    for h, label, color in ((288, "CABIN", TEAL), (432, "BOW", GOLD)):
+        active = abs(y - 27 - h) < 5
+        c.mono(label, 86, h, color if active else DIM, 17)
+        if active:
+            c.stripes(87, h + 23, color, h=8)
+    c.box(196, y - 38, 233, 62, (1, 4, 9))
+    for k, shade in enumerate((RIM, LINE, STEEL, LINE)):
+        c.box(192, y - 55 + 14 * k, 224, 14, shade)
+    for x in (206, 402):
+        c.box(x - 9, y - 55, 18, 55, GOLD if powered else TEAL)
+        c.disc(x, y - 27, 4, DARK)
+    if grip < 1:
+        draw_hand(c, 304, y + 192 * ease((grip - 0.79) / 0.21), grip, engineer=True)
+    if flashes:
+        c.glow(304, y, 123, tint((49, 29, 7), charge))
+
+
+def _power(
+    camera: Cinema, elapsed: float, duration: float, reply: bool, sample: pg.mixer.Sound | None
+) -> None:
+    """Mara calls the transfer, Sol throws the switch, then answers her captain."""
+    c = camera.c
+    still = camera.settings.reduced
+    # Cut in the pause between “lights” and “give me”. Hold the grip through the load change.
+    u = 0.72 if still else elapsed / duration
+    charge = 1.0 if reply else ease((u - 0.52) / 0.27)
+    grip = 1.0 if reply else 1 - ease((u - 0.32) / 0.2) + ease((u - 0.79) / 0.21)
+    light = bool(camera.settings.flashes)
+    if not reply and u >= 0.39:
+        # The windows darken while the drive exhaust stays bright.
+        x, y, scale = 782 + 29 * u, 357 - 39 * u, 1.22
+        camera.ferry(x, y, scale, u * 4)
+        shadow = resized(art("ferry"), scale / 2)
+        shadow.fill((25, 46, 70), special_flags=pg.BLEND_RGB_MULT)
+        shadow.set_alpha(round(218 * charge))
+        c.img(shadow, x, y)
+        bx, by = x + 272 * scale, y - 84 * scale
+        if light:
+            c.glow(bx, by, 176, tint((247, 159, 48), charge))
+            c.glow(bx, by, 41, tint(WHITE, charge))
+        c.disc(bx, by, 3 + 5 * charge, WHITE if charge else GOLD)
     else:
-        c.shade(211, DARK, 84, 102, 393, 113)
-        for n, (name, col, load) in enumerate((("CABIN", TEAL, 1 - charge), ("BOW", GOLD, charge))):
-            yy = 137 + 42 * n
-            c.mono(name, 110, yy, col, 17, tracking=3)
-            for i in range(20):
-                c.box(201 + 12 * i, yy - 9, 9, 18, col if i < round(load * 20) else LINE)
-        c.glow(bx, by, 165, tint((244, 146, 42), charge))
-        c.disc(bx, by, 4, WHITE)
-        c.line((477, 180), (bx - 106, 180), GOLD)
-        c.line((bx - 106, 180), (bx, by), GOLD)
+        _glass(c, u)
+        x = 683 - 21 * u
+        actor(
+            c,
+            "MARA",
+            x,
+            107,
+            440,
+            elapsed,
+            rest=REST if reply else WORRIED,
+            sample=None if reply else sample,
+            reduced=still,
+        )
+        _headset(c, x - 88, 289, 440, 0)
+        # Sol looks down at her hand before cutting power. Hold her smile after the warning.
+        actor(
+            c,
+            "SOL",
+            1042 - 10 * u,
+            60,
+            526,
+            elapsed,
+            rest=SMILE if reply else WORRIED,
+            sample=sample if reply else None,
+            reduced=still,
+        )
+        c.poly([(416, 487), (863, 472), (1280, 496), (1280, 523), (416, 523)], STEEL)
+        for i in range(32):
+            c.box(560 + 15 * i, 498, 9, 8, LINE if i % 4 else GOLD if reply else TEAL)
+        if light:
+            c.glow(656, 443, 254, (56, 32, 8) if reply else (4, 37, 44))
+            c.glow(966, 431, 207, (49, 26, 6) if reply else (8, 44, 55))
+    _transfer(c, charge, grip, light)
 
 
 @lru_cache(maxsize=2)
@@ -322,7 +382,7 @@ def draw(
     ]
     sky(c, mission, t)
     if clip == "blackout":
-        _power(c, camera, t, u, bool(beat))
+        _power(camera, elapsed, duration, bool(beat), sample)
     elif clip == "recorder":
         _evidence(c, u, not beat)
         if beat:

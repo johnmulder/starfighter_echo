@@ -1,4 +1,4 @@
-"""Mara's hand on Marigold's reverse lever."""
+"""Mara's and Sol's work gloves on Marigold's controls."""
 
 from .fleet import ease
 from .graphics import DARK, GOLD, LINE, Canvas, Color, Point
@@ -6,9 +6,11 @@ from .graphics import DARK, GOLD, LINE, Canvas, Color, Point
 LEATHER = (38, 49, 64)
 PAD = (69, 86, 104)
 RIM = (141, 164, 175)
+MARA_SLEEVE = ((145, 54, 28), (214, 80, 28), (255, 139, 55), (121, 50, 32), (249, 153, 60))
+SOL_SLEEVE = ((17, 55, 66), (31, 93, 105), (69, 141, 145), (16, 45, 55), (99, 188, 187))
 
 
-def draw_hand(c: Canvas, x: float, y: float, u: float) -> None:
+def draw_hand(c: Canvas, x: float, y: float, u: float, *, engineer: bool = False) -> None:
     """Follow the interlock, ease the thumb off first, then draw the hand back."""
     tense = ease((u - 0.33) / 0.17) * (1 - ease((u - 0.53) / 0.12))
     release = ease((u - 0.67) / 0.2)
@@ -20,12 +22,13 @@ def draw_hand(c: Canvas, x: float, y: float, u: float) -> None:
         c.poly([(x + a, y + b) for a, b in points], color)
 
     # Flared pressure sleeve and rubber seal.
+    shadow, mid, light, fold, rim = SOL_SLEEVE if engineer else MARA_SLEEVE
     plate(DARK, (101, 132), (166, 20), (520, 222), (425, 423))
-    plate((145, 54, 28), (120, 136), (179, 39), (520, 242), (416, 398))
-    plate((214, 80, 28), (136, 121), (178, 39), (520, 242), (492, 305))
-    plate((255, 139, 55), (179, 39), (342, 135), (256, 114), (162, 77))
-    plate((121, 50, 32), (191, 181), (217, 110), (207, 167), (278, 135))
-    plate((249, 153, 60), (238, 90), (255, 99), (240, 132), (207, 167))
+    plate(shadow, (120, 136), (179, 39), (520, 242), (416, 398))
+    plate(mid, (136, 121), (178, 39), (520, 242), (492, 305))
+    plate(light, (179, 39), (342, 135), (256, 114), (162, 77))
+    plate(fold, (191, 181), (217, 110), (207, 167), (278, 135))
+    plate(rim, (238, 90), (255, 99), (240, 132), (207, 167))
     plate(LEATHER, (105, 125), (166, 27), (204, 53), (142, 151))
     plate(GOLD, (137, 142), (197, 49), (202, 52), (143, 146))
     plate(DARK, (127, 87), (153, 44), (187, 64), (160, 108))
