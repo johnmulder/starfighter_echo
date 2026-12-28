@@ -7,6 +7,7 @@ import pygame as pg
 import pytest
 
 from echo.app import App
+from echo.campaign import Progress
 from echo.cinema import Cinema
 from echo.controls import Settings
 from echo.dialogue import SCRIPT
@@ -104,6 +105,24 @@ def test_older_recorder_uses_its_own_earlier_cut_for_reduced_motion(tmp_path: Pa
     assert a.story.line[0] == "MARA" and mara != kit
     a.advance(2)
     assert frame(a.draw()) == mara
+
+
+def test_every_gallery_preview_stays_on_one_frame_with_reduced_motion(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.progress = Progress(cleared=5, answered=True, endings=["burn", "keep"], rescue="keep")
+    a.goto("chapters")
+    area = pg.Rect(px(503, 249), px(696, 246))
+
+    def preview(t: float) -> bytes:
+        a.page_time = t
+        return pg.image.tobytes(a.draw().subsurface(area), "RGB")
+
+    for index, clip in enumerate(a.progress.chapters):
+        a.selection = index
+        a.settings.reduced = True
+        assert preview(0) == preview(1.89) == preview(5.68), clip
+        a.settings.reduced = False
+        assert preview(0) != preview(1.89), clip
 
 
 @pytest.mark.parametrize("clip", SIGNALS)

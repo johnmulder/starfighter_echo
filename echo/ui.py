@@ -351,9 +351,19 @@ class Interface:
         a, c = self.a, self.c
         index = min(a.selection, len(a.progress.chapters) - 1)
         clip = a.progress.chapters[index]
-        t = {"intro": 2.8, "echo": 6.6, "home": 22.2, "ask": 17.0}.get(clip, 2.1) + 1.25 * sin(
-            a.page_time * 0.83
-        )
+        # Keep each preview inside one shot, even at the extremes of its loop.
+        t = {
+            "intro": 2.8,
+            "echo": 6.6,
+            "home": 22.2,
+            "blackout": 21.8,
+            "recorder": 2.0,
+            "fracture": 1.35,
+            "lastlight": 2.75,
+            "ask": 17.0,
+        }.get(clip, 2.1)
+        if not a.settings.reduced:
+            t += 0.85 * sin(a.page_time * 0.83)
         self.cinema.draw(clip, t)
         frame = c.screen.subsurface(pg.Rect(px(0, 64), px(1280, 458)))
         preview = pg.transform.smoothscale(frame, px(700, 250))
