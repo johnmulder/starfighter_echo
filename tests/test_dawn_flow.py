@@ -8,6 +8,8 @@ import pytest
 from echo.app import App
 from echo.campaign import ESCORT, Progress
 from echo.controls import ACTIONS
+from echo.dialogue import DAWN_LINES
+from echo.graphics import TEAL, px
 from tests.test_academy import choose
 from tests.test_app import key, tap
 
@@ -60,6 +62,52 @@ def signal(a: App) -> None:
 
 
 @pytest.mark.parametrize("ending", ("keep", "burn"))
+def test_unskipped_conversations_and_direct_route(tmp_path: Path, ending: str) -> None:
+    a = App(tmp_path)
+    a.progress = Progress(cleared=5, endings=[ending])
+    a.settings.voice = 0
+    a.mix()
+    choose(a, TITLE)
+    d = a.dawn
+    heard = []
+
+    def conversation(after: str) -> None:
+        for cue in d.lines:
+            assert d.phase == "talk" and d.cue == cue
+            line = DAWN_LINES[cue]
+            duration = d.duration
+            assert duration >= a.audio.voices[line].get_length() + 0.37
+            assert duration * 19 >= len(line[1]) - 0.001
+            a.advance(duration - 0.01)
+            assert d.cue == cue and d.phase == "talk"
+            a.draw()
+            heard.append(cue)
+            a.advance(0.02)
+        assert d.phase == after
+
+    conversation("deck")
+    tap(a, pg.K_RIGHT)
+    tap(a, pg.K_z)
+    tap(a, pg.K_x)
+    assert d.phase == "deck" and not d.drawing
+    tap(a, pg.K_RIGHT)
+    a.draw()
+    tap(a, pg.K_z)
+    conversation("passage")
+    signal(a)
+    if d.shared:
+        signal(a)
+    a.advance(1.51)
+    conversation("letter")
+    a.draw()
+    tap(a, pg.K_z)
+    conversation("done")
+    assert ("kit_dawn_once" in heard) == d.shared
+    assert ("mara_dawn_first" in heard) != d.shared
+    assert heard[-1] == "mara_dawn_sleep"
+
+
+@pytest.mark.parametrize("ending", ("keep", "burn"))
 @pytest.mark.parametrize("source", ("title", "campaign"))
 def test_keyboard_epilogue_uses_latest_ending_without_saving(
     tmp_path: Path, ending: str, source: str
@@ -105,6 +153,9 @@ def test_keyboard_epilogue_uses_latest_ending_without_saving(
     assert d.phase == "talk"
     tap(a, focus)
     assert d.phase == "deck"
+    deck = a.draw()
+    assert deck.get_at(px(402, 569))[:3] == TEAL
+    assert deck.get_at(px(799, 569))[:3] != TEAL
     tap(a, right)
     assert d.room == "window"
     tap(a, fire)
@@ -119,6 +170,8 @@ def test_keyboard_epilogue_uses_latest_ending_without_saving(
     a.draw()
     tap(a, focus)
     assert d.phase == "deck"
+    deck = a.draw()
+    assert deck.get_at(px(799, 569))[:3] == TEAL
     tap(a, right)
     assert d.room == "bridge"
     tap(a, fire)

@@ -27,6 +27,8 @@ def test_cast_has_distinct_poses_and_stable_reduced_motion(person: str) -> None:
     assert len({shot(1, pose, True) for pose in range(6)}) == 6
     assert shot(0, WORRIED, True) == shot(4, WORRIED, True)
     assert shot(2, BLINK, False) != shot(2, REST, False)
+    if person == "MARA":
+        assert shot(1.75, REST, False) == shot(1.75, BLINK, False)
 
 
 def test_performance_uses_recorded_samples_without_playing_audio(tmp_path: Path) -> None:
