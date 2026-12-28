@@ -14,6 +14,7 @@ from echo.app import App
 from echo.campaign import Progress
 from echo.chair import TITLE
 from echo.convoy import CONVOY, Convoy
+from echo.dawn import TITLE as EPILOGUE
 from echo.dialogue import VOICES
 from echo.elite import Elite
 from echo.graphics import SIZE
@@ -103,6 +104,16 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.start_story("docking", "chapters")
                 game.draw()
                 game.goto("title")
+                game.selection = game.options().index(EPILOGUE)
+                game.handle("fire")
+                game.draw()
+                game.handle("focus")
+                game.handle("fire")
+                game.draw()
+                if game.page != "dawn" or not game.dawn.met_sol:
+                    raise RuntimeError("Dawn Run boarding or galley visit failed")
+                game.handle("pause")
+                game.handle("focus")
                 game.selection = game.options().index("Echo Trials")
                 game.handle("fire")
                 game.draw()
