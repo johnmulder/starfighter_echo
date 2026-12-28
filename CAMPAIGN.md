@@ -63,6 +63,13 @@ it docks. After destroying the drive, Kit tells Mara what she missed.
 After sharing it, she remembers how the crossing felt. The flashback
 leaves both endings and the five original mission records intact.
 
+## The Dawn Run
+
+[The epilogue](DAWN_RUN.md) opens three months after Lumen. It follows
+the latest Last Light choice even if the player rescued Kestrel under a
+different ending. The lamp exercise takes place before Marigold casts
+off. Kit sleeps through the crossing, as Mara wrote in her log.
+
 ## The Captain’s Chair
 
 [Mara’s three playable watches](CAPTAINS_CHAIR.md) follow the same

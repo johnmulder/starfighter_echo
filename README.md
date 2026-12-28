@@ -47,7 +47,7 @@ The three lessons protect you from damage and save completion on this Mac. The s
 
 After Split Gate, **Continue** takes you to the furthest unlocked mission. On the **Campaign** board, select an unlocked mission and press **Z** to fly, **X** to read the logs or **R** to review a saved best. Use **Left**, **Right** or **X** to switch between Kit and Mara. Each sortie starts with empty echo slots.
 
-Use **Left / Right** on the campaign board or flight plan to change difficulty. **Story** absorbs two hits per flight. One hit ends a flight on **Arcade** or **Ace**. Ace adds faster fire and flankers after the link. Move when the flankers lock on. Progress carries across difficulties, with separate best flights.
+Use **Left / Right** on a mission or flight plan to change difficulty. **Story** absorbs two hits per flight. One hit ends a flight on **Arcade** or **Ace**. Ace adds faster fire and flankers after the link. Move when the flankers lock on. Progress carries across difficulties, with separate best flights.
 
 ### Mission tips
 
@@ -68,6 +68,14 @@ The first three missions allow unlimited retries. On Arcade, Fracture gives you 
 Either ending unlocks **Campaign → The Convoy**. Protect Kestrel, Marigold’s rescue launch, for a full minute. Aim under each marked lane and stop the raiders before they dive. Record one flank and cover the other as your echoes fade. Both ships must survive docking.
 
 The rescue is a flashback with unlimited retries. Your ending changes Kit and Mara’s dialogue. Escort records favor remaining hull, then fewer echoes. The five boss grades, medals and challenge rotation stay unchanged. See the [escort plan and flight route](CONVOY.md).
+
+### The Dawn Run
+
+After either ending, choose **The Dawn Run** on the title screen or Campaign board. Use **Left / Right** to move between rooms and **Z** to interact. Visit Sol in the galley and draw with Nell at the window before joining Mara on the bridge.
+
+Guide the mailboat with two taps of **Z** and a long hold. Press inside each gold band. After **Destroy**, steer the lamp with **Left / Right**. After **Share**, record the port lamp, then match it on starboard. You can retry freely. The [epilogue](DAWN_RUN.md) follows your latest ending and leaves your save untouched.
+
+**X** skips a conversation. **Esc** pauses the episode. While paused, press **Z** to resume or **X** to leave. If you paused during the long signal, hold **Z** to pick it up again.
 
 ### Dodging wing fire
 
