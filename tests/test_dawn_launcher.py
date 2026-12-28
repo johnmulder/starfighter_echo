@@ -16,6 +16,7 @@ def test_dawn_guest_starts_at_title(desktop: None, route: str, shared: bool) -> 
         app = App(profile)
         assert app.owner == profile and app.report is None and not app.academy.paths
         assert app.page == "title" and app.selection == 0
+        assert app.options()[:3] == ("Replay Last Light", "Campaign", "The Dawn Run")
         assert app.settings.story
         assert app.audio.music == app.audio.effects == app.audio.voice == 0
         tap(app, pg.K_DOWN)
@@ -30,6 +31,16 @@ def test_dawn_guest_starts_at_title(desktop: None, route: str, shared: bool) -> 
     ):
         run.launch(["--dawn-playtest", route])
         assert not game.call_args.args[0].exists()
+
+
+def test_last_light_replay_remains_distinct_from_the_epilogue(
+    desktop: None, tmp_path: Path
+) -> None:
+    app = App(tmp_path)
+    app.progress.cleared = 5
+    app.progress.endings = ["burn"]
+    tap(app, pg.K_z)
+    assert app.mission == 4 and app.page == "story" and app.story.clip == "lastlight"
 
 
 @pytest.mark.parametrize("args", [[], ["other"], ["share", "--smoke-test"]])

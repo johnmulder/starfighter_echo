@@ -499,10 +499,13 @@ class App:
         if self.page == "title":
             replay = ("Best replay",) if self.best else ()
             returning = bool(self.progress.cleared)
+            launch = "Launch sortie"
+            if self.progress.endings:
+                launch = "Replay Last Light"
+            elif returning:
+                launch = f"Continue · {MISSION_NAMES[self.progress.current]}"
             return (
-                f"Continue · {MISSION_NAMES[self.progress.current]}"
-                if returning
-                else "Launch sortie",
+                launch,
                 "Campaign",
                 *((dawn.TITLE,) if self.progress.endings else ()),
                 *(("Replay Split Gate",) if returning else ()),
@@ -931,7 +934,7 @@ class App:
             self.academy.hub(self.academy.drill.index if self.academy.drill else 0)
         elif choice == "Campaign":
             self.goto("campaign", self.mission if self.mission == CONVOY else self.progress.current)
-        elif choice.startswith("Continue · "):
+        elif choice.startswith("Continue · ") or choice == "Replay Last Light":
             self.begin(self.progress.current)
         elif choice == "Replay Split Gate":
             self.begin(0)
