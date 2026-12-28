@@ -1,5 +1,7 @@
 """Fly the dawn signal by hand and against a real port-lamp recording."""
 
+from unittest.mock import patch
+
 import pytest
 
 from echo.graphics import Canvas, px
@@ -75,15 +77,56 @@ def test_held_confirm_and_early_presses_cannot_send_a_flash() -> None:
     assert not g.lamp and g.pulses == 1
 
 
+def test_early_feedback_expires_and_a_valid_tap_clears_it_immediately() -> None:
+    g = Passage(True)
+    g.start()
+    wait(g, 1)
+    g.step(False, False, True)
+    wait(g, HZ)
+    assert "EARLY" in g.feedback and not g.recording
+    wait(g, HZ + 2)
+    assert not g.feedback
+    wait(g, CUES[0] - WINDOW - 2)
+    g.step(False, False, True)
+    assert "EARLY" in g.feedback
+    g.step(False, False, False)
+    g.step(False, False, True)
+    assert not g.feedback and g.recording == [CUES[0] - WINDOW + 1]
+
+
+@pytest.mark.usefixtures("desktop")
+def test_hint_tracks_aim_mistakes_and_holds_beyond_the_gold_band() -> None:
+    g = Passage(False)
+    g.start()
+    c = Canvas()
+    wait(g, HZ)
+    g.step(False, False, True)
+    with patch.object(c, "mono", wraps=c.mono) as mono:
+        draw_passage(c, g, "J", "A", "D", True)
+    labels = {call.args[0] for call in mono.call_args_list}
+    assert "LAST PRESS OFF TARGET" in labels and "PRESS IN GOLD" not in labels
+    g.step(True, False, False)
+    for i, tick in enumerate(CUES):
+        wait(g, tick - 1)
+        g.step(False, i > 0, True)
+    wait(g, CUES[2] + WINDOW + 1, fire=True)
+    assert g.holding
+    with patch.object(c, "key", wraps=c.key) as key, patch.object(c, "mono", wraps=c.mono) as mono:
+        draw_passage(c, g, "J", "A", "D", True)
+    key.assert_called_once_with("J", 55, 644, "Hold until full")
+    labels = {call.args[0] for call in mono.call_args_list}
+    assert "KEEP HOLDING" in labels and "PRESS IN GOLD" not in labels
+
+
 def test_manual_beam_keeps_the_last_good_flash_on_retry() -> None:
     g = Passage(False)
     g.start()
     wait(g, CUES[0] - 1)
     g.step(False, False, True)
-    assert not g.lamp and g.aim == 1
+    assert not g.lamp and g.aim == 1 and "OFF TARGET" in g.feedback
     g.step(True, False, False)
     g.step(True, False, True)
-    assert g.pulses == 1 and g.aim == 0
+    assert g.pulses == 1 and g.aim == 0 and not g.feedback
     wait(g, CUES[1] + WINDOW + 1)
     assert g.status == "retry" and "off target" in g.failure
     g.start()

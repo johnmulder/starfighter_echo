@@ -189,8 +189,10 @@ class Dawn:
                 # A tap can begin and end between two ticks on a busy frame.
                 if action in ("left", "right", "fire"):
                     self.pressed.add(action)
+            elif action in ("left", "right") and self.passage.status in ("ready", "retry"):
+                self.passage.move(-1 if action == "left" else 1)
             elif action == "fire" and self.passage.status in ("ready", "retry", "next"):
-                self.passage.start()
+                self.passage.start(left=a.controls.down("left"), right=a.controls.down("right"))
                 a.accumulator = 0.0
                 a.audio.ui()
         elif self.phase == "letter" and action == "fire":

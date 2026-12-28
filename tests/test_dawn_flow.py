@@ -161,6 +161,10 @@ def test_keyboard_epilogue_uses_latest_ending_without_saving(
     tap(a, fire)
     assert d.phase == "card"
     a.draw()
+    tap(a, right)
+    assert d.choice == 1
+    tap(a, left)
+    assert d.choice == 0
     tap(a, down)
     if story:
         tap(a, up)
@@ -244,6 +248,39 @@ def test_pause_retry_leave_and_guest_isolation(tmp_path: Path) -> None:
     assert TITLE not in a.options()
     a.end_guest()
     assert a.progress.endings == ["burn"]
+
+
+def test_manual_preaim_holds_across_start_and_retry(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.progress = Progress(cleared=5, endings=["burn"])
+    a.settings.story = False
+    choose(a, TITLE)
+    for action, code in (("left", pg.K_a), ("right", pg.K_d), ("fire", pg.K_j)):
+        a.settings.bind(ACTIONS.index(action), code)
+    tap(a, pg.K_a)
+    tap(a, pg.K_j)
+    g = a.dawn.passage
+    tap(a, pg.K_d)
+    assert g.status == "ready" and g.aim == 2
+    key(a, pg.K_a)
+    assert g.aim == 1
+    tap(a, pg.K_j)
+    a.advance(1)
+    assert g.aim == 1
+    key(a, pg.K_a, False)
+    a.advance(0.5)
+    tap(a, pg.K_a)
+    tap(a, pg.K_j)
+    a.advance(4)
+    assert g.status == "retry" and g.aim == 0 and g.pulses == 1
+    key(a, pg.K_d)
+    assert g.aim == 1
+    tap(a, pg.K_j)
+    a.advance(2)
+    assert g.aim == 1
+    tap(a, pg.K_j)
+    a.advance(0.1)
+    assert g.pulses == 2
 
 
 @pytest.mark.parametrize("fire", (pg.K_z, pg.K_RETURN))

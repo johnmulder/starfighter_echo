@@ -147,7 +147,7 @@ def _ticket(ui: "Interface") -> None:
         active = d.choice == i
         c.diamond(x + 9, 624, 7, GOLD if active else DIM, 0 if active else 2)
         c.text(option, x + 32, 624, 21, WHITE if active else DIM, "display")
-    end = c.key(ui.key("up") + " / " + ui.key("down"), 56, 687, "Choose")
+    end = c.key(ui.key("left") + " / " + ui.key("right"), 56, 687, "Choose")
     end = c.key(ui.key("fire"), end, 687, "Draw together")
     c.key(ui.key("focus"), end, 687, "Back")
 

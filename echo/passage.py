@@ -24,6 +24,8 @@ class Passage:
         self.tick = self.pulses = 0
         self.aim = 1
         self.failure = ""
+        self.feedback = ""
+        self.feedback_until = 0
         # A tap trips a fixed-duration relay. Only the third needs a held switch.
         self.recording: list[int] = []
         self.hold_start = 0
@@ -72,8 +74,13 @@ class Passage:
             )
         )
 
-    def start(self) -> None:
-        """Confirm a pass. A held confirmation cannot fire the first lamp."""
+    def move(self, direction: int) -> None:
+        """Move one detent on a press, including before a start or retry."""
+        if not self.shared:
+            self.aim = max(0, min(2, self.aim + direction))
+
+    def start(self, *, left: bool = False, right: bool = False) -> None:
+        """Latch held controls so confirming cannot fire or move a pre-aimed lamp."""
         if self.status not in ("ready", "next", "retry"):
             return
         if self.status == "next":
@@ -83,9 +90,10 @@ class Passage:
             if not self.replaying:
                 self.recording.clear()
         self.tick = CUES[self.target] - CUES[0]
-        self.hold_start = self.lit_until = self._direction = 0
+        self.hold_start = self.lit_until = 0
+        self._direction = int(right) - int(left)
         self._fire = True
-        self.failure = ""
+        self.failure = self.feedback = ""
         self.status = "running"
 
     def step(self, left: bool, right: bool, fire: bool) -> None:
@@ -93,6 +101,8 @@ class Passage:
         if self.status != "running":
             return
         self.tick += 1
+        if self.tick == self.feedback_until:
+            self.feedback = ""
         pressed = fire and not self._fire
         self._fire = fire
         if self.holding:
@@ -110,8 +120,8 @@ class Passage:
 
         # Each press moves one detent. The beam stays put when the key is released.
         direction = int(right) - int(left)
-        if not self.shared and direction and self._direction != direction:
-            self.aim = max(0, min(2, self.aim + direction))
+        if direction and self._direction != direction:
+            self.move(direction)
         self._direction = direction
         aligned = self.shared or self.aim == self.target
         if self.tick > self.due + self.margin:
@@ -121,7 +131,11 @@ class Passage:
                 if aligned
                 else "The beam was off target. Move it to the gold panel before firing."
             )
-        elif pressed and aligned and self.tick >= self.due - self.margin:
+        elif pressed and (not aligned or self.tick < self.due - self.margin):
+            self.feedback = "LAST PRESS TOO EARLY" if aligned else "LAST PRESS OFF TARGET"
+            self.feedback_until = self.tick + HZ
+        elif pressed:
+            self.feedback = ""
             if self.pulses == 2:
                 self.hold_start = self.tick
                 # An early press must still cover the echo's entire long flash.
@@ -210,7 +224,13 @@ def _prompt(g: Passage) -> str:
     if g.holding:
         return "Keep holding until the bar fills."
     if g._fire:
-        return "Release before the next flash."
+        if not g.shared and g.aim != g.target:
+            return "Release and aim at the gold panel."
+        return (
+            "Release and press again."
+            if g.tick >= g.due - g.margin
+            else "Release before the next flash."
+        )
     if not g.shared and g.aim != g.target:
         return "Move the beam " + ("left." if g.aim > g.target else "right.")
     action = "Hold" if g.pulses == 2 else "Tap"
@@ -231,6 +251,8 @@ def draw_passage(
     if g.shared:
         title = "SYNC STARBOARD" if g.replaying else "RECORD PORT"
     c.text(title, 88, 382, 23, WHITE, "display")
+    if g.status == "running" and g.feedback:
+        c.mono(g.feedback, 991, 382, ORANGE, 16, "right", 2)
     c.mono(f"{g.pulses} / 3   FLASHES", 1225, 382, TEAL, 16, "right", 2)
     _instruments(c, g)
     _timing(c, g, reduced)
@@ -238,14 +260,22 @@ def draw_passage(
     c.text(_prompt(g), 55, 602, 24, color, max_w=1170)
     if g.status == "won":
         return
-    action = "Flash on each cue"
+    action = "Hold on cue" if g.pulses == 2 else "Tap on cue"
     if g.status == "ready":
         action = "Start recording" if g.shared else "Start"
     elif g.status == "next":
         action = "Start starboard"
     elif g.status == "retry":
         action = "Retry pass" if g.shared else "Retry this flash"
+    elif g.holding:
+        action = "Hold until full"
+    elif g._fire:
+        action = "Release"
     x = c.key(fire_key, 55, 644, action)
-    if not g.shared:
+    if not g.shared and not g.holding:
         c.key(left_key + " / " + right_key, x, 644, "Move beam")
-    c.mono("PRESS IN GOLD", 1225, 644, DIM, 14, "right", 2)
+    if g.holding:
+        c.mono("KEEP HOLDING", 1225, 644, MINT, 14, "right", 2)
+    elif g.status == "running" and not g._fire:
+        hint = "PRESS IN GOLD" if g.shared or g.aim == g.target else "AIM FIRST"
+        c.mono(hint, 1225, 644, DIM, 14, "right", 2)
