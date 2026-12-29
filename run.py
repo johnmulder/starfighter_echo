@@ -19,7 +19,7 @@ from echo.convoy import CONVOY, Convoy
 from echo.dawn import TITLE as EPILOGUE
 from echo.dialogue import VOICES
 from echo.elite import Elite
-from echo.graphics import SIZE
+from echo.graphics import ASSETS, SIZE
 from echo.paths import profile_directory
 from echo.trials import Trial
 
@@ -28,6 +28,8 @@ def main(profile: Path, smoke: bool = False) -> None:
     pg.mixer.pre_init(44100, -16, 2, 512)
     pg.init()
     pg.display.set_caption("Starfighter Echo")
+    if sys.platform != "darwin":
+        pg.display.set_icon(pg.image.load(ASSETS / "icon.png"))
     width, height = pg.display.get_desktop_sizes()[0]
     unit = max(1, min(80, (width - 48) // 16, (height - 90) // 9))
     window = pg.display.set_mode((16 * unit, 9 * unit), pg.RESIZABLE)
@@ -37,6 +39,8 @@ def main(profile: Path, smoke: bool = False) -> None:
     deadline = before
     if smoke:
         game.settings.story = True
+        if os.environ.get("SDL_AUDIODRIVER") == "dummy" and not game.audio.enabled:
+            raise RuntimeError("The test audio driver failed to initialize")
         if game.audio.enabled and game.audio.voices.keys() != VOICES.keys():
             raise RuntimeError("The application is missing dialogue recordings")
     frame = 0
@@ -95,8 +99,10 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if game.page != "takeover" or game.game.outcome == "flying":
                     raise RuntimeError("Replay takeover failed")
+                Progress(cleared=len(MISSIONS), endings=["burn"]).save(game.progress_path)
                 game.load_profile(profile)
-                game.progress = Progress(cleared=5, endings=["burn"])
+                if game.progress.endings != ["burn"]:
+                    raise RuntimeError("Could not reload the saved campaign")
                 game.begin(CONVOY)
                 game.advance(12)
                 game.draw()

@@ -69,4 +69,6 @@ def icon() -> Image.Image:
 
 
 if __name__ == "__main__":
-    icon().save(models.ASSETS / "icon.icns")
+    artwork = icon()
+    artwork.save(models.ASSETS / "icon.icns")
+    artwork.resize((256, 256)).save(models.ASSETS / "icon.png")
