@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from .campaign import MISSIONS
 from .drills import LESSONS, Drill
-from .reports import Report, load_report, report_paths
+from .reports import FEEDBACK, Report, load_report, report_paths
 from .sim import HZ, Track
 from .training import Demonstration, prepared
 
@@ -39,6 +39,7 @@ class Academy:
         self.paths = report_paths(app.folder / "playtests")
         self.report_index = 0
         self.view: Report | None = None
+        self.feedback = ""
 
     @property
     def training(self) -> bool:
@@ -157,13 +158,22 @@ class Academy:
             self.reset_practice()
         elif choice == "Playtests":
             self.paths = report_paths(a.folder / "playtests")
-            a.goto("playtests")
+            # A repeated confirm must not consent on the player's behalf.
+            a.goto("playtests", 2)
         elif choice == "Start guest session":
             a.start_guest()
         elif choice == "End playtest":
+            self.feedback = ""
             a.goto("leave_test")
         elif choice == "Finish session":
-            a.end_guest()
+            try:
+                if self.feedback and a.report:
+                    a.report.answer(self.feedback)
+            except OSError:
+                a.end_guest()
+                a.problem = "Could not save the optional answer."
+            else:
+                a.end_guest()
         elif choice == "View reports":
             self.reports()
         elif a.page == "practice":
@@ -204,6 +214,9 @@ class Academy:
         delta = -1 if action in ("up", "left") else 1
         if action == "pause":
             self.back()
+        elif a.page == "leave_test" and action in ("left", "right"):
+            choices = tuple(FEEDBACK)
+            self.feedback = choices[(choices.index(self.feedback) + delta) % len(choices)]
         elif a.page == "reports":
             if action == "fire":
                 self.back()

@@ -7,7 +7,7 @@ from .academy import FORMATIONS
 from .campaign import DIFFICULTIES, MISSIONS
 from .drills import LESSONS
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas
-from .reports import draw_report
+from .reports import FEEDBACK, draw_report
 from .sim import HZ, OPEN, SYNC, Pose
 from .training import SAVE
 
@@ -248,24 +248,39 @@ def _playtests(ui: "Interface") -> None:
     c.heading("FLIGHT ACADEMY   /   LOCAL ONLY", "END PLAYTEST?" if leaving else "PLAYTESTS")
     c.line((79, 160), (1202, 160), LINE)
     if leaving:
-        c.text("Keep the report and restore the usual pilot profile?", 87, 223, 26)
-        c.text("The guest’s campaign, replays and settings will be cleared.", 87, 274, 21, DIM)
-    else:
-        c.text("Start fresh on Arcade with the default controls.", 87, 215, 26)
+        c.text("End the session and restore the usual pilot profile?", 87, 210, 26)
         c.text(
-            "Get the pilot’s consent before starting. Reports stay on this device.", 87, 267, 21
+            "The local report stays. Guest progress, replays and settings will be cleared.",
+            87,
+            254,
+            21,
+            DIM,
+        )
+        c.mono("OPTIONAL   /   WHAT WAS HARDEST?", 87, 318, TEAL, 16)
+        c.text(FEEDBACK[a.academy.feedback], 87, 358, 23, WHITE, "display")
+        c.key(ui.key("left") + " / " + ui.key("right"), 470, 358, "Change answer")
+        c.text("Your answer is saved only when you finish.", 87, 578, 18, DIM)
+    else:
+        c.text("Start fresh on Arcade with the default controls.", 87, 207, 26)
+        c.text("Start only with the pilot’s consent. The report stays on this device.", 87, 255, 21)
+        c.text(
+            "We record the game version, operating system, training, flights, timing and results.",
+            87,
+            291,
+            19,
+            DIM,
         )
         c.text(
-            "Records launches, training use, timing, links and outcomes. No names or key presses.",
+            "The final question is optional. No names or key presses go in the report.",
             87,
-            304,
+            324,
             19,
             DIM,
         )
         c.text(
             "Choose End playtest on the title screen to restore your usual profile.",
             87,
-            344,
+            357,
             19,
             DIM,
         )

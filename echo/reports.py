@@ -2,13 +2,14 @@
 
 import json
 import re
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .campaign import DIFFICULTIES, MISSIONS
-from .graphics import DIM, GOLD, LINE, ORANGE, TEAL, WHITE
 from .sim import HZ, LIMIT, Game, Track
+from .version import VERSION
 
 if TYPE_CHECKING:
     from .ui import Interface
@@ -16,6 +17,17 @@ if TYPE_CHECKING:
 _ACTIVITIES = ("lesson", "demo", "practice")
 _WINGS = ("", "left", "right")
 _DEATHS = ("hit", "beam", "strike")
+_SYSTEMS = {"darwin": "macOS", "win32": "Windows", "linux": "Linux"}
+FEEDBACK = {
+    "": "Skip question",
+    "controls": "Steering and aiming",
+    "echo": "Recording an echo",
+    "wings": "Choosing a wing",
+    "link": "Timing the link",
+    "danger": "Dodging shots",
+    "display": "Reading the display",
+    "clear": "Nothing was difficult",
+}
 
 
 def _wing(track: Track, mission: int) -> str:
@@ -91,19 +103,31 @@ class Report:
         self.path = existing or _reserve(folder)
         self.activities = dict.fromkeys(_ACTIVITIES, 0)
         self.flights: list[Flight] = []
+        self.build = VERSION
+        self.system = _SYSTEMS.get(sys.platform, "Other")
+        self.feedback = ""
         if existing is None:
             self._save()
 
     def _save(self) -> None:
         data = {
-            "version": 1,
+            "version": 2,
+            "build": self.build,
+            "system": self.system,
+            "feedback": self.feedback,
             "ticks_per_second": HZ,
             "activities": self.activities,
             "flights": [asdict(f) for f in self.flights],
         }
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.path)
+
+    def answer(self, choice: str) -> None:
+        if choice not in FEEDBACK:
+            raise ValueError("Unknown playtest answer")
+        self.feedback = choice
+        self._save()
 
     def academy(self, activity: str) -> None:
         self.activities[activity] += 1
@@ -142,10 +166,14 @@ class Report:
 
 def load_report(path: Path) -> Report | None:
     try:
-        data = json.loads(path.read_text())
+        if not path.is_file():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
         visits = data["activities"]
         if (
-            data["version"] != 1
+            type(data["version"]) is not int
+            or data["version"] not in (1, 2)
+            or type(data["ticks_per_second"]) is not int
             or data["ticks_per_second"] != HZ
             or not isinstance(visits, dict)
             or visits.keys() != set(_ACTIVITIES)
@@ -154,6 +182,21 @@ def load_report(path: Path) -> Report | None:
         ):
             return None
         report = Report(path.parent, existing=path)
+        if data["version"] == 2:
+            if (
+                not isinstance(data["build"], str)
+                or len(data["build"]) > 24
+                or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+(?:-[a-zA-Z0-9.-]+)?", data["build"])
+                or data["system"] not in (*_SYSTEMS.values(), "Other")
+                or data["feedback"] not in FEEDBACK
+            ):
+                return None
+            report.build = data["build"]
+            report.system = data["system"]
+            report.feedback = data["feedback"]
+        else:
+            report.build = "legacy"
+            report.system = "Unknown"
         report.activities = visits
         report.flights = [Flight(**entry) for entry in data["flights"]]
         if all(f.valid() for f in report.flights):
@@ -164,6 +207,8 @@ def load_report(path: Path) -> Report | None:
 
 
 def draw_report(ui: "Interface", report: Report | None, number: int, count: int) -> None:
+    from .graphics import DIM, LINE, TEAL, WHITE
+
     c, a = ui.c, ui.a
     a.scene.background(a.page_time)
     c.shade(216)
@@ -194,9 +239,13 @@ def draw_report(ui: "Interface", report: Report | None, number: int, count: int)
 
 
 def _draw_results(ui: "Interface", report: Report) -> None:
+    from .graphics import DIM, GOLD, LINE, ORANGE, TEAL, WHITE
+
     c = ui.c
     level = DIFFICULTIES[ui.a.selection]
     c.mono(report.path.name.upper(), 381, 107, DIM, 16)
+    if report.build != "legacy":
+        c.mono(f"{report.system}   /   {report.build}", 627, 107, DIM, 14)
     c.text(level.upper(), 1198, 102, 32, WHITE, "display", "right")
     flights = [f for f in report.flights if f.difficulty == level]
     gate = [f for f in flights if not f.practice and f.mission == MISSIONS[0].name]
@@ -256,4 +305,6 @@ def _draw_results(ui: "Interface", report: Report) -> None:
         DIM,
         14,
     )
+    if report.feedback:
+        c.mono(f"HARDEST   /   {FEEDBACK[report.feedback]}", 530, 592, WHITE, 14)
     c.text("Practice shows clears / launches.", 1196, 592, 17, GOLD, align="right")
