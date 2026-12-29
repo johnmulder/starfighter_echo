@@ -40,6 +40,26 @@ def screen(app: App) -> str:
 
 
 @pytest.mark.usefixtures("desktop")
+def test_first_flight_can_start_on_the_right_and_recover_from_the_edge(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    app.launch()
+    for code in (pg.K_z, pg.K_RIGHT, pg.K_x):
+        key(app, code)
+    app.advance(0.4)
+    assert "Release Focus. Fly right" in app.ui.hint(app.game)
+    key(app, pg.K_x, False)
+    app.advance(0.9)
+    assert "Hold Focus under RIGHT" in app.ui.hint(app.game)
+    app.advance(0.5)
+    assert "Past the relay. Fly left" in app.ui.hint(app.game)
+    app.settings.hints = False
+    assert "Past the relay" not in app.ui.hint(app.game)
+    app.settings.hints = True
+    app.progress.cleared = 1
+    assert "Past the relay" not in app.ui.hint(app.game)
+
+
+@pytest.mark.usefixtures("desktop")
 @pytest.mark.parametrize("auto", [False, True])
 def test_overshoot_correct_and_record_on_remapped_keys(tmp_path: Path, auto: bool) -> None:
     app = App(tmp_path)
@@ -60,7 +80,9 @@ def test_overshoot_correct_and_record_on_remapped_keys(tmp_path: Path, auto: boo
     app.advance(0.4)
     key(app, pg.K_RIGHT, False)
     assert "On target" in app.ui.hint(app.game)
-    app.advance(17 - app.game.tick / HZ)
+    app.advance((OPEN - app.game.tick) / HZ)
+    assert "Keep firing to record" in app.ui.hint(app.game)
+    app.advance(1)
     assert "Wing recorded" in app.ui.hint(app.game)
     app.advance(1.1)
     assert "Hold BACKSPACE" in app.ui.hint(app.game)
