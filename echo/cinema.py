@@ -49,7 +49,7 @@ JETS = (
 )
 FERRY_JETS = ((23, 238), (40, 271), (66, 168), (82, 201))
 STILLS = {
-    "intro": (3.3, 6.18, 12.4, 18, 22),
+    "intro": (3.3, 6.18, 12.4, 16.4, 22),
     "echo": (1.6, 7.3, 10, 15, 19.8, 22.4),
     "home": (1.1, 9.7, 13.4, 17.8, 22),
 }
@@ -99,6 +99,38 @@ def exhaust(color: Color) -> pg.Surface:
 
 def resized(image: pg.Surface, scale: float) -> pg.Surface:
     return pg.transform.smoothscale_by(image, scale * S)
+
+
+@lru_cache(maxsize=1)
+def _blockade() -> pg.Surface:
+    """The deployed carrier at a distance, before the cut to its main gun."""
+    c = Canvas()
+    c.screen = pg.Surface(px(1280, 340), pg.SRCALPHA)
+    fleet.hull(c, 0, 0, 170)
+    for sign, side in ((-1, "l"), (1, "r")):
+        c.img(fleet.armor(0, "door_" + side), 640 + sign * 26, 170)
+    c.img(fleet.armor(0, "turret"), 640, 260)
+    return pg.transform.smoothscale_by(c.screen, 0.5)
+
+
+def _gate_arch(c: Canvas, x: float, y: float, side: int) -> None:
+    """One bank of the split ring. Marigold can pass between the two banks."""
+
+    def point(angle: float, r: float, depth: float = 0) -> Point:
+        dx = side * cos(angle) * 0.46 * r + depth
+        return x + dx, y + r * sin(angle) - 0.23 * dx
+
+    for i in range(-10, 10):
+        a, b = i * 0.14, (i + 1) * 0.14 - 0.004
+        r = 180 if i in (-10, -6, -1, 0, 5, 9) else 172
+        c.poly([point(a, r, 15), point(b, r, 15), point(b, 153), point(a, 153)], (28, 51, 70))
+        c.poly([point(a, r), point(b, r), point(b, 152), point(a, 152)], (48, 71, 93))
+        c.line(point(a, r), point(b, r), (174, 202, 221))
+        c.line(point(a, 169), point(b, 169), (8, 19, 35), 3)
+        c.line(point(a, 153), point(b, 153), TEAL, 2)
+        if r == 180:
+            c.glow(*point(a, 156), 54, (17, 108, 168))
+            c.line(point(a, 158), point(a + 0.08, 158), WHITE, 3)
 
 
 class Cinema:
@@ -302,36 +334,55 @@ class Cinema:
             c.shade(int(15 * self.settings.flashes * (1 - 2 * t)), WHITE)
 
     def intro(self, t: float, sample: pg.mixer.Sound | None) -> None:
-        _, memory, warning, _, promise, _ = TIMES["intro"]
-        if t < warning:
+        _, memory, ferry, lock, promise, _ = TIMES["intro"]
+        c = self.c
+        if t < ferry:
             self.background(t)
             self.ferry(393 + 46 * t, 341 - 11 * t, 1.16 - 0.05 * t, t, True)
             if t >= memory:
-                u = (t - memory) / (warning - memory)
+                u = (t - memory) / (ferry - memory)
                 self.dart(
                     -240 + 1840 * u, 552 - 448 * u, 1.27 - 0.33 * u, 4 + 4 * sin(2 * pi * u), t
                 )
-        elif t < promise:
-            u = t - warning
+        elif t < lock:
+            # Pull wide to show what is blocking the ferry's route out of Lumen.
+            u = t - ferry
+            self.background(u * 0.4)
+            for side in (-1, 1):
+                _gate_arch(c, 1068, 277, side)
+            c.mono("SPLIT GATE", 1072, 472, TEAL, 17, "center", 3)
+            x, y = 721 - 10 * u, 234 + 3 * u
+            c.img(_blockade(), x, y)
+            c.mono("CARRIER", x, y - 84, ORANGE, 17, "center", 3)
+            c.glow(x, y, 68, (150, 35, 3))
+            self.ferry(222 + 12 * u, 418 - 3 * u, 0.66, u)
+        elif t < lock + 4.1:
+            u = t - lock
             self.background(u)
-            self.carrier(u, 112 + 126 * ease(u / 5), ease(u / 4))
-            self.ferry(201 + 24 * u, 460 - 5.9 * u, 0.46, u)
-            if u > 3.5:
-                # The main gun in the core charges when Kit crosses the gate.
-                aim = ease((u - 3.5) / 2)
-                self.c.arc(640, 238, 38, 0, 1, GOLD)
-                self.c.line((664, 208), (767, 106), GOLD)
-                self.c.line((767, 106), (801, 106), GOLD)
-                self.c.mono("MAIN GUN", 813, 106, GOLD, 15, tracking=2)
-                self.c.line((685, 338), (801, 377), ORANGE)
-                self.c.mono("SWEEP TURRET", 813, 377, WHITE, 15, tracking=2)
-                self.c.line(
-                    (640, 238),
-                    (640 + aim * (24 * u - 439), 238 + aim * (222 - 5.9 * u)),
-                    ORANGE,
-                    1.6,
-                )
-                self.c.arc(201 + 24 * u, 460 - 5.9 * u, 74, 0, aim, ORANGE, 2)
+            self.carrier(u, 211)
+            x, y = 322 + 23 * u, 422 - 5.6 * u
+            self.ferry(x, y, 0.53, u)
+            aim = ease(u / 1.25)
+            c.arc(640, 211, 38, 0, 1, GOLD)
+            c.line((668, 182), (760, 90), GOLD)
+            c.line((760, 90), (798, 90), GOLD)
+            c.mono("MAIN GUN", 810, 90, GOLD, 16, tracking=2)
+            tip = 640 + aim * (x - 640), 211 + aim * (y - 211)
+            c.line((640, 211), tip, (122, 26, 14), 4)
+            c.line((640, 211), tip, ORANGE, 2)
+            c.glow(*tip, 64, (238, 55, 7))
+            for i in range(4):
+                c.arc(x, y, 98 - 16 * aim, i / 4 + 0.04, 0.17 * aim, ORANGE, 3)
+            if aim == 1:
+                c.line((x + 82, y), (706, y), ORANGE)
+                c.mono("TARGET LOCK   /   MARIGOLD", 720, y, ORANGE, 18, tracking=2)
+        elif t < promise:
+            # Cut to the answer in the silence before Mara asks for Kit's squadron.
+            u = t - (lock + 4.1)
+            self.background(u, speed=2)
+            x, y = 282 + 118 * u, 363 - 29 * u
+            self.dart(x, y, 0.6, 4 + 2 * sin(u), u)
+            c.mono("KIT   /   ECHO 07", x, y - 151, TEAL, 16, "center", 2)
         else:
             # Hold on Kit for his answer, then accelerate on the score cue.
             u = (t - promise) * 4.05 / (TIMES["intro"][-1] - promise)

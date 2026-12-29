@@ -310,6 +310,12 @@ class Interface:
             self._intercom(level)
         else:
             role = "CAPTAIN  /  MARIGOLD" if speaker == "MARA" else "PILOT  /  ECHO"
+            if clip == "intro":
+                role = (
+                    "KIT’S SISTER  /  CAPTAIN OF MARIGOLD"
+                    if speaker == "MARA"
+                    else "YOU  /  ECHO PILOT"
+                )
             c.img(art(speaker.lower()), 132, 621)
         c.box(53, 549, 4, 144, color)
         c.text(speaker, 236, 564, 23, color, "display", tracking=2)
