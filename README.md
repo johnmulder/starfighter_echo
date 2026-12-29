@@ -18,7 +18,7 @@ Use the arrows to navigate, **Z** to select and **Esc** to go back. This guide u
 
 ## Learn to fly
 
-Choose **Launch sortie** to start Split Gate. On the flight plan, press **Z** to launch or **X** for guided practice in **Flight Academy**.
+Choose **Launch sortie** to start Split Gate. You’re Kit. Your sister Mara needs a path through the blockade for the last ferry out of Lumen. The flight plan shows how one pilot can fly both wings. Press **Z** to launch or **X** for guided practice in **Flight Academy**.
 
 ### Flight controls
 
@@ -34,7 +34,7 @@ In **Settings → Remap controls**, choose the keyboard or controller column, se
 
 ### Your first two flights
 
-1. **Record the left wing.** Hold **Z** from launch. Fly left, then hold **X** under the relay. Keep firing as it opens at 16 seconds. Around 18 seconds, hold **R** and choose **Save echo & fly**. You can also save a flight that ended in a hit.
+1. **Record one wing.** Hold **Z** from launch. Fly left, then hold **X** under the relay. Keep firing as it opens at 16 seconds. **LIT** means your fire is reaching that relay. Around 18 seconds, while still safe, hold **R** for 0.6 seconds and choose **Save echo & fly**. You can also save a flight that ended in a hit.
 2. **Take the right wing.** Fire under the opposite relay while the echo repeats your first flight. Keep both relays lit together for half a second. Once the armor opens, cross to the center and focus fire through the turret into the core. Survive the killing shot and finish by 60 seconds.
 
 Gold ticks on an echo’s bar mark recorded relay hits. **L** or **R** indicates a possible half-second hold, including shots still in flight when the echo fades. Echoes disappear at their recorded endpoints, even if you destroy the weapon that killed them. They cannot block enemy fire.

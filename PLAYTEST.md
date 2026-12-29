@@ -1,4 +1,21 @@
-# Starfighter Echo · host guide
+# Starfighter Echo · beta 2 host guide
+
+Keep two groups separate. Use build and handout **1.0.0-beta.2** for
+pilots. Exclude beta 1 participants and anyone who has seen a walkthrough
+from both first-time groups.
+
+## Opening preview · 2–3 fresh viewers
+
+With permission, play **Starfighter-Echo-First-Look.mp4** once. It runs
+53 seconds and includes the opening and flight plan. Give no introduction
+to the story or controls. Withhold the trailer, game and handout.
+
+Ask only **“What’s happening here, and what do you plan to do first?”**
+With consent, write down their words privately before interpreting them.
+Listen for the threatened ferry, the pilot’s role and a useful first flight.
+If they see the threat but have no plan, revisit the briefing. If they can
+name the controls but miss the rescue, revisit the scene. Keep these viewers
+out of the pilot group.
 
 ## Invitation for Mac pilots
 
@@ -14,17 +31,17 @@ Agree on a time privately. Keep recruitment details out of the study.
 
 ## Before the session
 
-- Aim for at least five first-time pilots. Record the Mac group separately
+- Aim for at least five different first-time pilots. Record the Mac group separately
   from later Windows and Linux sessions. Include both Mac architectures
   if available. Check each platform before making claims about it.
 - Give participants only [the handout](PLAYTESTER.txt) and the matching
   archive. Use `macOS-arm64` for Apple Silicon or `macOS-x86_64` for Intel.
-  Keep the trailer, README walkthrough and your notes out of sight.
+  Keep the preview, trailer, README walkthrough and your notes out of sight.
 - Use the [draft checksums](RELEASE.md#prepare-the-draft) to check the
   file. Have an already tested laptop ready. Back up its [pilot folder](README.md#saved-data)
   with the game closed. Never ask a participant to override a security warning.
 - Keep a private copy of the [observation sheet](playtest-sheet.csv) outside
-  Git. Use a session number, never a name. Record the build and the actual
+  Git. Use a session number, never a name. Record the group, build and actual
   system used for each run, including any fallback to the host laptop.
 
 ## Run one 15-minute session
@@ -33,8 +50,8 @@ Agree on a time privately. Keep recruitment details out of the study.
 | --- | --- |
 | 0–2 | Ask separately for permission to observe and take anonymous notes, and for the local guest report described in the handout. Participation is voluntary. Stop on request. Leave declined data blank. |
 | 2–4 | Let the pilot unpack and launch. Time opening the app to the title. Record any block and the warning without paths. A blocked install stays in the install count even if the pilot switches laptops. |
-| 4–10 | With consent, open **Flight Academy → Playtests → Start guest session** for a new pilot. Say “Get the ferry through Split Gate.” Time the guest title to the first campaign launch. Leave Arcade selected. Let the pilot explore training. Give no tactical help for three launches or until they link. |
-| 10–13 | Ask what they expected to happen, what opened the armor or prevented it, and what they would change on the next flight. Ask what they could hear and read. Let them find the next mission or return to training. |
+| 4–10 | Say “Try the opening. Use whatever in-game help you like.” Let the pilot follow the handout. Watch their first menu choice on returning to the guest title and time it to first launch. Leave Arcade selected. Observe until the first link or three campaign launches, whichever comes first. Record whether they rewound before a hit. |
+| 10–13 | Ask the three questions below before explaining anything. Then ask what they could hear and read. Let them find the next mission or return to training. |
 | 13–15 | Return to the title. Choose **End playtest**. Let the pilot skip or answer with Left / Right, then choose **Finish session**. Ask separately before retaining or receiving the numbered JSON. Confirm that the original pilot is back. |
 
 If time runs short, record the interruption. If the pilot requests help,
@@ -42,6 +59,22 @@ give it and record when. Keep coached or repeat runs separate. If local
 reporting is declined, offer a demonstration or a separate unrecorded
 session on a spare profile. A pilot may withdraw a report at any time.
 Remove declined files from the host laptop and any working copies.
+
+## Debrief the pilot
+
+1. “What were you trying to prevent?”
+2. “What did the first flight give you?”
+3. “What could you have done while you were still safe?”
+
+If timing is unclear, ask “What opens the armor?” Record volunteered and
+prompted answers separately. A link after a fatal hit does not show whether
+the pilot knew they could rewind safely.
+
+For the first five uncoached pilots, aim for **four who can explain the
+rescue** and **four who can explain the maneuver**. Score each separately.
+The rescue means recognizing the danger to the ferry. Names and numbers
+are optional. The maneuver requires voluntary rewind, an echo repeating
+shots and both relays lit together. Mark missing answers as unknown.
 
 ## Review privately
 
@@ -72,7 +105,10 @@ uv run --no-sync python -m echo.study /path/to/consented-sessions
 - Review [flight milestones](FLIGHT_ACADEMY.md#uncoached-playtest), training,
   readability and optional feedback. Report installs separately from gameplay.
   Keep legacy data, repeat pilots, partial sessions and automated runs visible
-  as separate categories. A small group is exploratory.
+  as separate categories. Report comprehension from the notes separately
+  from links in the game reports. If pilots understand the maneuver but
+  struggle to link, check aim, timing and visibility before difficulty.
+  A small group is exploratory.
 - Reproduce each blocker with the same build, OS family, controls and
   settings. Record the steps, expected result, actual result, frequency
   and impact. Prioritize launch failures, crashes and save loss. For a

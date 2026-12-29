@@ -50,10 +50,10 @@ launches from campaign flights. Academy counts span all difficulties.
 Use the [host script and offline summary](PLAYTEST.md) with a fresh copy
 of the [observation sheet](playtest-sheet.csv). Keep participant files private.
 
-Run separate guest sessions with five first-time keyboard players. Start on
-Arcade and say only “Get the ferry through Split Gate.” Let them discover
-or skip the Academy. Give no tactical hints during the first three campaign
-launches. Aim for **four of five pilots linking within three launches**.
+Use at least five first-time keyboard players who have not seen the preview.
+Use the handout and leave difficulty at its default. Let pilots discover
+or skip training. Withhold story and tactical prompts until the first link
+or three campaign launches. Aim for **four of five linking within three launches**.
 
 Record the first campaign launch number for each milestone on Arcade.
 A usable echo is a lost or rewound flight that could hold a relay for
@@ -70,8 +70,8 @@ the first linked flight.
 | 4 | | | | | | |
 | 5 | | | | | | |
 
-After three attempts, ask where the recording will fly, when it will vanish
-and what opened the armor or prevented a link. After a loss, ask what hit the
+Start with the [neutral questions](PLAYTEST.md#debrief-the-pilot). Then ask
+where the recording will fly and when it will vanish. After a loss, ask what hit the
 cockpit before showing analysis. Record answers separately from the report.
 Check whether the pilot can find Blackout. For returning players, use the
 [story questions](CAMPAIGN.md#player-study).

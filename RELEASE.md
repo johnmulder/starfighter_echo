@@ -1,11 +1,11 @@
 # Starfighter Echo release plan
 
-## First beta · v1.0.0-beta.1
+## Split Gate · v1.0.0-beta.2
 
 Prepare a **draft** GitHub prerelease. Keep the build offline, playable
 with a keyboard and compatible with existing saves. The public repository
 and its CI artifacts remain accessible as before. Publishing the release
-is a separate decision.
+is a separate decision. Keep beta 1 and its observations separate.
 
 ## Milestones and acceptance checks
 
@@ -13,11 +13,11 @@ is a separate decision.
    package metadata and draft. Keep the commit SHA with the release.
    Track macOS on Apple Silicon and Intel, Windows x64 and Ubuntu x64 separately.
 2. **Run a structured study.** Provide a host script, participant handout,
-   consent text and an observation sheet. Recruit at least five first-time
-   keyboard pilots across the three systems. Aim for four of five linking
-   within three uncoached Arcade launches. Record incomplete sessions and
-   training separately. Add optional end-of-session feedback and an offline
-   report summary. Verify older reports and guest isolation.
+   consent text and an observation sheet. Test the preview with two or
+   three fresh viewers. Recruit at least five different first-time pilots.
+   Measure rescue comprehension, two-flight understanding and links within
+   three uncoached Arcade launches separately. Aim for four of five on each.
+   Track incomplete sessions and training. Check older reports and guest isolation.
 3. **Investigate friction.** Check first launch, a missed timing window,
    repeating the same wing, retries, difficulty selection and the path
    back to training. Reproduce specific problems with keyboard input. Keep
@@ -98,10 +98,11 @@ need credentials and first-launch checks on separate laptops.
    corresponding CI artifacts with verified signed builds of that SHA.
 2. Capture stills on a temporary pilot with
    `uv run --no-sync python -m tools.capture_beta`. Review the six PNGs
-   in `dist/beta/screenshots` and the one-minute trailer with sound.
-   Its relay close-ups use half speed. Keep media out of the first-flight
-   handout so participants can discover the game themselves.
-3. Stage only the archives, handout, trailer and stills. Generate
+   in `dist/beta2/screenshots` and the one-minute trailer with sound.
+   Its relay close-ups use half speed. Check the separate 53-second
+   opening preview with and without sound. Keep both videos and the
+   stills out of the [pilot session](PLAYTEST.md).
+3. Stage only the archives, handout, preview, trailer and stills. Generate
    `SHA256SUMS.txt` from these exact files. In the download directory
    check the list with `shasum -a 256 -c SHA256SUMS.txt` on Mac or
    `sha256sum -c SHA256SUMS.txt` on Linux. For an individual file, compare
