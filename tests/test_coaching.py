@@ -16,6 +16,7 @@ from echo.sim import (
     LIMIT,
     OPEN,
     RELAY_HOLD,
+    RELAYS,
     REWIND,
     SYNC,
     Game,
@@ -37,6 +38,61 @@ def screen(app: App) -> str:
     with patch.object(app.canvas, "text", wraps=app.canvas.text) as text:
         app.draw()
     return "\n".join(call.args[0] for call in text.call_args_list)
+
+
+@pytest.mark.usefixtures("desktop")
+def test_split_gate_distinguishes_one_light_from_a_complete_link(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    app.launch()
+    g = app.game
+    g.tick = OPEN - 1
+    g.track.poses = [g.pilot] * g.tick
+    g.shots = [Shot(*RELAYS[0], 0, 0, 0)]
+    g.step(Input())
+    one = screen(app)
+    assert "LEFT  /  LIT" in one and "RIGHT  /  FIRE" in one
+    assert "LINKED" not in one and "ARMOR OPEN" not in one
+    for _ in range(SYNC - 1):
+        g.shots = [Shot(x, y, 0, 0, 0) for x, y in RELAYS]
+        g.step(Input())
+    almost = screen(app)
+    assert g.sync == 59 and g.opened is None and "ARMOR OPEN" not in almost
+    assert "Both lit." in almost and "SYNC  98%" in almost
+    g.step(Input())
+    assert g.opened == g.tick and "ARMOR OPEN" in screen(app)
+
+
+@pytest.mark.usefixtures("desktop")
+@pytest.mark.parametrize(
+    ("fire", "reason"),
+    [(False, "You fired no shots."), (True, "Your flight ended before the relays opened.")],
+)
+def test_short_rewind_explains_the_miss(tmp_path: Path, fire: bool, reason: str) -> None:
+    app = App(tmp_path)
+    app.settings.reduced = True
+    app.launch()
+    key(app, pg.K_z, fire)
+    key(app, pg.K_r)
+    app.advance(REWIND / HZ)
+    retry = screen(app)
+    assert reason in retry and "Discard & fly keeps the slot free." in retry
+    assert "REWOUND" in retry and "PILOT DOWN" not in retry
+
+
+@pytest.mark.usefixtures("desktop")
+def test_retry_explains_why_two_useful_recordings_cannot_link(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    app.settings.reduced = True
+    app.launch()
+    g = app.game
+    g.tick = OPEN + 3 * HZ
+    g.echoes = (wing("left"),)
+    g.track.hits = wing("right", OPEN + 2 * HZ).hits
+    g.outcome = "rewind"
+    app.finish()
+    retry = screen(app)
+    assert "Your echo takes left. You take right." in retry
+    assert "The relays need more time together." in retry
 
 
 @pytest.mark.usefixtures("desktop")
@@ -117,6 +173,7 @@ def test_repeated_hits_offer_help_without_changing_the_sortie(
     app.advance(60)
     first = screen(app)
     assert "keeps the slot free" in first and "for Story" not in first
+    assert "You can rewind before a hit. Hold R for 0.6 s." in first
     choose(app, "Discard & fly")
     app.advance(60)
     assert app.game.outcome == "hit" and app.advice

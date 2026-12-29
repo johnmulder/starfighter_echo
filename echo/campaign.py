@@ -14,6 +14,7 @@ from .sim import (
     NODE_LOCK,
     OPEN,
     RELAYS,
+    REWIND,
     SPEED,
     SYNC,
     Game,
@@ -477,6 +478,8 @@ def plan_hint(
         return f"{action} {fire} through the scan to silence your copy."
     if paired_window(g.echoes, start):
         return "Echoes cover both relays. Focus fire on the center."
+    if guide and not g.mission and g.sync:
+        return "Both lit. Keep firing until the armor opens."
     if wing:
         target = other_lane(wing[2])
         if guide and not g.mission and g.inputs and (hint := _line_up(g, target, fire, auto)):
@@ -486,9 +489,13 @@ def plan_hint(
                 return f"Silent copy. Take the {target} relay."
             return f"Watch for red lanes. Take the {target} relay at 14 s."
         return f"Fire at the {target} relay. Echo holds {interval(*wing[:2])}."
-    if sustained_relay(g.track):
-        if guide and not g.mission and g.tick < 18 * HZ and not g.rewind:
-            return "Wing recorded. Keep firing through 18 s."
+    if route := sustained_relay(g.track):
+        if guide and not g.mission:
+            if g.tick < 18 * HZ and not g.rewind:
+                return "Wing recorded. Keep firing through 18 s."
+            return (
+                f"{route[1].capitalize()} ready. Hold {rewind} for {REWIND / HZ:.1f} s to rewind."
+            )
         return f"Wing recorded. Hold {rewind}, then save the echo."
     if coverage(g.echoes):
         return "Link missed. Keep your echo and try again."
@@ -576,6 +583,11 @@ def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[
         )
     if wing:
         side = other_lane(wing[2])
+        if not g.mission:
+            return (
+                f"Your echo takes {wing[2]}. You take {side}.",
+                f"Fire from launch. Keep {side} lit {interval(*wing[:2])}.",
+            )
         first = f"{wing[2].capitalize()} echo holds {interval(*wing[:2])}."
         if g.mission == 3:
             return first, f"Fire center for 2 s. Fly {side}. Watch for trackers."

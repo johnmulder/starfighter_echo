@@ -7,7 +7,7 @@ import pygame as pg
 
 from . import arena, chair, challenges, console, dawn, dawn_view, fleet, review, route, school
 from .academy import PAGES
-from .analysis import draw_analysis
+from .analysis import draw_analysis, flight_evidence
 from .campaign import (
     DEADLINES,
     MISSIONS,
@@ -856,19 +856,27 @@ class Interface:
             )
         if full:
             self._track(g.track, 0, 510, a.selection == 0 and a.rewinds_left != 0)
-        elif self._guide(g) and a.selection == 0 and not g.track.relay_windows:
-            c.text("This flight has no half-second relay hold.", 688, 529, 19, DIM)
-            c.text("Discard & fly keeps the slot free.", 688, 559, 19, DIM)
+        elif self._guide(g) and a.selection == 0 and not g.opened:
+            evidence, detail = flight_evidence(g)
+            c.text(evidence, 688, 529, 19, DIM, max_w=510)
+            if not g.track.relay_windows:
+                detail = "Discard & fly keeps the slot free."
+            c.text(detail, 688, 559, 19, DIM, max_w=510)
         else:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
             c.text("Shots keep flying after your echo fades.", 688, 559, 19, DIM)
-        if tip and self._guide(g):
-            if g.difficulty and g.outcome in ("hit", "beam"):
+        if not full and self._guide(g):
+            if tip and g.difficulty and g.outcome in ("hit", "beam"):
                 change = self.key("left" if g.difficulty == 1 else "right")
                 extra = f"For two shields, end sortie. In Campaign, press {change} for Story."
-            else:
+            elif tip:
                 extra = "For guided practice, end sortie and open Flight Academy."
-            c.text(extra, 688, 608, 17, GOLD, max_w=510)
+            elif not g.echoes and g.outcome in ("hit", "beam"):
+                extra = f"You can rewind before a hit. Hold {self.key('rewind')} for {REWIND / HZ:.1f} s."
+            else:
+                extra = ""
+            if extra:
+                c.text(extra, 688, 608, 17, GOLD, max_w=510)
         self.menu(80, 342, 394, 53)
         if not a.academy.practice and a.settings.story and a.radio.loss[1]:
             speaker, message = a.radio.loss

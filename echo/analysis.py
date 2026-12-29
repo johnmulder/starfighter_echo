@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from .campaign import DIFFICULTIES, ROUTES, TIMEOUTS, coverage, next_plan
+from .campaign import DIFFICULTIES, ROUTES, TIMEOUTS, coverage, next_plan, other_lane
 from .convoy import SIDES, Convoy
 from .graphics import DIM, GOLD, LINE, TEAL, WHITE, Canvas, px
 from .scene import Scene
@@ -109,7 +109,8 @@ def _cause(g: Game) -> tuple[str, str]:
     return "Escort fire", "An escort’s round hit the white cockpit diamond."
 
 
-def _evidence(g: Game) -> tuple[str, str]:
+def flight_evidence(g: Game) -> tuple[str, str]:
+    """Explain the actual result, including shots that can land after a rewind."""
     if isinstance(g, Convoy):
         return (
             f"Kestrel hull   {g.hull} / {g.max_hull}",
@@ -129,6 +130,15 @@ def _evidence(g: Game) -> tuple[str, str]:
         return "You missed the long light.", "The right switch stayed offline."
     if wing := coverage((g.track,)):
         start, end, side = wing
+        if (
+            not g.mission
+            and coverage(g.echoes, wing=other_lane(side))
+            and not paired_window((*g.echoes, g.track))
+        ):
+            return (
+                "The relays need more time together.",
+                "Match your echo’s fire for half a second.",
+            )
         if g.mission == 1 and side == "right":
             return "You reached the right switch.", "That switch rejects shots from recordings."
         return (
@@ -145,7 +155,7 @@ def _evidence(g: Game) -> tuple[str, str]:
     if not g.track.volleys:
         return "You fired no shots.", "This recording repeats only your movement."
     if g.tick < OPEN:
-        return "The relays open at 16 s.", "Your recording ended before it could hold a wing."
+        return "Your flight ended before the relays opened.", "Keep firing as they open at 16 s."
     if g.mission == 2 and paired_window(g.echoes):
         return (
             "The echoes had a shared firing window.",
@@ -153,8 +163,8 @@ def _evidence(g: Game) -> tuple[str, str]:
         )
     if g.stats[0].left or g.stats[0].right:
         return (
-            "Your shots reached a relay.",
-            "Neither wing stayed lit for half a second from your fire.",
+            "Your relay hold fell short of half a second.",
+            "Keep firing at the same relay to keep it lit.",
         )
     return "Your shots missed both relays.", "This recording cannot hold a wing."
 
@@ -248,7 +258,7 @@ def draw_analysis(ui: "Interface") -> None:
         plan = "Clear this squadron and leave the sortie.", "Your campaign progress is safe."
     elif a.analysis_choice == "End practice":
         plan = "Leave the simulator.", "Practice flights do not affect the campaign."
-    for x, lines in ((84, _evidence(g)), (660, plan)):
+    for x, lines in ((84, flight_evidence(g)), (660, plan)):
         for n, line in enumerate(lines):
             c.text(line, x, 562 + n * 30, 20, WHITE if n == 0 else DIM, max_w=540)
     c.line((84, 631), (1196, 631), LINE)

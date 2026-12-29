@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pygame as pg
 import pytest
 
-from echo.analysis import Coach, _cause, _evidence
+from echo.analysis import Coach, _cause, flight_evidence
 from echo.app import App
 from echo.sim import OPEN, SYNC, Fighter, Game, Input, Shot
 from tests.test_app import tap
@@ -76,7 +76,7 @@ def test_short_overlap_remains_measurable_after_relays_go_dark() -> None:
     for _ in range(SYNC):
         g.step(Input())
     assert g.sync == 0 and 0 < g.peak_sync < SYNC and not g.opened
-    assert "half a second" in _evidence(g)[0]
+    assert "half a second" in flight_evidence(g)[0]
 
 
 def test_coach_streak_needs_repeated_failures_and_resets_on_progress() -> None:
@@ -98,7 +98,7 @@ def test_coach_streak_needs_repeated_failures_and_resets_on_progress() -> None:
     coach.record(useful)
     coach.record(useful)
     assert not coach.hint(useful)
-    assert "hold the left" in _evidence(useful)[0]
+    assert "hold the left" in flight_evidence(useful)[0]
     duplicate = recording(echoes_from=useful)
     coach.record(duplicate)
     assert not coach.hint(duplicate)

@@ -296,7 +296,9 @@ class Scene:
                 side = "LEFT" if i == 0 else "RIGHT"
                 if g.mission in (1, 2):
                     side = "KIT" if g.mission == 1 and i == 1 else "ECHO"
-                tag = ("LINKED" if locked else "FIRE") if online else "16s"
+                tag = "FIRE" if online else "16s"
+                if locked:
+                    tag = "LIT" if not g.mission else "LINKED"
                 if g.mission == 1 and i == 1 and not g.legacy and not g.crossed:
                     tag = "LOCKED" if g.tick >= g.cross_end else "14s"
                 if online and side == "ECHO" and not locked:
