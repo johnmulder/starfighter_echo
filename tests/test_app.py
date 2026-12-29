@@ -416,6 +416,9 @@ def test_gallery_replays_the_best_clear_or_a_bundled_flight(app: App) -> None:
 
 
 def test_ending_stops_at_the_blast_even_with_a_longer_echo(app: App) -> None:
+    # The voice meter follows real playback time even when the replay clock is still.
+    app.settings.voice = 0
+    app.mix()
     center = Game()
     while center.outcome == "flying":
         center.step(Input(fire=True))
@@ -431,7 +434,13 @@ def test_ending_stops_at_the_blast_even_with_a_longer_echo(app: App) -> None:
     # No samples from the unused tail of a longer track should appear in the tactical replay.
     before = pg.image.tobytes(app.draw(), "RGB")
     del center.track.poses[game.tick + 1 :]
-    assert pg.image.tobytes(app.draw(), "RGB") == before
+    after = pg.image.tobytes(app.draw(), "RGB")
+    assert len(after) == len(before)
+    if after != before:
+        # A full pytest byte diff for a single pixel can fill the CI log.
+        first = next(i for i, (a, b) in enumerate(zip(before, after)) if a != b)
+        y, x = divmod(first // 3, SIZE[0])
+        pytest.fail(f"Trimming the unused echo tail changed the frame at ({x}, {y})")
 
 
 def test_every_caption_has_a_recording_that_fits(app: App) -> None:

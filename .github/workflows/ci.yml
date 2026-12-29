@@ -31,7 +31,7 @@ jobs:
       - name: Install uv
         run: python -m pip install uv==0.5.30
       - name: Install locked game, test and build dependencies
-        run: uv sync --locked --group art
+        run: uv sync --locked --group art --link-mode copy
       - name: Lint
         run: uv run --no-sync ruff check echo tests run.py package_game.py tools
       - name: Strict type checks
