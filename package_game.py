@@ -1,12 +1,16 @@
 """Build on the target desktop OS and smoke-test a freshly unpacked copy."""
 
+import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
+from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from echo.version import VERSION
 
@@ -14,6 +18,86 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 GAME = "Starfighter Echo"
 SYSTEM = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}[sys.platform]
+
+
+def build_environment(sign: bool) -> dict[str, str]:
+    """Keep a routine build local, even on a configured release machine."""
+    env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(ROOT / "build/pyinstaller"))
+    if not sign:
+        env.pop("ECHO_MAC_IDENTITY", None)
+    elif sys.platform == "darwin":
+        if not env.get("ECHO_MAC_IDENTITY", "").startswith("Developer ID Application: "):
+            raise ValueError("Set ECHO_MAC_IDENTITY to the Developer ID Application name")
+        if not env.get("ECHO_NOTARY_PROFILE", "").strip():
+            raise ValueError("Set ECHO_NOTARY_PROFILE to a notarytool keychain profile")
+    elif sys.platform == "win32":
+        if not re.fullmatch("[a-fA-F0-9]{40}", env.get("ECHO_WINDOWS_CERT", "")):
+            raise ValueError("Set ECHO_WINDOWS_CERT to the signing certificate thumbprint")
+        url = urlsplit(env.get("ECHO_TIMESTAMP_URL", ""))
+        if url.scheme != "https" or not url.hostname or url.username is not None:
+            raise ValueError("Set ECHO_TIMESTAMP_URL to an HTTPS timestamp server")
+    else:
+        raise ValueError("--sign requires macOS or Windows")
+    return env
+
+
+def zip_app(folder: Path, archive: Path) -> None:
+    subprocess.run(
+        ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", folder, archive], check=True
+    )
+
+
+def sign_game(folder: Path, staging: Path) -> None:
+    """Use installed credentials only. Never ship a failed or pending submission."""
+    if sys.platform == "darwin":
+        # PyInstaller signs nested binaries and the app with the configured identity.
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", folder], check=True)
+        upload = staging / "submission.zip"
+        zip_app(folder, upload)
+        result = subprocess.run(
+            [
+                "xcrun",
+                "notarytool",
+                "submit",
+                upload,
+                "--keychain-profile",
+                os.environ["ECHO_NOTARY_PROFILE"],
+                "--wait",
+                "--output-format",
+                "json",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        submission = json.loads(result.stdout)
+        if submission.get("status") != "Accepted":
+            raise RuntimeError(f"Notarization failed. Check submission {submission.get('id')}")
+        subprocess.run(["xcrun", "stapler", "staple", folder], check=True)
+    elif sys.platform == "win32":
+        subprocess.run(
+            [
+                "signtool",
+                "sign",
+                "/sha1",
+                os.environ["ECHO_WINDOWS_CERT"],
+                "/fd",
+                "SHA256",
+                "/tr",
+                os.environ["ECHO_TIMESTAMP_URL"],
+                "/td",
+                "SHA256",
+                folder / (GAME + ".exe"),
+            ],
+            check=True,
+        )
+
+
+def verify_publisher(folder: Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.run(["xcrun", "stapler", "validate", folder], check=True)
+        subprocess.run(["spctl", "--assess", "--type", "execute", folder], check=True)
+    elif sys.platform == "win32":
+        subprocess.run(["signtool", "verify", "/pa", "/tw", folder / (GAME + ".exe")], check=True)
 
 
 def verify_assets(source: Path, bundled: Path) -> None:
@@ -36,9 +120,7 @@ def archive_and_extract(folder: Path, staging: Path, target: Path) -> Path:
     name = staging / f"Starfighter-Echo-{VERSION}-{SYSTEM}-{arch}"
     if sys.platform == "darwin":
         archive = staging / (name.name + ".zip")
-        subprocess.run(
-            ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", folder, archive], check=True
-        )
+        zip_app(folder, archive)
         subprocess.run(["ditto", "-x", "-k", archive, target], check=True)
     elif sys.platform == "win32":
         archive = Path(shutil.make_archive(str(name), "zip", folder.parent, folder.name))
@@ -68,6 +150,14 @@ def verify_game(folder: Path) -> None:
 
 
 def main() -> None:
+    parser = ArgumentParser(allow_abbrev=False)
+    parser.add_argument(
+        "--sign",
+        action="store_true",
+        help="Use publisher credentials and submit the app to Apple or timestamp on Windows.",
+    )
+    sign = parser.parse_args().sign
+    env = build_environment(sign)
     subprocess.run(
         [
             sys.executable,
@@ -79,14 +169,18 @@ def main() -> None:
             "starfighter.spec",
         ],
         cwd=ROOT,
-        env=dict(os.environ, PYINSTALLER_CONFIG_DIR=str(ROOT / "build/pyinstaller")),
+        env=env,
         check=True,
     )
     folder = DIST / (GAME + ".app" if sys.platform == "darwin" else GAME)
     # Publish only after testing the actual archive, away from the source assets.
     with TemporaryDirectory(dir=DIST) as stage, TemporaryDirectory() as unpacked:
+        if sign:
+            sign_game(folder, Path(stage))
         target = Path(unpacked) / "Mara & Kit – 朝"
         archive = archive_and_extract(folder, Path(stage), target)
+        if sign:
+            verify_publisher(target / folder.name)
         verify_game(target / folder.name)
         result = archive.replace(DIST / archive.name)
     print(f"Verified {result}")

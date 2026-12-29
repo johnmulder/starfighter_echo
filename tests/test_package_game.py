@@ -3,9 +3,12 @@
 import sys
 import tomllib
 from pathlib import Path
+from subprocess import CalledProcessError
+from unittest.mock import patch
 
 import pytest
 
+import package_game
 from echo.version import VERSION
 from package_game import ROOT, archive_and_extract, verify_assets
 
@@ -51,3 +54,83 @@ def test_reject_incomplete_stale_and_changed_assets(tmp_path: Path) -> None:
     (bundled / "stale").touch()
     with pytest.raises(RuntimeError, match="Extra assets.*stale"):
         verify_assets(source, bundled)
+
+
+def test_signing_is_explicit_and_requires_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ECHO_MAC_IDENTITY", "-")
+    monkeypatch.delenv("ECHO_NOTARY_PROFILE", raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert "ECHO_MAC_IDENTITY" not in package_game.build_environment(False)
+    with pytest.raises(ValueError, match="Developer ID"):
+        package_game.build_environment(True)
+    name = "Developer ID Application: Test"
+    monkeypatch.setenv("ECHO_MAC_IDENTITY", name)
+    with pytest.raises(ValueError, match="ECHO_NOTARY_PROFILE"):
+        package_game.build_environment(True)
+    monkeypatch.setenv("ECHO_NOTARY_PROFILE", "beta")
+    assert package_game.build_environment(True)["ECHO_MAC_IDENTITY"] == name
+    monkeypatch.setattr(sys, "platform", "linux")
+    with pytest.raises(ValueError, match="requires macOS or Windows"):
+        package_game.build_environment(True)
+
+
+def test_notarize_before_stapling_and_validate_after_extract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("ECHO_NOTARY_PROFILE", "beta")
+    folder = tmp_path / "Test.app"
+    extracted = tmp_path / "unpacked/Test.app"
+    with patch("package_game.subprocess.run") as run:
+        run.return_value.stdout = b'{"status":"Invalid","id":"example"}'
+        with pytest.raises(RuntimeError, match="example"):
+            package_game.sign_game(folder, tmp_path)
+        assert run.call_count == 3
+        run.reset_mock()
+        run.return_value.stdout = b'{"status":"Accepted"}'
+        package_game.sign_game(folder, tmp_path)
+        package_game.verify_publisher(extracted)
+        verify, archive, submit, staple, check, assess = [c.args[0] for c in run.call_args_list]
+        assert verify[0] == "codesign" and archive[0] == "ditto"
+        assert archive[-1] == submit[3] and submit[4:7] == ["--keychain-profile", "beta", "--wait"]
+        assert staple == ["xcrun", "stapler", "staple", folder]
+        assert check == ["xcrun", "stapler", "validate", extracted]
+        assert assess[0] == "spctl" and assess[-1] == extracted
+        assert all(c.kwargs["check"] for c in run.call_args_list)
+
+
+def test_windows_signature_and_timestamp_are_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("ECHO_WINDOWS_CERT", "bad")
+    with pytest.raises(ValueError, match="thumbprint"):
+        package_game.build_environment(True)
+    monkeypatch.setenv("ECHO_WINDOWS_CERT", "f" * 40)
+    monkeypatch.setenv("ECHO_TIMESTAMP_URL", "http://example.org")
+    with pytest.raises(ValueError, match="HTTPS"):
+        package_game.build_environment(True)
+    monkeypatch.setenv("ECHO_TIMESTAMP_URL", "https://example.org")
+    package_game.build_environment(True)
+    with patch("package_game.subprocess.run") as run:
+        package_game.sign_game(tmp_path, tmp_path)
+        package_game.verify_publisher(tmp_path)
+        sign, check = [c.args[0] for c in run.call_args_list]
+        assert sign[:4] == ["signtool", "sign", "/sha1", "f" * 40]
+        assert sign[4:-1] == ["/fd", "SHA256", "/tr", "https://example.org", "/td", "SHA256"]
+        assert check == ["signtool", "verify", "/pa", "/tw", tmp_path / "Starfighter Echo.exe"]
+        assert all(c.kwargs["check"] for c in run.call_args_list)
+
+
+def test_failed_signing_blocks_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(package_game, "DIST", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["package_game.py", "--sign"])
+    with (
+        patch("package_game.build_environment", return_value={}),
+        patch("package_game.subprocess.run"),
+        patch("package_game.sign_game", side_effect=CalledProcessError(1, "sign")),
+        patch("package_game.archive_and_extract") as archive,
+        pytest.raises(CalledProcessError),
+    ):
+        package_game.main()
+    archive.assert_not_called()
