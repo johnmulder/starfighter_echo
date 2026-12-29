@@ -51,7 +51,7 @@ FERRY_JETS = ((23, 238), (40, 271), (66, 168), (82, 201))
 STILLS = {
     "intro": (3.3, 6.18, 12.4, 16.4, 22),
     "echo": (1.6, 7.3, 10, 15, 19.8, 22.4),
-    "home": (1.1, 9.7, 13.4, 17.8, 22),
+    "home": (1.1, 9.7, 13.4, 17.8, 24.25),
 }
 
 
@@ -438,10 +438,15 @@ class Cinema:
         else:
             u = t - plan
             self.background(u)
-            # A proposal, including when the first flight was too short to hit anything.
+            # The gallery demonstrates the rule. A failed recording needs a new pass.
+            needs_wing = bool(tracks) and side is None
             sync = ease(1 + (t - UNLOCK) / (SYNC / HZ))
             self.carrier(u, 173, sync=sync)
-            c.mono("FLIGHT PLAN   /   RELAYS AT 16 s", 58, 103, TEAL, 15)
+            if needs_wing:
+                c.mono("EXAMPLE   /   NEW ECHO NEEDED", 58, 103, GOLD, 15)
+            else:
+                c.mono("FLIGHT PLAN   /   RELAYS AT 16 s", 58, 103, TEAL, 15)
+            echo_label = "NEXT ECHO" if needs_wing else "ECHO"
             for sign in (-1, 1):
                 echo = sign == (1 if side == "right" else -1)
                 move = u if echo else t - reply
@@ -451,6 +456,11 @@ class Cinema:
                 c.glow(x, y + 34, 77, (21, 139, 207))
                 c.line((x, y + 30), (x, y + 96), TEAL, 4)
                 c.img(ghost(3, 1) if echo else sprite("pilot3"), x, y)
+                if move >= 1.7:
+                    w = 136 if echo and needs_wing else 76
+                    cx = round(x - sign * (46 + w / 2))
+                    c.shade(205, x=cx - w // 2, y=round(y) - 14, w=w, h=28)
+                    c.mono(echo_label if echo else "YOU", cx, y, col, 17, "center", 2)
                 if move >= 2.3:
                     for i in range(4):
                         h = y - 22 - ((u * 570 + i * 43) % 170)
@@ -562,8 +572,18 @@ class Cinema:
         else:
             u = t - dawn
             self.background(u, True)
-            self.ferry(269 + 137 * u, 386 - 33 * u, 0.76 - 0.09 * u, u)
-            self.dart(338 + 140 * u, 234 - 20 * u, 0.45 - 0.06 * u, 4, u, damaged=True, power=0.65)
+            # Match the ring from the blockade shot. Kit passes through first.
+            x, y, scale = 246 + 195 * u, 400 - 42 * u, 0.74 - 0.095 * u
+            _gate_arch(self.c, 640, 277, -1)
+            self.ferry(x, y, scale, u)
+            self.dart(300 + 204 * u, 223 - 26 * u, 0.38 - 0.05 * u, 4, u, damaged=True, power=0.65)
+            _gate_arch(self.c, 640, 277, 1)
+            # Wait for the stern to clear the near rim.
+            clear = x - 320 * scale > 740
+            self.c.shade(202, x=505, y=460, w=270, h=26)
+            self.c.mono(
+                "MARIGOLD THROUGH" if clear else "SPLIT GATE", 640, 472, TEAL, 17, "center", 3
+            )
 
     def draw(
         self,
