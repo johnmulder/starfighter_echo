@@ -178,7 +178,7 @@ def draw_report(ui: "Interface", report: Report | None, number: int, count: int)
         c.text(message, 640, 332, 30, WHITE, "display", "center")
         if not count:
             c.text(
-                "Start a guest playtest to collect results on this Mac.",
+                "Start a guest playtest to save a report here.",
                 640,
                 390,
                 21,

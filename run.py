@@ -20,6 +20,7 @@ from echo.dawn import TITLE as EPILOGUE
 from echo.dialogue import VOICES
 from echo.elite import Elite
 from echo.graphics import SIZE
+from echo.paths import profile_directory
 from echo.trials import Trial
 
 
@@ -197,7 +198,7 @@ def launch(args: list[str]) -> None:
     )
     options = parser.parse_args(args)
     if not (options.smoke_test or options.dawn_playtest):
-        main(Path.home() / "Library" / "Application Support" / "Starfighter Echo")
+        main(profile_directory())
         return
 
     with TemporaryDirectory() as folder:

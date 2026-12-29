@@ -34,9 +34,10 @@ and radio captions. See [replay and tactical planning](TACTICS.md).
    campaign or simulator flight leaves that attempt incomplete.
 3. Open **Playtests → View reports** to revisit sessions. Use **Left / Right**
    for reports and **Up / Down** for difficulty. Remove a report by deleting
-   its numbered JSON file in `~/Library/Application Support/Starfighter Echo/playtests/`.
+   its numbered JSON file in the [pilot folder](README.md#saved-data)
+   under `playtests/`.
 
-Reports stay on this Mac. They include Academy use, flight and link times,
+Reports stay on this device. They include Academy use, flight and link times,
 the first wing hit, echo coverage, outcomes and whether coaching applied.
 They exclude names, hardware IDs, key sequences and replay data. Challenges
 and takeovers add no attempts. The report separates practice clears and

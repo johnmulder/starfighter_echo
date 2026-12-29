@@ -253,7 +253,7 @@ def _playtests(ui: "Interface") -> None:
     else:
         c.text("Start fresh on Arcade with the default controls.", 87, 215, 26)
         c.text(
-            "Get the pilot’s consent before starting. The report stays on this Mac.", 87, 267, 21
+            "Get the pilot’s consent before starting. Reports stay on this device.", 87, 267, 21
         )
         c.text(
             "Records launches, training use, timing, links and outcomes. No names or key presses.",

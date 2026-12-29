@@ -33,7 +33,7 @@ If all three slots are full, replace an echo or discard the new flight. **X** on
 
 ### Flight Academy
 
-The three lessons protect you from damage and save completion on this Mac. The simulator uses normal combat rules with unlimited retries. Training leaves campaign progress and records intact.
+The three lessons protect you from damage and save completion on this device. The simulator uses normal combat rules with unlimited retries. Training leaves campaign progress and records intact.
 
 | Activity | What to do |
 | --- | --- |
@@ -173,7 +173,19 @@ Under **View reports**, use **Left / Right** for sessions and **Up / Down** for 
 
 ## Saved data
 
-Normal saves live in `~/Library/Application Support/Starfighter Echo/`.
+| System | Pilot folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/Starfighter Echo/` |
+| Windows | `%LOCALAPPDATA%\Starfighter Echo` (defaults to `%USERPROFILE%\AppData\Local\Starfighter Echo`) |
+| Linux | `$XDG_DATA_HOME/starfighter-echo/` (defaults to `~/.local/share/starfighter-echo/`) |
+
+On Windows and Linux, an older version may have saved everything under
+`Library/Application Support/Starfighter Echo` in your home folder. If the
+native folder is missing, the game copies the old profile on launch and
+keeps the original. If copying fails, the game keeps using the old folder
+and retries next time. An existing native folder takes priority. To restore
+a backup, close the game, back up your current pilot folder and replace it
+with the saved copy.
 
 | File | Contents |
 | --- | --- |
