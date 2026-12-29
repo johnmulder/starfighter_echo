@@ -23,11 +23,15 @@ def test_answer_is_optional_and_only_saved_on_finish(tmp_path: Path) -> None:
     choose(app, "Flight Academy")
     choose(app, "Playtests")
     assert app.options()[app.selection] == "Back"
+    with patch.object(app.canvas, "text", wraps=app.canvas.text) as text:
+        app.draw()
+    assert any("Arcade is the default difficulty" in c.args[0] for c in text.call_args_list)
     tap(app, pg.K_z)
     assert app.page == "academy" and not (tmp_path / "playtests").exists()
     choose(app, "Playtests")
     choose(app, "Start guest session")
     assert app.report
+    assert app.settings.difficulty == 1 and app.options()[app.selection] == "Launch sortie"
     path = app.report.path
     initial = path.read_bytes()
     for cancel in (pg.K_ESCAPE, pg.K_z):

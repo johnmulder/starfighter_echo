@@ -261,7 +261,12 @@ def _playtests(ui: "Interface") -> None:
         c.key(ui.key("left") + " / " + ui.key("right"), 470, 358, "Change answer")
         c.text("Your answer is saved only when you finish.", 87, 578, 18, DIM)
     else:
-        c.text("Start fresh on Arcade with the default controls.", 87, 207, 26)
+        c.text(
+            "Arcade is the default difficulty. Choose Launch sortie on the title screen.",
+            87,
+            207,
+            26,
+        )
         c.text("Start only with the pilot’s consent. The report stays on this device.", 87, 255, 21)
         c.text(
             "We record the game version, operating system, training, flights, timing and results.",

@@ -16,6 +16,7 @@ from package_game import ROOT, archive_and_extract, verify_assets
 def test_release_version_matches_metadata() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert VERSION.replace("-beta.", "b") == project["version"]
+    assert VERSION in (ROOT / "PLAYTESTER.txt").read_text(encoding="utf-8").splitlines()[0]
 
 
 def test_native_archive_round_trip(tmp_path: Path) -> None:
