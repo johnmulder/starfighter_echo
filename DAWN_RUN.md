@@ -86,7 +86,7 @@ with reduced motion.
 - Scene tests check the count of 86, the switch and bow light, and whose
   mouth moves during a reply. They cover seeking, reduced motion and
   all five signal sequences with sound and flashes disabled.
-- The Mac smoke test enters Kit’s cockpit, boards with a temporary
+- The desktop smoke test enters Kit’s cockpit, boards with a temporary
   completed profile and visits Sol to load all four character sheets.
 
 The captions-only keyboard walkthrough led to four changes. The menu
@@ -101,12 +101,19 @@ Human observations are still pending. Run each command separately from
 the project folder, alternating which route players see first.
 
 ```sh
-.venv/bin/python run.py --dawn-playtest destroy
-.venv/bin/python run.py --dawn-playtest share
+uv run --locked --python 3.13 python run.py --dawn-playtest destroy
+uv run --locked --python 3.13 python run.py --dawn-playtest share
 ```
 
-For the Mac build, replace `.venv/bin/python run.py` with
-`"dist/Starfighter Echo.app/Contents/MacOS/Starfighter Echo"`.
+For a standalone build, run the launcher from its extracted folder with
+the same `--dawn-playtest` option.
+
+| System | Launcher |
+| --- | --- |
+| macOS | `"./Starfighter Echo.app/Contents/MacOS/Starfighter Echo"` |
+| Windows PowerShell | `& ".\Starfighter Echo.exe"` |
+| Linux | `"./Starfighter Echo"` |
+
 Each session starts at the title with default keys, story on, audio muted
 and one ending unlocked. Quit the game between routes. Normal exit removes
 the temporary profile. The launcher leaves the owner’s saves alone and

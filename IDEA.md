@@ -106,7 +106,8 @@ mission rules, difficulty, seed, winning inputs and echo tracks together.
 Use `make check` for Ruff, strict mypy and pytest. Check that replay state
 matches at each tick with inputs stepped at 30, 60 and 120 frames per
 second. Cover early rewinds, full slots, simultaneous hits, pause and a
-destroyed turret. Package a standalone Mac app with `make build`.
+destroyed turret. Build and verify [standalone packages](PLATFORMS.md)
+on macOS, Linux and Windows.
 
 The original hardware targets are steady 60 fps at 1080p on an M3 Max
 with all four ships firing, low input latency and an 8BitDo Arcade Stick

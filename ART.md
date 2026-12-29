@@ -2,19 +2,19 @@
 
 ## Rendering the fleet
 
-Run `make install-dev`, then use these commands from the repository root.
+Run `uv sync --locked --python 3.13 --group art`, then use these commands from the repository root.
 The renderers share geometry and lighting code in `tools/models.py`. Players
 use the bundled assets in `echo/assets/` and need no rendering tools.
 
 | Command | Output |
 | --- | --- |
-| `.venv/bin/python tools/models.py` | Seven pilot bank angles, base escort, Carrier, turret and doors |
-| `.venv/bin/python tools/armory.py` | Carrier launch bays and four specialist escorts |
-| `.venv/bin/python tools/stations.py` | Jammer and Vault hulls, wings, dishes and clamps |
-| `.venv/bin/python tools/flagships.py` | Hunter and Beacon hulls, wings, blades and vanes |
-| `.venv/bin/python tools/cinema_models.py` | Marigold ferry, nine fighter angles and a damaged fighter in `story/` |
-| `.venv/bin/python tools/kestrel.py` | Kestrel rescue launch with twelve illuminated windows in `story/kestrel.png` |
-| `.venv/bin/python tools/model_icon.py` | Mac app icon, `icon.icns` |
+| `uv run --no-sync python tools/models.py` | Seven pilot bank angles, base escort, Carrier, turret and doors |
+| `uv run --no-sync python tools/armory.py` | Carrier launch bays and four specialist escorts |
+| `uv run --no-sync python tools/stations.py` | Jammer and Vault hulls, wings, dishes and clamps |
+| `uv run --no-sync python tools/flagships.py` | Hunter and Beacon hulls, wings, blades and vanes |
+| `uv run --no-sync python tools/cinema_models.py` | Marigold ferry, nine fighter angles and a damaged fighter in `story/` |
+| `uv run --no-sync python tools/kestrel.py` | Kestrel rescue launch with twelve illuminated windows in `story/kestrel.png` |
+| `uv run --no-sync python tools/model_icon.py` | Mac app icon `icon.icns` and Windows and Linux icon `icon.png` |
 
 [The fleet renderer](echo/fleet.py) animates the same parts in briefings,
 story scenes and combat. [Orbital scenery](echo/skies.py) combines bundled

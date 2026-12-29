@@ -2,7 +2,17 @@
 
 You’re Kit, escorting your sister Mara’s ferry out of Lumen with 86 people aboard. You have 60 seconds to destroy each boss. Save a flight as an **echo** and it will fly and fire alongside you on the next attempt. You can bring up to three echoes.
 
-**Apple Silicon Mac** — Double-click **Starfighter Echo.app** in Finder. The packaged game runs offline with a keyboard. If you cloned the repository, see [Development](#development).
+## Play on a laptop
+
+Open the latest successful [CI run on main](https://github.com/johnmulder/starfighter_echo/actions/workflows/ci.yml?query=branch%3Amain) while signed in to GitHub. Under **Artifacts**, choose the archive for your operating system and processor. Extract the entire archive. The game runs offline with just a keyboard.
+
+| System | Launch |
+| --- | --- |
+| macOS | Unzip and open **Starfighter Echo.app** in Finder. The app is ad hoc signed and unnotarized. |
+| Windows | Choose **Extract All** on the ZIP. Open **Starfighter Echo.exe** inside the extracted folder. Keep `_internal` beside it. The executable is unsigned. |
+| Linux | Extract the `.tar.gz` with `tar -xzf` followed by the archive name. In the extracted folder run `./"Starfighter Echo"`. Keep `_internal` beside it. |
+
+If you cloned the repository, you can [run from source](#development).
 
 Use the arrows to navigate, **Z** to select and **Esc** to go back. This guide uses the default keys. Remapped controls appear on screen.
 
@@ -202,16 +212,41 @@ Boss records favor faster clears, then fewer echoes. Earlier recordings play und
 
 ## Development
 
-Use Python 3.13, uv and Make. Run these commands from the repository root.
+From the repository root, use uv to run the game with Python 3.13 in
+PowerShell or a POSIX shell. The first run needs network access to fetch
+missing dependencies.
+
+```sh
+uv run --locked --no-dev --python 3.13 python run.py
+```
+
+For development, install the locked tools before using `--no-sync`.
+These commands build for the operating system and CPU running Python.
+
+```sh
+uv sync --locked --python 3.13 --group art
+uv run --no-sync ruff check echo tests run.py package_game.py tools
+uv run --no-sync mypy echo tests run.py package_game.py tools
+uv run --no-sync python -m coverage run --branch --source=echo -m pytest -q
+uv run --no-sync python -m coverage report --show-missing
+uv run --no-sync python package_game.py
+```
+
+If you have Make, these shortcuts use the same environment.
 
 | Command | Result |
 | --- | --- |
 | `make install-dev` | Install the locked environment, including the art tools. |
 | `make play` | Run from source. |
 | `make check` | Run Ruff, strict mypy and pytest. |
-| `make build` | Run the checks, build `dist/Starfighter Echo.app`, verify its ad hoc signature and run a headless smoke test with a temporary profile. The build is unnotarized. |
+| `make build` | Run the checks, build the game, verify the archive and leave both in `dist/`. |
 
-[GitHub Actions](.github/workflows/ci.yml) runs `make check` with branch coverage on pull requests and pushes to `main`.
+[GitHub Actions](.github/workflows/ci.yml) checks macOS, Windows and
+Ubuntu on pull requests and pushes to `main`. Each job runs the source
+game and a fresh extraction with a temporary pilot, simulated display
+and audio. It checks every bundled asset, runs the suite with branch
+coverage and uploads the verified archive. See the [desktop plan and
+manual checks](PLATFORMS.md).
 
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 
