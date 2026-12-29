@@ -11,6 +11,7 @@ from .analysis import Coach
 from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, budget
 from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
 from .convoy import CONVOY, Convoy
+from .diagnostics import Diagnostics
 from .dialogue import SCRIPT
 from .elite import Elite
 from .elite_deck import EliteDeck
@@ -41,6 +42,7 @@ OPTIONS = (
     "Auto fire",
     "Adaptive hints",
     "Remap controls",
+    "Diagnostics",
     "Back",
 )
 CLIPS = {name: clip for clip, name in CHAPTERS.items()}
@@ -51,6 +53,7 @@ TRANSITION = {"won": 0.75, "lost": 0.48}
 class App:
     def __init__(self, folder: Path):
         self.owner = folder
+        self.diagnostics = Diagnostics(folder / "diagnostics")
         self.guest: TemporaryDirectory[str] | None = None
         self.report: Report | None = None
         self.controls = Controls(Settings())
@@ -140,6 +143,7 @@ class App:
                 self.guest = None
             self.problem = "Could not create a local playtest. Check folder permissions."
             return
+        self.diagnostics.stop()
         self.load_profile(Path(self.guest.name))
 
     def end_guest(self) -> None:
@@ -554,6 +558,10 @@ class App:
             return ("Keep flying", "End sortie")
         if self.page == "settings":
             return OPTIONS
+        if self.page == "diagnostics":
+            if self.guest:
+                return ("Back",)
+            return ("Stop & save" if self.diagnostics.active else "Start diagnostics", "Back")
         if self.page == "bindings":
             return (*(k.capitalize() for k in ACTIONS), "Restore defaults", "Back")
         if self.page == "lost":
@@ -886,6 +894,8 @@ class App:
             self.page_time = 1
         elif self.page == "bindings":
             self.goto("settings", OPTIONS.index("Remap controls"))
+        elif self.page == "diagnostics":
+            self.goto("settings", OPTIONS.index("Diagnostics"))
         elif self.page == "settings":
             page = self.parent
             self.goto(page)
@@ -979,6 +989,14 @@ class App:
             self.goto("chapters")
         elif choice in CLIPS:
             self.start_story(CLIPS[choice], "chapters")
+        elif choice == "Diagnostics":
+            self.goto("diagnostics")
+        elif choice == "Start diagnostics" and not self.guest:
+            self.diagnostics.start()
+            self.selection = 1
+        elif choice == "Stop & save":
+            self.diagnostics.stop()
+            self.selection = 1
         elif choice == "Remap controls":
             self.pad_column = self.controls.pad
             self.goto("bindings")

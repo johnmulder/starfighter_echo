@@ -33,8 +33,18 @@ def main(profile: Path, smoke: bool = False) -> None:
     width, height = pg.display.get_desktop_sizes()[0]
     unit = max(1, min(80, (width - 48) // 16, (height - 90) // 9))
     window = pg.display.set_mode((16 * unit, 9 * unit), pg.RESIZABLE)
-    source = pg.Rect((0, 0), SIZE)
     game = App(profile)
+    try:
+        _loop(game, window, smoke)
+    except Exception as error:
+        game.diagnostics.stop(error)
+        raise
+    finally:
+        game.diagnostics.stop()
+
+
+def _loop(game: App, window: pg.Surface, smoke: bool) -> None:
+    source = pg.Rect((0, 0), SIZE)
     before = perf_counter()
     deadline = before
     if smoke:
@@ -46,6 +56,8 @@ def main(profile: Path, smoke: bool = False) -> None:
     frame = 0
     while game.running:
         now = perf_counter()
+        if game.page == "play":
+            game.diagnostics.record(now - before)
         dest = source.fit(window.get_rect())
         if smoke:
             if frame == 1:
@@ -100,7 +112,7 @@ def main(profile: Path, smoke: bool = False) -> None:
                 if game.page != "takeover" or game.game.outcome == "flying":
                     raise RuntimeError("Replay takeover failed")
                 Progress(cleared=len(MISSIONS), endings=["burn"]).save(game.progress_path)
-                game.load_profile(profile)
+                game.load_profile(game.owner)
                 if game.progress.endings != ["burn"]:
                     raise RuntimeError("Could not reload the saved campaign")
                 game.begin(CONVOY)
@@ -150,7 +162,7 @@ def main(profile: Path, smoke: bool = False) -> None:
                 game.draw()
                 if not isinstance(game.game, Elite) or not any(u.cover for u in game.game.units):
                     raise RuntimeError("Elite shield deployment failed")
-                game.load_profile(profile)
+                game.load_profile(game.owner)
                 game.activate(TITLE)
                 game.draw()
                 game.handle("fire")

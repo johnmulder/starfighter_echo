@@ -128,6 +128,8 @@ class Interface:
             self.brief()
         elif page in ("settings", "bindings"):
             self.settings()
+        elif page == "diagnostics":
+            self.diagnostics()
         else:
             a.scene.flight(a.game)
             c.shade(207)
@@ -455,6 +457,30 @@ class Interface:
         x = c.key(self.key("fire"), 1007, 627, "Launch")
         c.key(self.key("pause"), x, 627, "Back")
 
+    def diagnostics(self) -> None:
+        a, c = self.a, self.c
+        d = a.diagnostics
+        a.scene.background(a.page_time)
+        c.shade(203)
+        c.heading("FLIGHT DECK   /   LOCAL ONLY", "DIAGNOSTICS", 180, 64)
+        if a.guest:
+            c.text("Diagnostics are off during guest playtests.", 180, 225, 23, GOLD)
+        else:
+            c.mono("RECORDING" if d.active else "OFF", 180, 196, TEAL, 19)
+            for i, line in enumerate(
+                (
+                    "Save flight frame times as totals, plus the game version and operating system.",
+                    "If the game crashes, include the error type, game modules and line numbers.",
+                    "No keys, names or saves. Nothing is sent. Delete files under diagnostics in your pilot folder.",
+                    "Recording stops when you stop it, quit or start a guest session.",
+                )
+            ):
+                c.text(line, 180, 242 + 35 * i, 21, WHITE, max_w=930)
+            stats = f"{d.fps:.1f} FPS    /    {d.frames} FRAMES    /    {d.slow} OVER 50 MS"
+            c.text(d.status or stats, 180, 415, 20, GOLD)
+        self.menu(175, 495, 395)
+        self.footer(True)
+
     def settings(self) -> None:
         a, c = self.a, self.c
         bindings = a.page == "bindings"
@@ -465,7 +491,7 @@ class Interface:
             c.mono("KEYBOARD", 682, 152, TEAL, 14, "center")
             c.mono("CONTROLLER", 919, 152, TEAL, 14, "center")
         for i, choice in enumerate(a.options()):
-            y = 191 + i * (43 if bindings else 36)
+            y = 191 + i * 43 if bindings else 164 + i * 36
             selected = i == a.selection
             a.buttons.append((pg.Rect(px(228, y - 18), px(825, 36)), i))
             if selected:
@@ -503,6 +529,10 @@ class Interface:
                         "Adaptive hints": a.settings.hints,
                     }[choice]
                     c.mono("ON" if on else "OFF", 1015, y, TEAL, 16, "right")
+                elif choice == "Diagnostics":
+                    c.mono(
+                        "ON  >" if a.diagnostics.active else "OFF  >", 1015, y, TEAL, 16, "right"
+                    )
                 elif choice == "Remap controls":
                     c.mono(">", 1015, y, TEAL, 18, "right")
         c.line((228, 620), (1053, 620), LINE)
