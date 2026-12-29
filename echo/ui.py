@@ -26,6 +26,7 @@ from .convoy import CONVOY, Convoy
 from .drills import draw_drill
 from .elite import Elite
 from .escort_art import MINT, draw_convoy, kestrel
+from .flight_plan import draw_preview
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
 from .sim import HZ, LIMIT, OPEN, REWIND, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
@@ -435,12 +436,23 @@ class Interface:
     def brief(self) -> None:
         a, c = self.a, self.c
         m = ROUTES[a.mission]
-        frame = self.cinema.approach(a.mission, a.page_time, 470, 155)
+        frame = self.cinema.approach(a.mission, a.page_time, 470, 155) if a.mission else None
         a.scene.background(a.page_time, mission=a.mission)
         c.shade(193)
         label = "FLASHBACK" if a.mission == CONVOY else f"MISSION 0{a.mission + 1}"
         c.heading(f"{label}   /   FLIGHT PLAN", m.name.upper())
-        c.text(m.purpose, 87, 179, 21, max_w=1100)
+        if not a.mission:
+            c.text(m.purpose, 87, 169, 21, max_w=1100)
+            c.text(
+                "Destroy the carrier before it fires. You have 60 seconds per flight.",
+                87,
+                202,
+                20,
+                GOLD,
+                max_w=605,
+            )
+        else:
+            c.text(m.purpose, 87, 179, 21, max_w=1100)
         total = budget(a.mission, a.settings.difficulty)
         c.mono(
             "60 SECONDS   /   " + (f"{total} REWINDS" if total else "UNLIMITED REWINDS"),
@@ -450,21 +462,26 @@ class Interface:
             15,
             "right",
         )
-        rows = [(f"0{i + 1}", *row) for i, row in enumerate(m.steps)]
-        for i, (n, h, s, t) in enumerate(rows):
+        for i, (heading, action, tip) in enumerate(m.steps):
             y = 260 + 115 * i
-            c.mono(n, 87, y, ORANGE, 21)
-            c.text(h.upper(), 139, y, 21, WHITE, "display", tracking=1)
-            c.text(s, 139, y + 30, 18, DIM, max_w=555)
-            c.text(t, 139, y + 54, 18, DIM, max_w=555)
-        c.img(frame, 959, 300)
-        c.box(724, 222, 470, 155, LINE, 1)
-        if a.mission == CONVOY:
-            c.mono("KESTREL", 724, 204, MINT, 14, tracking=2)
-            c.mono("AFTER THE GRAVEYARD", 1194, 204, DIM, 13, "right")
+            c.mono(f"0{i + 1}", 87, y, ORANGE, 21)
+            c.text(heading.upper(), 139, y, 21, WHITE, "display", tracking=1)
+            c.text(action, 139, y + 30, 18, DIM, max_w=555)
+            tip = tip.format(rewind=self.key("rewind"))
+            c.text(tip, 139, y + 54, 18, TEAL if not a.mission and i == 0 else DIM, max_w=555)
+        if frame is None:
+            draw_preview(c, a.page_time, a.settings.reduced)
         else:
-            c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
-            c.mono(fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right")
+            c.img(frame, 959, 300)
+            c.box(724, 222, 470, 155, LINE, 1)
+            if a.mission == CONVOY:
+                c.mono("KESTREL", 724, 204, MINT, 14, tracking=2)
+                c.mono("AFTER THE GRAVEYARD", 1194, 204, DIM, 13, "right")
+            else:
+                c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
+                c.mono(
+                    fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right"
+                )
         self.legend(724, 402, compact=True)
         route.difficulty(self, 87, 590)
         if not a.mission:
