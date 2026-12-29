@@ -67,8 +67,9 @@ def test_upgrade_copies_whole_profile_once(
         assert (legacy / "playtests/1.json").exists()
 
 
+@pytest.mark.parametrize("failure", ["disk full", "missing file"])
 def test_interrupted_copy_keeps_old_profile_and_retries(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     legacy = tmp_path / LEGACY
     root = tmp_path / "data"
@@ -80,7 +81,12 @@ def test_interrupted_copy_keeps_old_profile_and_retries(
         raise OSError("disk full")
 
     with patch.object(Path, "home", return_value=tmp_path), patch("sys.platform", "linux"):
-        with patch("echo.paths.copy2", side_effect=interrupted):
+        with monkeypatch.context() as fault:
+            if failure == "disk full":
+                fault.setattr("echo.paths.copy2", interrupted)
+            else:
+                # Simulate an entry disappearing after the directory listing.
+                fault.setattr(Path, "is_file", lambda self: False)
             assert profile_directory() == legacy
         assert not list(root.iterdir())
         assert Progress.load(legacy / "campaign.json").cleared == 2
