@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -41,7 +41,7 @@ jobs:
       - name: Build, extract and launch the standalone game
         run: uv run --no-sync python package_game.py
       - name: Run the full suite with branch coverage
-        run: uv run --no-sync python -m coverage run --branch --source=echo -m pytest -q
+        run: uv run --no-sync python -m coverage run --branch --source=echo -m pytest -v --tb=short -o faulthandler_timeout=120
       - name: Report coverage by module
         run: uv run --no-sync python -m coverage report --show-missing
       - name: Upload the verified game

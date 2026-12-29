@@ -11,7 +11,7 @@ is a separate decision.
 
 1. **Identify the build.** Use the same beta version in the game, reports,
    package metadata and draft. Keep the commit SHA with the release.
-   Track macOS on Apple Silicon, Windows x64 and Ubuntu x64 separately.
+   Track macOS on Apple Silicon and Intel, Windows x64 and Ubuntu x64 separately.
 2. **Run a structured study.** Provide a host script, participant handout,
    consent text and an observation sheet. Recruit at least five first-time
    keyboard pilots across the three systems. Aim for four of five linking
@@ -42,7 +42,7 @@ is a separate decision.
    and playback. Keep media with the draft.
 7. **Verify and stage.** Commit coherent milestones, run Ruff, strict mypy,
    the full branch coverage suite and the packaged smoke tests. Push to
-   main, inspect all three native CI jobs and fix failures. Verify downloaded
+   main, inspect all four native CI jobs and fix failures. Verify downloaded
    file hashes and contents before uploading versioned builds, checksums,
    tester materials and media to the draft. Verify the draft, target commit
    and attachments after upload.
