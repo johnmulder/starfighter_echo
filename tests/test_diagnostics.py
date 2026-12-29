@@ -25,6 +25,17 @@ def test_disabled_by_default_and_storage_failure(tmp_path: Path) -> None:
     assert not d.active
 
 
+def test_repeated_confirm_cannot_consent_before_drawing(tmp_path: Path, desktop: None) -> None:
+    app = App(tmp_path)
+    app.activate("Settings")
+    app.selection = app.options().index("Diagnostics")
+    for _ in range(2):
+        app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z))
+        app.event(pg.event.Event(pg.KEYUP, key=pg.K_z))
+    assert app.page == "settings" and not app.diagnostics.active
+    assert not app.diagnostics.folder.exists()
+
+
 def test_pause_consent_and_return(tmp_path: Path, desktop: None) -> None:
     app = App(tmp_path)
     app.launch()
@@ -35,6 +46,7 @@ def test_pause_consent_and_return(tmp_path: Path, desktop: None) -> None:
     app.handle("fire")
     app.draw()
     assert not app.diagnostics.active
+    app.handle("up")
     app.handle("fire")
     assert app.diagnostics.active
     app.draw()

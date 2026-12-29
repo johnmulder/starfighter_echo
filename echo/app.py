@@ -990,7 +990,8 @@ class App:
         elif choice in CLIPS:
             self.start_story(CLIPS[choice], "chapters")
         elif choice == "Diagnostics":
-            self.goto("diagnostics")
+            # A second confirm before the next draw must not grant consent.
+            self.goto("diagnostics", 0 if self.guest or self.diagnostics.active else 1)
         elif choice == "Start diagnostics" and not self.guest:
             self.diagnostics.start()
             self.selection = 1
