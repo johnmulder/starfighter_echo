@@ -4,7 +4,8 @@ from functools import cache
 
 import pygame as pg
 
-from .graphics import ORANGE, WHITE, Canvas, S, label
+from .graphics import DIM, ORANGE, WHITE, Canvas, S, label
+from .version import VERSION
 
 
 @cache
@@ -25,4 +26,5 @@ def wordmark() -> pg.Surface:
 
 
 def title(canvas: Canvas) -> None:
+    canvas.mono(f"FLIGHT TEST    /    v{VERSION}", 77, 64, DIM, 14, tracking=2)
     canvas.screen.blit(wordmark(), (round(70 * S), round(113 * S)))

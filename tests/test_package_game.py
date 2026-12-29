@@ -1,11 +1,18 @@
 """Check extraction and the failure modes that must block an archive upload."""
 
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from package_game import archive_and_extract, verify_assets
+from echo.version import VERSION
+from package_game import ROOT, archive_and_extract, verify_assets
+
+
+def test_release_version_matches_metadata() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert VERSION.replace("-beta.", "b") == project["version"]
 
 
 def test_native_archive_round_trip(tmp_path: Path) -> None:
@@ -20,6 +27,7 @@ def test_native_archive_round_trip(tmp_path: Path) -> None:
     archive = archive_and_extract(folder, tmp_path, target)
     extracted = target / folder.name
     assert archive.is_file()
+    assert VERSION in archive.name
     verify_assets(folder, extracted)
     if sys.platform == "linux":
         assert archive.name.endswith(".tar.gz")

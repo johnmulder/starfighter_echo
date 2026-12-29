@@ -1,5 +1,7 @@
 import sys
 
+from echo.version import VERSION
+
 name = "Starfighter Echo"
 game = Analysis(["run.py"], datas=[("echo/assets", "echo/assets")], excludes=["PIL", "numpy"])
 launcher = EXE(
@@ -20,8 +22,11 @@ if sys.platform == "darwin":
         name=name + ".app",
         icon="echo/assets/icon.icns",
         bundle_identifier="com.starfighterecho.game",
-        version="1.0.0",
-        info_plist={"LSApplicationCategoryType": "public.app-category.arcade-games"},
+        version=VERSION.split("-")[0],
+        info_plist={
+            "LSApplicationCategoryType": "public.app-category.arcade-games",
+            "CFBundleGetInfoString": f"{name} {VERSION}",
+        },
     )
 else:
     app = COLLECT(launcher, game.binaries, game.datas, name=name)

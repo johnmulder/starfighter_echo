@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from echo.version import VERSION
+
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 GAME = "Starfighter Echo"
@@ -31,9 +33,9 @@ def verify_assets(source: Path, bundled: Path) -> None:
 def archive_and_extract(folder: Path, staging: Path, target: Path) -> Path:
     """Preserve Mac bundle metadata and Linux permissions and shared library links."""
     arch = platform.machine().lower()
-    name = staging / f"Starfighter-Echo-{SYSTEM}-{arch}"
+    name = staging / f"Starfighter-Echo-{VERSION}-{SYSTEM}-{arch}"
     if sys.platform == "darwin":
-        archive = name.with_suffix(".zip")
+        archive = staging / (name.name + ".zip")
         subprocess.run(
             ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", folder, archive], check=True
         )
