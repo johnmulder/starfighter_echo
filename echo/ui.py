@@ -27,7 +27,7 @@ from .drills import draw_drill
 from .elite import Elite
 from .escort_art import MINT, draw_convoy, kestrel
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
-from .sim import HZ, LIMIT, OPEN, Game, Track, sustained_relay
+from .sim import HZ, LIMIT, OPEN, REWIND, Game, Track, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
 from .survival import Survival, clock, draw_survival
 from .title import title
@@ -403,17 +403,27 @@ class Interface:
                 self.key("fire"),
                 "Hold to stop auto fire" if a.settings.auto_fire else "Hold to fire",
             ),
-            (self.key("focus"), "Hold to slow down and aim"),
-            (self.key("rewind"), "Unavailable" if a.challenges.mode else "Hold to end a recording"),
+            (self.key("focus"), "Focus · hold to slow and aim"),
+            (
+                self.key("rewind"),
+                "Rewind unavailable" if a.challenges.mode else f"Rewind · hold {REWIND / HZ:.1f} s",
+            ),
             (self.key("pause"), "Pause"),
         )
         for i, (key, instruction) in enumerate(actions):
             yy = y + i * 32 if compact else y + 51 + i * 54
             line = yy - (16 if compact else 26)
             c.line((x, line), (x + 470, line), LINE)
-            c.text(instruction, x, yy, 18 if compact else 19)
+            c.text(instruction, x, yy, 18 if compact else 19, max_w=228)
             c.text(
-                key.upper(), x + 465, yy, 15 if compact else 16, TEAL, "mono", "right", max_w=231
+                key.upper(),
+                x + 465,
+                yy,
+                16 if compact else 17,
+                TEAL,
+                "mono",
+                "right",
+                max_w=390 if i == 0 else 231,
             )
 
     def brief(self) -> None:
@@ -450,12 +460,12 @@ class Interface:
             c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
             c.mono(fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right")
         self.legend(724, 402, compact=True)
+        route.difficulty(self, 87, 590)
         if not a.mission:
-            c.key(self.key("focus"), 724, 568, "Try Flight Academy")
-        self.menu(80, 626, 353, 60)
-        route.difficulty(self, 481, 627)
-        x = c.key(self.key("fire"), 1007, 627, "Launch")
-        c.key(self.key("pause"), x, 627, "Back")
+            c.key(self.key("focus"), 724, 590, "Flight Academy · guided lessons")
+        self.menu(80, 650, 353, 60)
+        x = c.key(self.key("fire"), 724, 650, "Launch")
+        c.key(self.key("pause"), x, 650, "Back")
 
     def diagnostics(self) -> None:
         a, c = self.a, self.c
@@ -554,6 +564,15 @@ class Interface:
             end = c.key(self.key("fire"), end, 658, "Select")
             c.key(self.key("pause"), end, 658, "Back")
 
+    def _guide(self, g: Game) -> bool:
+        a = self.a
+        return (
+            g.mission == 0
+            and not a.progress.cleared
+            and a.settings.hints
+            and not (a.academy.training or a.challenges.mode or a.tactics)
+        )
+
     def hint(self, g: Game) -> str:
         ch = self.a.challenges
         if isinstance(g, Elite) and not g.beam:
@@ -582,6 +601,8 @@ class Interface:
             fire=self.key("fire"),
             auto=self.a.settings.auto_fire,
             takeover=self.a.tactics is not None,
+            guide=self._guide(g),
+            rewind=self.key("rewind"),
         )
 
     def hud(self, g: Game) -> None:
@@ -812,9 +833,19 @@ class Interface:
             )
         if full:
             self._track(g.track, 0, 510, a.selection == 0 and a.rewinds_left != 0)
+        elif self._guide(g) and a.selection == 0 and not g.track.relay_windows:
+            c.text("This flight has no half-second relay hold.", 688, 529, 19, DIM)
+            c.text("Discard & fly keeps the slot free.", 688, 559, 19, DIM)
         else:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
             c.text("Shots keep flying after your echo fades.", 688, 559, 19, DIM)
+        if tip and self._guide(g):
+            if g.difficulty and g.outcome in ("hit", "beam"):
+                change = self.key("left" if g.difficulty == 1 else "right")
+                extra = f"For two shields, end sortie. In Campaign, press {change} for Story."
+            else:
+                extra = "For guided practice, end sortie and open Flight Academy."
+            c.text(extra, 688, 608, 17, GOLD, max_w=510)
         self.menu(80, 342, 394, 53)
         if not a.academy.practice and a.settings.story and a.radio.loss[1]:
             speaker, message = a.radio.loss

@@ -16,6 +16,7 @@ from echo.sim import (
     LIMIT,
     OPEN,
     RELAY_HOLD,
+    REWIND,
     SYNC,
     Game,
     Input,
@@ -23,11 +24,117 @@ from echo.sim import (
     Shot,
     Track,
 )
+from tests.test_academy import choose
+from tests.test_app import key, tap
 from tests.test_missions import campaign_inputs
 
 
 def wing(name: str, start: int = OPEN) -> Track:
     return Track(hits=[(start + n * CADENCE, name) for n in range(6)])
+
+
+def screen(app: App) -> str:
+    with patch.object(app.canvas, "text", wraps=app.canvas.text) as text:
+        app.draw()
+    return "\n".join(call.args[0] for call in text.call_args_list)
+
+
+@pytest.mark.usefixtures("desktop")
+@pytest.mark.parametrize("auto", [False, True])
+def test_overshoot_correct_and_record_on_remapped_keys(tmp_path: Path, auto: bool) -> None:
+    app = App(tmp_path)
+    app.settings.story = False
+    app.settings.auto_fire = auto
+    app.settings.keys[4:7] = [pg.K_SPACE, pg.K_LSHIFT, pg.K_BACKSPACE]
+    app.launch()
+    key(app, pg.K_SPACE, auto)
+    app.advance(1 / HZ)
+    assert ("Release SPACE" if auto else "Hold SPACE") in app.ui.hint(app.game)
+    key(app, pg.K_SPACE, not auto)
+    key(app, pg.K_LEFT)
+    app.advance(1.2)
+    key(app, pg.K_LEFT, False)
+    assert "nudge right" in app.ui.hint(app.game)
+    key(app, pg.K_LSHIFT)
+    key(app, pg.K_RIGHT)
+    app.advance(0.4)
+    key(app, pg.K_RIGHT, False)
+    assert "On target" in app.ui.hint(app.game)
+    app.advance(17 - app.game.tick / HZ)
+    assert "Wing recorded" in app.ui.hint(app.game)
+    app.advance(1.1)
+    assert "Hold BACKSPACE" in app.ui.hint(app.game)
+    key(app, pg.K_BACKSPACE)
+    app.advance(REWIND / HZ)
+    for code in (pg.K_SPACE, pg.K_LSHIFT, pg.K_BACKSPACE):
+        key(app, code, False)
+    app.advance(1)
+    assert app.page == "lost" and app.game.track.relay_windows[0][2] == "left"
+    assert "keeps the slot free" not in screen(app)
+    tap(app, pg.K_DOWN)
+    assert "Save this flight to keep the left relay" in screen(app)
+    tap(app, pg.K_UP)
+    tap(app, pg.K_SPACE)
+    assert len(app.game.echoes) == 1
+    key(app, pg.K_SPACE, not auto)
+    key(app, pg.K_RIGHT)
+    app.advance(1.2)
+    assert "nudge left" in app.ui.hint(app.game)
+
+
+@pytest.mark.usefixtures("desktop")
+@pytest.mark.parametrize("difficulty,change", [(0, None), (1, pg.K_a), (2, pg.K_d)])
+def test_repeated_hits_offer_help_without_changing_the_sortie(
+    tmp_path: Path, difficulty: int, change: int | None
+) -> None:
+    app = App(tmp_path)
+    app.settings.difficulty = difficulty
+    app.settings.keys[2:4] = [pg.K_a, pg.K_d]
+    app.settings.reduced = True
+    app.launch()
+    app.advance(60)
+    first = screen(app)
+    assert "keeps the slot free" in first and "for Story" not in first
+    choose(app, "Discard & fly")
+    app.advance(60)
+    assert app.game.outcome == "hit" and app.advice
+    second = screen(app)
+    assert app.settings.difficulty == difficulty and not app.game.echoes
+    app.settings.hints = False
+    muted = screen(app)
+    assert "keeps the slot free" not in muted and "for Story" not in muted
+    if change is None:
+        assert "Flight Academy" in second and "for Story" not in second
+        return
+    assert f"press {pg.key.name(change).upper()} for Story" in second
+    choose(app, "End sortie")
+    choose(app, "End sortie")
+    choose(app, "Campaign")
+    tap(app, change)
+    assert app.settings.difficulty == 0
+
+
+@pytest.mark.usefixtures("desktop")
+def test_long_bindings_fit_the_flight_plan(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    app.settings.keys[2:] = [
+        pg.K_LCTRL,
+        pg.K_RCTRL,
+        pg.K_RSHIFT,
+        pg.K_BACKSPACE,
+        pg.K_LSHIFT,
+        pg.K_CAPSLOCK,
+    ]
+    app.goto("brief")
+    with patch.object(app.canvas, "text", wraps=app.canvas.text) as text:
+        app.draw()
+    labels = {call.args[0]: call for call in text.call_args_list}
+    assert any(t.startswith("Focus") for t in labels)
+    assert any(t.startswith("Rewind") and "0.6 s" in t for t in labels)
+    assert "LEFT CTRL / RIGHT CTRL" in labels and "BACKSPACE" in labels
+    assert labels["Difficulty"].args[2] != labels["Launch"].args[2]
+    back = labels["Back"]
+    assert app.canvas.text(*back.args, **back.kwargs) < 1280
 
 
 def test_blackout_needs_a_live_crossing_even_after_a_successful_link() -> None:

@@ -13,6 +13,8 @@ from .sim import (
     HZ,
     NODE_LOCK,
     OPEN,
+    RELAYS,
+    SPEED,
     SYNC,
     Game,
     Track,
@@ -51,13 +53,13 @@ MISSIONS = (
         (
             (
                 "Record one wing",
-                "Fire from launch. Fly left. Hold Focus under the relay.",
-                "Fire through 16–18 s. Hold Rewind and save the echo.",
+                "Fire as you fly left. Hold Focus under the relay.",
+                "Fire through 18 s. Hold Rewind. Choose Save echo & fly.",
             ),
             (
                 "Change sides",
-                "Fly right on the next flight. Keep firing at 16 s.",
-                "Half a second together opens the armor.",
+                "Your echo repeats that flight. Fire under the right relay.",
+                "At 16 s, light both for half a second to open the armor.",
             ),
             (
                 "Finish the carrier",
@@ -358,8 +360,36 @@ def other_lane(side: str) -> str:
     return "right" if side == "left" else "left"
 
 
+def _line_up(g: Game, target: str, fire: str, auto: bool) -> str:
+    """Guide a first-time pilot toward a centered shot, including after overshooting."""
+    firing = g.inputs[-1].fire if g.inputs else auto
+    if not firing:
+        action = "Release" if auto else "Hold"
+        return f"{action} {fire} to fire at the {target} relay."
+    distance = RELAYS[0 if target == "left" else 1][0] - g.pilot.x
+    direction = "left" if distance < 0 else "right"
+    # Allow a quarter second at normal speed to slow down for fine adjustments.
+    if abs(distance) > SPEED / 4:
+        if direction != target:
+            return f"Past the relay. Fly {direction} to line up."
+        action = "Release Focus. Fly" if g.pilot.focus else "Keep firing. Fly"
+        return f"{action} {direction} to the relay."
+    if abs(distance) > 28:  # Same aiming lane as the Academy relay lessons.
+        return f"Hold Focus and nudge {direction} to line up."
+    if not g.pilot.focus:
+        return f"Hold Focus under {target.upper()}. Keep firing."
+    return ""
+
+
 def plan_hint(
-    g: Game, *, last: bool = False, fire: str = "Z", auto: bool = False, takeover: bool = False
+    g: Game,
+    *,
+    last: bool = False,
+    fire: str = "Z",
+    auto: bool = False,
+    takeover: bool = False,
+    guide: bool = False,
+    rewind: str = "R",
 ) -> str:
     """Recommend a maneuver based on current threats and relay progress."""
     start = g.tick + 1 - g.sync
@@ -449,15 +479,26 @@ def plan_hint(
         return "Echoes cover both relays. Focus fire on the center."
     if wing:
         target = other_lane(wing[2])
+        if guide and not g.mission and g.inputs and (hint := _line_up(g, target, fire, auto)):
+            return hint
         if g.mission == 4 and g.tick < 14 * HZ:
             if g.silent_copy:
                 return f"Silent copy. Take the {target} relay."
             return f"Watch for red lanes. Take the {target} relay at 14 s."
         return f"Fire at the {target} relay. Echo holds {interval(*wing[:2])}."
     if sustained_relay(g.track):
-        return "Route recorded. Hold Rewind to save this wing."
+        if guide and not g.mission and g.tick < 18 * HZ and not g.rewind:
+            return "Wing recorded. Keep firing through 18 s."
+        return f"Wing recorded. Hold {rewind}, then save the echo."
     if coverage(g.echoes):
         return "Link missed. Keep your echo and try again."
+    if guide and not g.mission:
+        target = "right" if g.pilot.x > 640 and not middle else "left"
+        if hint := _line_up(g, target, fire, auto):
+            return hint
+        if g.tick < OPEN:
+            return "On target. Keep firing through 18 s."
+        return "Keep firing to record the wing."
     if g.tick < OPEN:
         if middle or not g.inputs or not g.inputs[-1].fire:
             return "Fire from launch. Release Focus and fly left."
@@ -541,6 +582,11 @@ def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[
         if g.mission == 4:
             return first, f"Take the {side} wing. Dodge any marked lanes."
         return first, f"Fly {side} and fire. Release Focus to cross."
+    if not g.mission and (recorded := coverage((g.track,))):
+        return (
+            "This selection leaves both relays open.",
+            f"Save this flight to keep the {recorded[2]} relay.",
+        )
     if g.stats[0].left or g.stats[0].right:
         return "No wing held in this selection.", "Keep firing on one wing for half a second."
     if g.outcome == "beam":
@@ -552,6 +598,11 @@ def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[
         return (
             "Fire down the middle for two seconds.",
             "Go left. Fire through 18 s and save your route.",
+        )
+    if not g.mission:
+        return (
+            "Fire from launch. Stop under the left relay.",
+            "Hold Focus and fire through 18 s, then rewind.",
         )
     return (
         "Fire from launch. Fly left and hold through 18 s.",

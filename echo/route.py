@@ -90,8 +90,8 @@ def campaign(ui: "Interface") -> None:
             c.key(ui.key("rewind"), end, 556, "Watch best flight")
     else:
         c.text("Clear " + ROUTES[i - 1].name + " to open this route.", 519, 470, 21, DIM)
+    difficulty(ui, 519, 600)
     ui.footer(True)
-    difficulty(ui, 691, 664)
 
 
 def log(ui: "Interface") -> None:
