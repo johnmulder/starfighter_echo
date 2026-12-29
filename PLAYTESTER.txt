@@ -1,0 +1,62 @@
+STARFIGHTER ECHO   /   FIRST FLIGHT                           1.0.0-beta.1
+
+Can you get the ferry through Split Gate?
+
+Allow about 15 minutes. Use your laptop keyboard. No preparation needed.
+Please save the trailer and walkthrough for after the session.
+
+BEFORE YOU START
+
+Taking part is optional. You can stop at any time. The host will ask
+before taking anonymous notes or receiving a report. You can decline
+either. The game does not upload anything.
+
+On a Mac, open Apple menu > About This Mac. A Chip such as Apple M1
+uses macOS-arm64.zip. An Intel Processor uses macOS-x86_64.zip. Tell
+the host which type you have and the macOS version. Keep your serial
+number and any screenshots of this window private.
+
+Use only the file supplied by the host. Unzip it and open Starfighter
+Echo.app. This beta has an ad hoc signature and is not notarized.
+If macOS blocks it, stop and tell the host what the warning says.
+Leave security settings alone. An installation problem is useful feedback.
+
+On Windows, extract the whole ZIP before opening Starfighter Echo.exe.
+It is unsigned. If Windows blocks it, stop and tell the host. On Linux,
+extract the tar.gz and open the Starfighter Echo executable in its folder.
+
+YOUR SESSION
+
+1. Check for 1.0.0-beta.1 on the title screen. Use the arrow keys to move
+   through menus, Z to choose and Esc to go back.
+
+2. Open Flight Academy > Playtests. The guest report records the game
+   version, operating system family, training, flights, timing, results
+   and an optional answer. It omits names and key presses. Only choose
+   Start guest session if you agree to create that file on this laptop.
+   Otherwise choose Back and tell the host.
+
+3. Start on Arcade. Try to get the ferry through Split Gate. Explore
+   anything in the game that looks helpful. Tell us when something
+   surprises you. We are testing the game. There is no score to beat.
+
+4. Return to the title screen. If you are flying, Esc lets you end the
+   sortie. Select End playtest. Use Left or Right to answer the optional
+   question or leave it on Skip question. Select Finish session with the
+   arrows and Z. This clears guest progress and restores the usual pilot.
+
+AFTERWARD
+
+What did you think would happen on your next flight? Where did the game
+leave you guessing? What would make you want to play another round?
+
+The report stays on this laptop even if you quit early. Only if you want
+to share it, note its numbered filename and send just that JSON privately
+to the host. On a Mac press Shift-Command-G in Finder and paste this path.
+
+~/Library/Application Support/Starfighter Echo/playtests/
+
+On Windows use %LOCALAPPDATA%\Starfighter Echo\playtests. On Linux use
+~/.local/share/starfighter-echo/playtests or the equivalent under
+XDG_DATA_HOME. To remove your report, move just your file to the Trash.
+Keep your pilot saves, other reports and personal details private.

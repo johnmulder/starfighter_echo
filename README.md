@@ -8,7 +8,7 @@ Open the latest successful [CI run on main](https://github.com/johnmulder/starfi
 
 | System | Launch |
 | --- | --- |
-| macOS | Unzip and open **Starfighter Echo.app** in Finder. The app is ad hoc signed and unnotarized. |
+| macOS | Choose `arm64` for Apple Silicon or `x86_64` for Intel. Unzip and open **Starfighter Echo.app** in Finder. The CI build is ad hoc signed and unnotarized. |
 | Windows | Choose **Extract All** on the ZIP. Open **Starfighter Echo.exe** inside the extracted folder. Keep `_internal` beside it. The executable is unsigned. |
 | Linux | Extract the `.tar.gz` with `tar -xzf` followed by the archive name. In the extracted folder run `./"Starfighter Echo"`. Keep `_internal` beside it. |
 
@@ -39,7 +39,7 @@ In **Settings → Remap controls**, choose the keyboard or controller column, se
 
 Gold ticks on an echo’s bar mark recorded relay hits. **L** or **R** indicates a possible half-second hold, including shots still in flight when the echo fades. Echoes disappear at their recorded endpoints, even if you destroy the weapon that killed them. They cannot block enemy fire.
 
-If all three slots are full, replace an echo or discard the new flight. **X** on the retry screen opens **Flight analysis** with the final frame, cause, hits, best overlap and advice for the highlighted choice. Press **R** there to preview the [next formation](#replay-and-tactical-planning). **Settings → Adaptive hints** controls extra tips for repeated mistakes.
+If all three slots are full, replace an echo or discard the new flight. **X** on the retry screen opens **Flight analysis** with the final frame, cause, hits, best overlap and advice for the highlighted choice. Press **R** there to preview the [next formation](#replay-and-tactical-planning). **Settings → Adaptive hints** controls first-flight guidance and extra tips for repeated mistakes.
 
 ### Flight Academy
 
@@ -177,9 +177,15 @@ Boss grades rise from **D** through **C**, **B**, **A** and **S**. Earn one step
 
 For a captions-only test of either ending, use the [Dawn Run playtest guide](DAWN_RUN.md#first-time-player-test). These sessions use a temporary profile and produce no report.
 
-With the participant’s consent, choose **Flight Academy → Playtests → Start guest session**. The guest gets default controls and a fresh profile. **End playtest → Finish session** deletes temporary saves, restores your profile and opens the report.
+Share the [spoiler-free handout](PLAYTESTER.txt) and use the [host guide](PLAYTEST.md). With consent, choose **Flight Academy → Playtests → Start guest session**. The guest gets default controls and a fresh profile. **End playtest** offers one optional question. **Finish session** deletes temporary saves, restores your profile and opens the report.
 
 Under **View reports**, use **Left / Right** for sessions and **Up / Down** for difficulty. Reports contain Academy use and campaign and simulator summaries. Abandoned flights count as incomplete. Reports exclude names, raw controls and recordings. See the [five-pilot study](FLIGHT_ACADEMY.md).
+
+## Local diagnostics
+
+Choose **Settings → Diagnostics → Start diagnostics** from the title or pause menu. This is off at launch and unavailable to guests. **Stop & save**, quitting or starting a guest session saves aggregate flight frame times, including frames longer than 50 ms, plus the game version and OS family.
+
+An unhandled Python error during recording saves those totals with the error category and game module line numbers. Startup errors, system crashes and forced quits may leave no report. No messages, local paths, inputs or saves are included. Nothing is uploaded. Review each file before sharing it privately or delete it in the pilot folder.
 
 ## Saved data
 
@@ -207,6 +213,7 @@ with the saved copy.
 | `trials/` | Best Echo Trials solutions, including the recordings that earned each medal |
 | `elite/` | Elite bests and alternate clears by boss and difficulty |
 | `playtests/` | Numbered guest reports. Move a report to the Trash to remove it. |
+| `diagnostics/` | Latest opt-in `performance.json` and `crash.json`, each replaced independently. |
 
 Boss records favor faster clears, then fewer echoes. Earlier recordings play under their original rules. See [combat compatibility](COMBAT.md#replay-compatibility).
 
@@ -241,12 +248,12 @@ If you have Make, these shortcuts use the same environment.
 | `make check` | Run Ruff, strict mypy and pytest. |
 | `make build` | Run the checks, build the game, verify the archive and leave both in `dist/`. |
 
-[GitHub Actions](.github/workflows/ci.yml) checks macOS, Windows and
+[GitHub Actions](.github/workflows/ci.yml) checks both Mac architectures, Windows and
 Ubuntu on pull requests and pushes to `main`. Each job runs the source
 game and a fresh extraction with a temporary pilot, simulated display
 and audio. It checks every bundled asset, runs the suite with branch
 coverage and uploads the verified archive. See the [desktop plan and
-manual checks](PLATFORMS.md).
+manual checks](PLATFORMS.md) and the [beta release and signing plan](RELEASE.md).
 
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 

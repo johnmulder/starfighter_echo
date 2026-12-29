@@ -29,7 +29,8 @@ and radio captions. See [replay and tactical planning](TACTICS.md).
 1. Explain what the report records and obtain consent. Select **Flight
    Academy → Playtests → Start guest session**. Each guest starts with a
    fresh campaign, Arcade difficulty and default controls.
-2. Choose **End playtest → Finish session** to remove guest saves, restore
+2. Choose **End playtest**. Use **Left / Right** to answer the optional
+   question or leave it on **Skip question**. Select **Finish session** to remove guest saves, restore
    the owner's profile and open the report. Closing the game during a
    campaign or simulator flight leaves that attempt incomplete.
 3. Open **Playtests → View reports** to revisit sessions. Use **Left / Right**
@@ -37,13 +38,17 @@ and radio captions. See [replay and tactical planning](TACTICS.md).
    its numbered JSON file in the [pilot folder](README.md#saved-data)
    under `playtests/`.
 
-Reports stay on this device. They include Academy use, flight and link times,
+Reports stay on this device. They include the game version, OS family,
+optional answer, Academy use, flight and link times,
 the first wing hit, echo coverage, outcomes and whether coaching applied.
 They exclude names, hardware IDs, key sequences and replay data. Challenges
 and takeovers add no attempts. The report separates practice clears and
 launches from campaign flights. Academy counts span all difficulties.
 
 ## Uncoached playtest
+
+Use the [host script and offline summary](PLAYTEST.md) with a fresh copy
+of the [observation sheet](playtest-sheet.csv). Keep participant files private.
 
 Run separate guest sessions with five first-time keyboard players. Start on
 Arcade and say only “Get the ferry through Split Gate.” Let them discover

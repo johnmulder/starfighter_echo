@@ -54,3 +54,60 @@ any crashes or save problems, readability at laptop sizes and the study
 results. A missing participant, unanswered question or incomplete run is
 an open item. Recheck changed builds and signatures. Do not publish from
 a green CI result alone.
+
+## Signing on a release machine
+
+Use [the locked development setup](README.md#development) on each target.
+The normal `uv run --no-sync python package_game.py` uses no publisher
+credentials. CI produces ad hoc signed, unnotarized Mac bundles, unsigned
+Windows executables and Linux tar archives. A checksum detects a changed
+download when compared to a trusted copy.
+
+For a publisher build, start from a clean checkout with an empty output
+folder. Avoid confusing a previous archive with the result of a failed
+command. Keep credentials out of the checkout and logs.
+
+- **Mac.** Install a Developer ID Application identity in Keychain and
+  configure a [notarytool keychain profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+  Set `ECHO_MAC_IDENTITY` to the full certificate name beginning with
+  `Developer ID Application: ` and `ECHO_NOTARY_PROFILE` to the profile name.
+  PyInstaller signs nested binaries with the hardened runtime. The signing
+  command sends a ZIP to Apple, waits for acceptance, staples the ticket
+  to the app, then verifies the fresh extraction with stapler, Gatekeeper
+  and codesign. Repeat on the other Mac architecture.
+- **Windows.** Use a Windows SDK shell with [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+  on PATH. Use a code signing certificate in the current user's personal
+  store. Set `ECHO_WINDOWS_CERT` to its 40-character hexadecimal thumbprint
+  and `ECHO_TIMESTAMP_URL` to the issuer's HTTPS RFC 3161 service.
+  The command signs the launcher using SHA-256 and retrieves a timestamp.
+  It verifies the extracted executable under Authenticode policy.
+- **Linux.** Use the regular build and check the tarball against the
+  distributed SHA-256 list. The `--sign` option is unsupported.
+
+Run `uv run --no-sync python package_game.py --sign` only when ready to
+contact the signing services. Treat any nonzero exit as a failed build.
+The automated tests simulate the services. Real publisher builds still
+need credentials and first-launch checks on separate laptops.
+
+## Prepare the draft
+
+1. Select the full commit SHA with all four successful native jobs.
+   Download those four artifacts. Confirm their names, CPU types, byte
+   counts and SHA-256 digests against the run. Recheck the extracted
+   launcher and game assets. For a publisher release, replace the
+   corresponding CI artifacts with verified signed builds of that SHA.
+2. Capture stills on a temporary pilot with
+   `uv run --no-sync python -m tools.capture_beta`. Review the six PNGs
+   in `dist/beta/screenshots` and the one-minute trailer with sound.
+   Its relay close-ups use half speed. Keep media out of the first-flight
+   handout so participants can discover the game themselves.
+3. Stage only the archives, handout, trailer and stills. Generate
+   `SHA256SUMS.txt` from these exact files. In the download directory
+   check the list with `shasum -a 256 -c SHA256SUMS.txt` on Mac or
+   `sha256sum -c SHA256SUMS.txt` on Linux. For an individual file, compare
+   `shasum -a 256 FILE` or PowerShell `Get-FileHash FILE -Algorithm SHA256`
+   with its entry.
+4. Create a GitHub draft prerelease targeting the verified SHA. Include
+   signature status, controls, install steps and known limits in the notes.
+   Check the draft flag, target, attachment names, sizes and digests after
+   upload. Keep it unpublished. Use local copies for private playtests.
