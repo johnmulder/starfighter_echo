@@ -1,6 +1,7 @@
 """Exercise the same event and display paths as the desktop app, without a window."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pygame as pg
 import pytest
@@ -251,6 +252,26 @@ def test_story_controls_and_focus_loss(app: App) -> None:
     assert app.page == "brief"
     tap(app, pg.K_SPACE)
     assert app.page == "play" and app.game.tick == 0
+
+
+def test_story_audio_resumes_at_the_frozen_scene_time(app: App) -> None:
+    app.start_story("intro", "chapters")
+    app.advance(0.75)
+    assert pg.mixer.music.get_busy()
+    with patch.object(pg.mixer.music, "play", wraps=pg.mixer.music.play) as play:
+        for _ in range(2):
+            app.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+        assert not pg.mixer.music.get_busy()
+        app.advance(30)
+        for _ in range(2):
+            app.event(pg.event.Event(pg.WINDOWFOCUSGAINED))
+        play.assert_called_once_with(start=0.75)
+        assert pg.mixer.music.get_busy() and app.story.scene_time == 0.75
+        app.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+        app.goto("title")
+        app.audio.pause(True)
+        app.audio.pause(False)
+        assert play.call_count == 1 and not pg.mixer.music.get_busy()
 
 
 def test_story_setting_does_not_hide_chapters(app: App) -> None:

@@ -1,6 +1,7 @@
 """Fly the bridge from the title screen via SDL without changing Kit's profile."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pygame as pg
 import pytest
@@ -94,6 +95,20 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
     b = App(tmp_path)
     choose(b, TITLE)
     assert b.chair.bests == [3, 3, 3] and b.selection == 2
+
+
+def test_bridge_decision_only_pauses_mixer_channels(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.settings.story = False
+    choose(a, TITLE)
+    press(a, "fire")
+    with patch("echo.sound.mixer.music") as stream:
+        run(a, 0, 120, until=29 * HZ)
+        assert a.page == "watch" and a.chair.game.choice == 0
+        stream.pause.assert_not_called()
+        stream.unpause.assert_not_called()
+        stream.stop.assert_not_called()
+        stream.play.assert_not_called()
 
 
 def test_retry_pausing_locked_routes_and_guest(tmp_path: Path) -> None:

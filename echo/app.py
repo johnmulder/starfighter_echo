@@ -678,7 +678,7 @@ class App:
             return
         if self.page == "story" and e.type in (pg.WINDOWFOCUSLOST, pg.WINDOWFOCUSGAINED):
             self.story.paused = e.type == pg.WINDOWFOCUSLOST
-            self.audio.pause(self.story.paused)
+            self.audio.pause(self.story.paused, scene_time=self.story.scene_time)
         if e.type in (pg.WINDOWFOCUSLOST, pg.JOYDEVICEREMOVED):
             if self.tactics:
                 self.tactics.interrupt()

@@ -83,6 +83,7 @@ class Audio:
         self._line: tuple[str, str] | None = None
         self._voice_start = 0.0
         self._paused_at: float | None = None
+        self._resume_score: float | None = None
         self._duck = 0.0
         self.next_cue: dict[str, int] = {}
         if self.enabled:
@@ -193,22 +194,29 @@ class Audio:
             self.next_cue.clear()
             self._engine(game.opened is not None and game.tick - game.opened < HZ // 2)
 
-    def pause(self, paused: bool) -> None:
+    def pause(self, paused: bool, *, scene_time: float | None = None) -> None:
         if self.enabled:
             if paused and self._paused_at is None:
                 self._paused_at = perf_counter()
                 mixer.pause()
-                mixer.music.pause()
+                # The stream pause call can hang on macOS even with no stream.
+                # Only cutscenes stream audio. Seek from their frozen scene clock.
+                if scene_time is not None and scene_time >= 0 and mixer.music.get_busy():
+                    self._resume_score = scene_time
+                    mixer.music.stop()
             elif not paused and self._paused_at is not None:
                 self._voice_start += perf_counter() - self._paused_at
                 self._paused_at = None
                 mixer.unpause()
-                mixer.music.unpause()
+                if self._resume_score is not None:
+                    mixer.music.play(start=self._resume_score)
+                    self._resume_score = None
 
     def stop(self) -> None:
         if self.enabled:
             mixer.stop()
             mixer.music.stop()
+            self._resume_score = None
             self._line = None
             self._paused_at = None
             self._duck = 0
