@@ -6,7 +6,7 @@ import pytest
 
 from echo.cinema import Cinema
 from echo.controls import Settings
-from echo.graphics import Canvas
+from echo.graphics import ORANGE, Canvas, px
 from echo.sim import Track
 from echo.story import TIMES
 
@@ -19,16 +19,20 @@ def camera(desktop: None) -> Cinema:
 def labels(
     camera: Cinema, clip: str, t: float, tracks: tuple[Track, ...] = (), side: str | None = None
 ) -> dict[str, float]:
-    with patch.object(camera.c, "mono", wraps=camera.c.mono) as mono:
+    with patch.object(camera.c, "text", wraps=camera.c.text) as text:
         camera.draw(clip, t, tracks, side)
-    return {call.args[0]: call.args[1] for call in mono.call_args_list}
+    return {call.args[0]: call.args[1] for call in text.call_args_list}
 
 
 def test_intro_establishes_the_blockade_then_tracks_the_ferry(camera: Cinema) -> None:
     _, _, passengers, warning, promise, _ = TIMES["intro"]
     for reduced in (False, True):
         camera.settings.reduced = reduced
-        assert {"SPLIT GATE", "CARRIER"} <= labels(camera, "intro", passengers).keys()
+        assert "LUMEN   /   FINAL EVACUATION" in labels(camera, "intro", 0)
+        assert {"SPLIT GATE", "CARRIER", "BLOCKADE ORDER", "All ships return to Lumen."} <= labels(
+            camera, "intro", passengers
+        ).keys()
+        assert camera.c.screen.get_at(px(78, 121))[:3] == ORANGE
         with (
             patch.object(camera, "ferry", wraps=camera.ferry) as ferry,
             patch.object(camera.c, "line", wraps=camera.c.line) as line,
@@ -41,6 +45,23 @@ def test_intro_establishes_the_blockade_then_tracks_the_ferry(camera: Cinema) ->
     with patch.object(camera, "dart", wraps=camera.dart) as fighter:
         assert "KIT   /   ECHO 07" in labels(camera, "intro", promise - 2)
         fighter.assert_called_once()
+
+
+def test_mara_stops_at_the_interlock_before_kit_replies(camera: Cinema) -> None:
+    with patch("echo.bridge.draw_hand") as hand:
+        for reduced in (False, True):
+            camera.settings.reduced = reduced
+            assert {"86", "REVERSE"} <= labels(camera, "home", 12.7).keys()
+            grip = hand.call_args.args[1:]
+            assert grip[-1] == 0.5
+            assert "REVERSE" not in labels(camera, "home", 16.5)
+        # In Mara's later account of the same moment, we see her release the lever.
+        camera.settings.reduced = False
+        start, end = TIMES["ask"][2:4]
+        camera.draw("ask", (start + end) / 2)
+        assert hand.call_args.args[1:] == pytest.approx(grip)
+        camera.draw("ask", end - 0.01)
+        assert hand.call_args.args[-1] > 0.99
 
 
 @pytest.mark.parametrize("reduced", [False, True])

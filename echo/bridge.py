@@ -283,7 +283,7 @@ def _gate(c: Canvas, camera: Cinema, t: float, u: float) -> None:
     c.mono("SPLIT GATE", 640, 451, GOLD, 17, "center", 4)
 
 
-def _reverse(c: Canvas, u: float) -> None:
+def reverse(c: Canvas, u: float) -> None:
     """The captain reaches the interlock. The handle never passes into reverse."""
     c.shade(155)
     c.poly([(110, 106), (1140, 106), (1245, 538), (14, 538)], STEEL)
@@ -396,7 +396,7 @@ def draw(
         sky(c, 0, t)
         _gate(c, camera, t, u)
     elif clip == "ask" and beat == 2:
-        _reverse(c, u)
+        reverse(c, u)
     elif clip == "ask" and beat == 0:
         camera.dart(462 + u * 238, 268 + u * 30, 1.24 - u * 0.28, 1 + 5 * u, t)
         _glass(c, u)

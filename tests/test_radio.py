@@ -110,6 +110,21 @@ def test_first_wing_advice_requires_a_sustained_recording(mission: int) -> None:
     assert radio.loss == SCRIPT["kit_keep"]
 
 
+def test_kit_hears_a_missed_handoff_on_the_first_mission() -> None:
+    radio = Radio()
+    left = left_recording(radio, OPEN + SYNC)
+    # The first recording has already faded before the right lights.
+    game = Game([left.track])
+    radio.launch(game)
+    advance(radio, game, 125, Input(dx=1, fire=True))
+    advance(radio, game, 14 * HZ - game.tick, Input(fire=True, focus=True))
+    advance(radio, game, 3 * HZ, Input(focus=True))
+    advance(radio, game, 2 * HZ, Input(fire=True, focus=True))
+    advance(radio, game, REWIND, Input(rewind=True))
+    assert game.outcome == "rewind" and not game.opened and game.track.relay_windows
+    assert radio.loss == SCRIPT["kit_gap"]
+
+
 def test_blackout_count_waits_for_a_flight_with_the_first_flash_free() -> None:
     radio = Radio()
     pulse = BLACKOUT_PULSES[0][0]

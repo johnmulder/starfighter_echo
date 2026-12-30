@@ -181,7 +181,7 @@ class Radio:
             elif route := sustained_relay(game.track):
                 if game.mission == 1 and route[1] == "right":
                     return _QUIET
-                if game.mission == 2 and any(sustained_relay(tr) for tr in game.echoes):
+                if game.mission in (0, 2) and any(sustained_relay(tr) for tr in game.echoes):
                     squad = (*game.echoes, game.track)
                     if (
                         paired_relays(squad)

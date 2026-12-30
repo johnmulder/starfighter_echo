@@ -4,6 +4,15 @@ Kit has one minute per flight to protect the Marigold, the last ferry
 out of Lumen. His sister Mara has 86 people aboard. The Echo drive lets
 Kit remember earlier flights. Mara knows only what she sees on this pass.
 
+As the terminal lights go out, the blockade orders every ship back to
+Lumen. Its barred gate symbol appears again when the jammer cuts in, the
+Vault takes Kit’s recorder and the Hunter copies his route. The same mark
+identifies the Beacon behind the copies.
+
+In *Porch light*, Mara reaches for reverse while she waits for Kit to
+answer. In *What Mara wants*, she tells him what she nearly did. This time
+the shot holds until she lets go.
+
 The five boss missions build on [Split Gate's original handoff](IDEA.md).
 See the [player guide](README.md) for controls, [combat notes](COMBAT.md)
 for boss attacks and [replay notes](TACTICS.md) for practice and comparison.

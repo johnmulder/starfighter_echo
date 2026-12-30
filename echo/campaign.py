@@ -81,7 +81,7 @@ MISSIONS = (
         "Blackout",
         "blackout",
         "Jammer",
-        "Break the jamming station before the ferry loses navigation.",
+        "Mara got through the gate. Now the jammer is blinding her. Restore contact.",
         (
             (
                 "Record the left switch",
@@ -112,7 +112,7 @@ MISSIONS = (
         "The Graveyard",
         "graveyard",
         "Vault",
-        "Open the salvage vault and recover your missing flight recorder.",
+        "Two wrecks carry your serial number. Break into the vault and find your flight recorder.",
         (
             (
                 "Save two recordings",
@@ -143,7 +143,7 @@ MISSIONS = (
         "Fracture",
         "fracture",
         "Hunter",
-        "Draw the hunter away from the ferry. Break its tracking core.",
+        "The Hunter stole your flight path. Lead it away from Mara and break its tracking core.",
         (
             (
                 "Leave a trail",
@@ -175,7 +175,7 @@ MISSIONS = (
         "Last Light",
         "lastlight",
         "Beacon",
-        "Destroy the beacon copying your flights. Decide what to do with the drive.",
+        "The recorder led you to the Beacon. Destroy it before it turns your fire against you.",
         (
             (
                 "Record one wing",

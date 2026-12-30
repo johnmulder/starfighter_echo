@@ -14,6 +14,7 @@ from .escort_art import backdrop, kestrel
 from .fleet import ease
 from .graphics import (
     ASSETS,
+    DARK,
     DIM,
     ECHO,
     GOLD,
@@ -51,7 +52,7 @@ FERRY_JETS = ((23, 238), (40, 271), (66, 168), (82, 201))
 STILLS = {
     "intro": (3.3, 6.18, 12.4, 16.4, 22),
     "echo": (1.6, 7.3, 10, 15, 19.8, 22.4),
-    "home": (1.1, 9.7, 13.4, 17.8, 24.25),
+    "home": (1.1, 9.7, 12.8, 17.8, 24.25),
 }
 
 
@@ -101,16 +102,56 @@ def resized(image: pg.Surface, scale: float) -> pg.Surface:
     return pg.transform.smoothscale_by(image, scale * S)
 
 
-@lru_cache(maxsize=1)
-def _blockade() -> pg.Surface:
-    """The deployed carrier at a distance, before the cut to its main gun."""
+def _terminal(c: Canvas, t: float) -> None:
+    """Close the berths behind the last ferry. Leave only the navigation lights."""
+    for i in range(12):
+        x = 115 * i - 63 * t
+        y = 556 - x * 0.16 + t * 12
+        power = 1 - ease((t - 0.16 * i) / 0.72)
+        # The far platform recedes behind the ship. Each bay has two rows of windows.
+        c.poly([(x, y), (x + 115, y - 18), (x + 115, y + 30), (x, y + 48)], DARK)
+        c.poly([(x, y), (x + 115, y - 18), (x + 95, y - 24), (x - 20, y - 6)], LINE)
+        c.line((x, y), (x + 115, y - 18), (69, 92, 110), 3)
+        c.line((x, y + 42), (x + 115, y + 24), (31, 59, 79), 6)
+        for j in range(10):
+            a, b = x + 11 * j, y - 1.76 * j
+            for h in (10, 22):
+                c.line((a, b + h), (a + 7, b + h - 1), tint(GOLD, 0.08 + power * 0.8), 4)
+        c.glow(x + 45, y + 8, 71, tint((71, 30, 7), round(power * 6) / 6))
+        c.line((x, y + 48), (x + 54, y + 100), LINE, 4)
+        c.line((x + 54, y + 100), (x + 115, y + 30), LINE, 4)
+        if i % 2:
+            c.line((x, y + 75), (x, y - 86), DARK, 18)
+            c.line((x + 8, y), (x + 8, y - 86), LINE, 3)
+            c.line((x, y - 31), (x + 32, y - 8), LINE, 6)
+            c.line((x, y - 31), (x, y - 5), (69, 92, 110), 6)
+            c.line((x, y - 86), (x + 46, y - 66), LINE, 3)
+            c.line((x, y - 59), (x + 46, y - 66), (69, 92, 110), 8)
+            c.line((x, y - 110), (x, y - 86), DIM, 2)
+            c.glow(x, y - 110, 21, (24, 114, 135))
+            c.disc(x, y - 110, 2, TEAL)
+    c.mono("LUMEN   /   FINAL EVACUATION", 58, 110, TEAL, 17, tracking=2)
+
+
+def blockade_seal(c: Canvas, x: float, y: float) -> None:
+    """Mark transmissions from the same blockade with a barred gate."""
+    c.disc(x, y, 19, DARK)
+    c.disc(x, y, 16, ORANGE, 2)
+    c.line((x - 12, y), (x + 12, y), ORANGE, 5)
+    for side in (-1, 1):
+        c.line((x + 8 * side, y - 9), (x + 8 * side, y + 9), ORANGE, 3)
+
+
+@lru_cache(maxsize=3)
+def capital_ship(mission: int) -> pg.Surface:
+    """Distant views of the Carrier, Vault and Hunter using their combat hulls."""
     c = Canvas()
     c.screen = pg.Surface(px(1280, 340), pg.SRCALPHA)
-    fleet.hull(c, 0, 0, 170)
+    fleet.hull(c, mission, 0, 170)
     for sign, side in ((-1, "l"), (1, "r")):
-        c.img(fleet.armor(0, "door_" + side), 640 + sign * 26, 170)
-    c.img(fleet.armor(0, "turret"), 640, 260)
-    return pg.transform.smoothscale_by(c.screen, 0.5)
+        c.img(fleet.armor(mission, "door_" + side), 640 + sign * 26, 170)
+    c.img(fleet.armor(mission, "turret"), 640, 260)
+    return c.screen if mission else pg.transform.smoothscale_by(c.screen, 0.5)
 
 
 def _gate_arch(c: Canvas, x: float, y: float, side: int) -> None:
@@ -338,6 +379,7 @@ class Cinema:
         c = self.c
         if t < ferry:
             self.background(t)
+            _terminal(c, t)
             self.ferry(393 + 46 * t, 341 - 11 * t, 1.16 - 0.05 * t, t, True)
             if t >= memory:
                 u = (t - memory) / (ferry - memory)
@@ -348,11 +390,14 @@ class Cinema:
             # Pull wide to show what is blocking the ferry's route out of Lumen.
             u = t - ferry
             self.background(u * 0.4)
+            blockade_seal(c, 78, 121)
+            c.mono("BLOCKADE ORDER", 111, 106, ORANGE, 16, tracking=2)
+            c.text("All ships return to Lumen.", 110, 138, 23)
             for side in (-1, 1):
                 _gate_arch(c, 1068, 277, side)
             c.mono("SPLIT GATE", 1072, 472, TEAL, 17, "center", 3)
             x, y = 721 - 10 * u, 234 + 3 * u
-            c.img(_blockade(), x, y)
+            c.img(capital_ship(0), x, y)
             c.mono("CARRIER", x, y - 84, ORANGE, 17, "center", 3)
             c.glow(x, y, 68, (150, 35, 3))
             self.ferry(222 + 12 * u, 418 - 3 * u, 0.66, u)
@@ -560,8 +605,14 @@ class Cinema:
         elif t < dawn:
             u = t - wreck
             self.background(u * 0.65)
+            if t < 12.98:
+                from .bridge import reverse
+
+                # Cut away before she releases the lever. Kit learns of it in What Mara wants.
+                reverse(self.c, 0.5 * ease(u / 2.4))
+                return
             self.wreckage(u)
-            if 12.98 <= t < SIGNALS["home"][0][0]:
+            if t < SIGNALS["home"][0][0]:
                 cockpit.pilot(self, "home", t, u, None)
                 return
             zoom = ease((u - 0.4) / 5.5)

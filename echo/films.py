@@ -6,9 +6,9 @@ from math import cos, pi, sin, tau
 import pygame as pg
 
 from . import cockpit
-from .cinema import Cinema, art, resized
+from .cinema import Cinema, art, blockade_seal, capital_ship, resized
 from .escort_art import MINT, backdrop, kestrel
-from .fleet import armor, ease, hull
+from .fleet import ease
 from .graphics import (
     DARK,
     DIM,
@@ -177,8 +177,9 @@ def _blackout(camera: Cinema, t: float) -> None:
                 y = 65 + (j * 77 + t * 160) % 457
                 c.line((left, y), (1280, y), (12, 42, 47))
             if front < 720:
-                c.box(56, 106, 309, 30, DARK)
-                c.mono("MARIGOLD   /   INTERFERENCE", 67, 121, GOLD, 14)
+                c.box(55, 100, 331, 42, DARK)
+                blockade_seal(c, 78, 121)
+                c.mono("JAMMER   /   INTERFERENCE", 110, 121, GOLD, 15)
 
 
 @lru_cache(maxsize=1)
@@ -214,11 +215,17 @@ def _graveyard(camera: Cinema, t: float) -> None:
     elif t < plan:
         u = t - recorder
         camera.wreckage(u)
-        x, y = 730 + 29 * u, 254 - 6 * u
-        c.img(pg.transform.rotozoom(_recorder(), -63 - u * 16, S * 0.66), x, y)
+        # The Vault reels the recorder in as Kit closes the distance.
+        haul = ease((t - 9.64) / (plan - 9.64))
+        vx, vy = 1058 - 8 * u, 185 + 4 * u
+        x, y = 746 + (vx - 746) * haul, 298 - (298 - vy) * haul**2
+        _trail(c, (x, y), (vx, vy), 33 * (1 - haul), ORANGE, u)
+        c.img(pg.transform.rotozoom(_recorder(), -63 - u * 16, S * (0.66 - 0.47 * haul)), x, y)
         _beacon(c, x, y, u, GOLD)
+        c.img(pg.transform.rotozoom(capital_ship(2), 8, 0.33), vx, vy)
         camera.dart(175 + 98 * u, 387 - 14 * u, 0.86, 4 + 3 * cos(u), t)
-        c.mono("E-07   /   FLIGHT RECORDER", 850, 445, GOLD, 17, tracking=2)
+        blockade_seal(c, 791, 445)
+        c.mono("VAULT   /   E-07 RECORDER", 823, 445, GOLD, 17, tracking=2)
     else:
         _formation(camera, t, True)
 
@@ -331,7 +338,8 @@ def _recovered(
             if t >= reveal
             else f"UNAUTHORIZED COPY   {int(100 * steal)}%"
         )
-        c.box(939, 446, 306, 34, DARK)
+        c.box(889, 442, 356, 42, DARK)
+        blockade_seal(c, 912, 463)
         c.mono(label, 1092, 463, GOLD, 16, "center")
 
 
@@ -355,18 +363,6 @@ def _nine(camera: Cinema, t: float) -> None:
     camera.ripple(ease(u / 2.4))
 
 
-@lru_cache(maxsize=1)
-def _hunter() -> pg.Surface:
-    """Cache the Hunter hull for the Fracture briefing."""
-    c = Canvas()
-    c.screen = pg.Surface(px(1280, 300), pg.SRCALPHA)
-    hull(c, 3, 0, 150)
-    for side, name in ((-1, "l"), (1, "r")):
-        c.img(armor(3, "door_" + name), 640 + side * 26, 150)
-    c.img(armor(3, "turret"), 640, 240)
-    return c.screen
-
-
 def _fracture(camera: Cinema, t: float, sample: pg.mixer.Sound | None) -> None:
     c = camera.c
     if t < TIMES["fracture"][2]:
@@ -377,7 +373,7 @@ def _fracture(camera: Cinema, t: float, sample: pg.mixer.Sound | None) -> None:
         hx, hy = 1000 - 86 * f, 268 + 38 * sin(t)
         # Catch the Hunter in the canopy as Kit realizes how few tries remain.
         if TIMES["fracture"][1] <= t < 4.03:
-            c.img(pg.transform.rotozoom(_hunter(), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
+            c.img(pg.transform.rotozoom(capital_ship(3), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
             cockpit.pilot(camera, "fracture", t, t - TIMES["fracture"][1], sample, charge=charge)
             return
         _trail(c, (dx, dy), (hx, hy), -85, ORANGE, 2 * t)
@@ -385,9 +381,10 @@ def _fracture(camera: Cinema, t: float, sample: pg.mixer.Sound | None) -> None:
         _drive(c, dx, dy, t, 105 - 38 * f)
         c.arc(dx, dy, 132, 0, 1, DARK, 10)
         c.arc(dx, dy, 132, 0, charge, TEAL, 6)
-        c.img(pg.transform.rotozoom(_hunter(), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
+        c.img(pg.transform.rotozoom(capital_ship(3), -18 + 13 * f, 0.39 + f * 0.13), hx, hy)
         c.glow(hx, hy, 137, tint(ORANGE, 0.7 * f))
         c.mono("ECHO DRIVE   /   CHARGE DRAIN", dx, 470, TEAL, 16, "center")
+        blockade_seal(c, hx - 68, 470)
         c.mono("HUNTER", hx, 470, GOLD, 16, "center")
         return
     # The same target radius, lock position, and warning duration as the playable strike.
@@ -399,7 +396,7 @@ def _fracture(camera: Cinema, t: float, sample: pg.mixer.Sound | None) -> None:
     ex = x + 340 * (1 - ease((u + 2) / 1.88))
     avoid = ease((u - 0.12) / 2.8)
     kx, ky = x + 72 + 734 * avoid, y + 34 * sin(u * 1.12)
-    c.img(pg.transform.rotozoom(_hunter(), -11, 0.32), hx, hy)
+    c.img(pg.transform.rotozoom(capital_ship(3), -11, 0.32), hx, hy)
     c.glow(hx, hy + 9, 44, (222, 58, 23))
     node(c, x, y, u >= impact)
     c.mono(f"FLIGHT PLAN   /   {NODE_LOCK / HZ + u:05.2f} s", 58, 103, TEAL, 15)
@@ -453,7 +450,8 @@ def _lastlight(camera: Cinema, t: float) -> None:
         if t < 1.63:
             cockpit.pilot(camera, "lastlight", t, t, None)
             return
-        c.mono("SOURCE   /   THE BEACON", 67, 112, GOLD, 16, tracking=2)
+        blockade_seal(c, 78, 112)
+        c.mono("SOURCE   /   THE BEACON", 110, 112, GOLD, 16, tracking=2)
         if t < TIMES["lastlight"][1]:
             for slot in (2, 1, 0):
                 dx = 96 + t * 104 - 76 * slot
