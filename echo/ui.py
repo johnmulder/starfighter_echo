@@ -443,7 +443,6 @@ class Interface:
     def brief(self) -> None:
         a, c = self.a, self.c
         m = ROUTES[a.mission]
-        frame = self.cinema.approach(a.mission, a.page_time, 470, 155) if a.mission else None
         a.scene.background(a.page_time, mission=a.mission)
         c.shade(193)
         label = "FLASHBACK" if a.mission == CONVOY else f"MISSION 0{a.mission + 1}"
@@ -477,23 +476,17 @@ class Interface:
             c.text(action, 139, y + 30, 18, DIM, max_w=555)
             tip = tip.format(rewind=self.key("rewind"))
             c.text(tip, 139, y + 54, 18, TEAL if not a.mission and i == 0 else DIM, max_w=555)
-        if frame is None:
-            draw_preview(c, a.page_time, a.settings.reduced)
-        else:
-            c.img(frame, 959, 300)
-            c.box(724, 222, 470, 155, LINE, 1)
-            if a.mission == CONVOY:
-                c.mono("KESTREL", 724, 204, MINT, 14, tracking=2)
-                c.mono("AFTER THE GRAVEYARD", 1194, 204, DIM, 13, "right")
-            else:
-                c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
-                c.mono(
-                    fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right"
-                )
+        draw_preview(c, a.page_time, a.settings.reduced, a.mission)
+        if a.mission == CONVOY:
+            c.mono("KESTREL", 724, 204, MINT, 14, tracking=2)
+            c.mono("AFTER THE GRAVEYARD", 1194, 204, DIM, 13, "right")
+        elif a.mission:
+            c.mono(m.target.upper(), 724, 204, fleet.ACCENTS[a.mission], 14, tracking=2)
+            c.mono(fleet.PATTERNS[a.mission].upper() + " AFTER LINK", 1194, 204, DIM, 13, "right")
         self.legend(724, 402, compact=True)
         route.difficulty(self, 87, 590)
+        end = c.key(self.key("rewind"), 724, 590, "Guided flight")
         if not a.mission:
-            end = c.key(self.key("rewind"), 724, 590, "Guided flight")
             c.key(self.key("focus"), end, 590, "Flight Academy")
         self.menu(80, 650, 353, 60)
         x = c.key(self.key("fire"), 724, 650, "Launch")
