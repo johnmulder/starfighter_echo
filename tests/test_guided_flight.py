@@ -38,6 +38,7 @@ def test_guide_protects_guest_and_uses_their_own_recording(tmp_path: Path) -> No
     key(app, pg.K_x, False)
     saved = app.game.track
     assert app.page == "lesson_result"
+    assert "ECHO READY TO SAVE" in screen(app)
     choose(app, "Save echo & fly")
     app.advance(30)
     assert app.page == "lesson_result" and not app.game.opened
@@ -53,6 +54,7 @@ def test_guide_protects_guest_and_uses_their_own_recording(tmp_path: Path) -> No
     app.advance(12)
     key(app, pg.K_x, False)
     assert app.game.outcome == "won" and app.page == "lesson_result"
+    assert "REHEARSAL COMPLETE" in screen(app)
     assert app.options()[0] == "Flight plan"
     choose(app, "Flight plan")
     assert app.page == "brief" and not app.academy.training and not app.academy.recording

@@ -129,12 +129,15 @@ def test_rehearse_and_launch_with_a_clean_campaign(tmp_path: Path, mission: int)
         for code in app.settings.keys:
             key(app, code, False)
         assert app.page == "lesson_result" and d.passed, d.result
-        assert "TRAINING ONLY" in screen(app)
+        result = screen(app)
+        assert "TRAINING ONLY" in result
         if d.recording:
+            assert "ECHO READY TO SAVE" in result
             assert g.outcome == "rewind"
             saved = (*saved, g.track)
             choose(app, "Save echo & fly")
         else:
+            assert "REHEARSAL COMPLETE" in result
             assert g.outcome == "won"
             if mission == 3:
                 assert g.node_down
@@ -176,7 +179,8 @@ def test_graveyard_keep_or_replace_a_recording_and_exit(tmp_path: Path) -> None:
         _keys(app, Input(rewind=True))
         app.advance(REWIND / HZ)
         _keys(app, Input())
-        assert "No sustained right" in screen(app)
+        result = screen(app)
+        assert "TRY AGAIN" in result and "No sustained right" in result
         assert "Save echo & fly" not in app.options()
         choose(app, option)
     assert not app.game.echoes

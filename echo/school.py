@@ -217,9 +217,11 @@ def _result(ui: "Interface") -> None:
     if drill:
         if drill.guided:
             label = f"{ROUTES[g.mission].name.upper()}   /   GUIDED FLIGHT 0{drill.index}   /   TRAINING ONLY"
+            success = "REHEARSAL COMPLETE" if g.outcome == "won" else "ECHO READY TO SAVE"
         else:
             label = f"LESSON 0{drill.index + 1}   /   {LESSONS[drill.index].upper()}"
-        c.heading(label, "LESSON COMPLETE" if drill.passed else "TRY AGAIN")
+            success = "LESSON COMPLETE"
+        c.heading(label, success if drill.passed else "TRY AGAIN")
         message = drill.result
     else:
         c.heading(f"SIMULATOR   /   {MISSIONS[g.mission].name.upper()}", "PRACTICE CLEAR")
