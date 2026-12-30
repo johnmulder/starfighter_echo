@@ -110,6 +110,19 @@ def test_adaptive_pace_only_counts_actual_losses_and_resets(tmp_path: Path) -> N
     assert app.sortie_losses == 0 and app.flight_speed == 100
 
 
+@pytest.mark.parametrize(("speed", "frames"), [(60, 60), (80, 45), (100, 36)])
+def test_rewind_registers_on_the_displayed_frame(tmp_path: Path, speed: int, frames: int) -> None:
+    Settings(speed=speed).save(tmp_path / "settings.json")
+    app = App(tmp_path)
+    app.launch()
+    key(app, pg.K_r)
+    for _ in range(frames - 1):
+        app.advance(1 / 60)
+    assert app.game.outcome == "flying"
+    app.advance(1 / 60)
+    assert app.game.outcome == "rewind"
+
+
 def test_full_squadron_leaves_room_for_the_last_transmission(tmp_path: Path) -> None:
     app = App(tmp_path)
     change(app, "Adaptive pace")

@@ -670,12 +670,14 @@ class App:
             self.accumulator %= 1
         elif self.page == "play":
             radio = self.campaign_flight
-            self.accumulator += dt * HZ * (self.flight_speed / 100 if radio else 1)
+            rate = HZ * self.flight_speed / 100 if radio else HZ
+            self.accumulator += dt * rate
             controls = self.controls.flight()
             aim = radio and self.settings.aim
             if self.challenges.mode:
                 controls = controls._replace(rewind=False)
-            while self.accumulator >= 1:
+            # At 60% speed, five display frames of 1.2 ticks can sum to just under six.
+            while self.accumulator >= 1 - 1e-9:
                 self.accumulator -= 1
                 drill = self.academy.drill
                 if drill:
