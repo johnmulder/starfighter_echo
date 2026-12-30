@@ -1,4 +1,4 @@
-# Starfighter Echo · beta 2 host guide
+# Starfighter Echo · host guide
 
 Keep two groups separate. Use build and handout **1.0.0-beta.3** for
 pilots. Exclude earlier participants and anyone who has seen a walkthrough
@@ -53,6 +53,11 @@ Agree on a time privately. Keep recruitment details out of the study.
 | 4–10 | Say “Try the opening. Use whatever in-game help you like.” Let the pilot follow the handout. Watch their first menu choice on returning to the guest title and time it to first launch. Leave Arcade selected. Observe until the first link or three campaign launches, whichever comes first. Record whether they rewound before a hit. |
 | 10–13 | Ask the three questions below before explaining anything. Then ask what they could hear and read. Let them find the next mission or return to training. |
 | 13–15 | Return to the title. Choose **End playtest**. Let the pilot skip or answer with Left / Right, then choose **Finish session**. Ask separately before retaining or receiving the numbered JSON. Confirm that the original pilot is back. |
+
+Record whether the pilot found **Guided flight** independently and whether
+they finished it. The report counts each guided pass as lesson activity.
+Use your notes to distinguish it from standalone lessons. Only regular
+campaign launches count toward the three-launch window.
 
 If time runs short, record the interruption. If the pilot requests help,
 give it and record when. Keep coached or repeat runs separate. If local
