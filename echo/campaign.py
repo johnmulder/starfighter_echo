@@ -12,7 +12,9 @@ from .sim import (
     CORE,
     CROSS_START,
     CROSS_X,
+    HUNTER_WINDUP,
     HZ,
+    NODE,
     NODE_LOCK,
     OPEN,
     RELAYS,
@@ -21,6 +23,8 @@ from .sim import (
     SYNC,
     Game,
     Track,
+    hunter_target,
+    mirror_bursts,
     paired_window,
     sustained_relay,
 )
@@ -396,6 +400,16 @@ def _line_up(g: Game, target: str, fire: str, auto: bool) -> str:
     return ""
 
 
+def _center_aim(g: Game, key: Callable[[str], str]) -> str:
+    offset = g.pilot.x - CORE[0]
+    toward = key("left" if offset > 0 else "right")
+    if abs(offset) > SPEED / 4:
+        return f"Release {key('focus')}. Fly {toward} to center."
+    aim = "" if g.pilot.focus else f"Hold {key('focus')}. "
+    target = "turret" if g.turret_hp else "core"
+    return f"{aim}Tap {toward} to line up with the {target}."
+
+
 def plan_hint(
     g: Game,
     *,
@@ -440,11 +454,8 @@ def plan_hint(
             return "Link complete. Hold the wing a moment."
         if middle and any(f.flanker and f.age < HZ for f in g.fighters):
             return "Flankers closing. Tap Up when they lock."
-        if guide and not g.mission and AIM_LANE < abs(offset) <= SPEED / 4:
-            toward = key("left" if offset > 0 else "right")
-            aim = "" if g.pilot.focus else f"Hold {key('focus')}. "
-            target = "turret" if g.turret_hp else "core"
-            return f"{aim}Tap {toward} to line up with the {target}."
+        if guide and AIM_LANE < abs(offset) <= SPEED / 4:
+            return _center_aim(g, key)
         if not middle:
             return "Release Focus and cross to the center."
         return (
@@ -452,7 +463,7 @@ def plan_hint(
         )
     if takeover:
         # The formation is fixed here. Never suggest saving or replacing a recording.
-        if g.mission == 1 and not g.legacy and not g.crossed and g.tick >= g.cross_end:
+        if g.mission == 1 and not g.legacy and not g.crossed and g.tick + 1 >= g.cross_end:
             return "Light missed. Take control before the long light."
         if g.mission == 2 and not paired_window(g.echoes, start):
             return "Practice your aim. Linking needs two recorded wings."
@@ -461,12 +472,16 @@ def plan_hint(
     if g.mission == 1:
         if left := coverage(g.echoes, start, "left"):
             if not g.crossed and not (takeover and g.legacy):
-                if g.tick >= g.cross_end:
+                if g.tick + 1 >= g.cross_end:
                     return "Missed the light. Rewind and keep your left echo."
                 if g.pilot.x >= CROSS_X:
+                    if guide:
+                        return f"Past the line. Use {key('left')} to get back across."
                     return "Return to center. Cross right on the long light."
                 if g.tick < CROSS_START:
                     return "Fire from center. Fly right on Mara’s long light."
+                if guide:
+                    return f"Long light! Release {key('focus')} and fly {key('right')} now."
                 return "Long light! Release Focus and fly RIGHT now."
             return f"Fire at the right switch. Left echo holds {interval(*left[:2])}."
         if coverage((g.track,), wing="left"):
@@ -476,6 +491,13 @@ def plan_hint(
         return "Fire now. Record LEFT through 18 s and save."
     if g.mission == 2:
         if shared := paired_window(g.echoes, start):
+            if guide:
+                if abs(offset) > AIM_LANE:
+                    return _center_aim(g, key)
+                if g.turret_hp:
+                    return f"Hold {key('focus')} and fire. Break the center turret first."
+                if g.sync:
+                    return "All three lit. Keep firing down the center."
             return f"Fire down the center. Wings overlap {interval(*shared)}."
         if paired_window(g.echoes):
             return "Missed the link. Rewind and keep both wing echoes."
@@ -483,6 +505,8 @@ def plan_hint(
             return "Wings aligned. Rewind and save. Fly center next."
         if wing:
             return f"Record {other_lane(wing[2]).upper()} to match {interval(*wing[:2])}."
+        if guide and coverage(g.echoes):
+            return f"Overlap missed. Hold {rewind} and keep your first wing."
         if sustained_relay(g.track):
             return "Wing recorded. Rewind and save this echo."
         if coverage(g.echoes):
@@ -491,12 +515,26 @@ def plan_hint(
     if g.mission == 3:
         if g.tick < 2 * HZ:
             return "Fire down the middle for 2 s before moving."
-        if not wing and g.tick <= NODE_LOCK:
+        if not wing and g.tick < NODE_LOCK:
+            if guide and abs(g.pilot.x - NODE[0]) <= AIM_LANE:
+                dy = NODE[1] - g.pilot.y
+                if abs(dy) > AIM_LANE:
+                    return f"Use {key('up' if dy < 0 else 'down')} to line up over the node."
+                return "On the node. Hold here until 8 s to bait a strike."
             return "Fly left. Record over the node at 8 s to cut trackers."
+        if guide and NODE_LOCK <= g.tick < NODE_LOCK + HUNTER_WINDUP:
+            if g.hunter and g.hunter.over_node():
+                return "Strike aimed at the node. Stay clear of the ring."
+            if not wing and (mark := hunter_target((g.track,), NODE_LOCK)):
+                if mark.over_node():
+                    return "Node lined up. Keep firing on the left through 18 s."
+                return "Node missed. You can still record a wing."
         if g.node_down and g.tick < 12 * HZ:
             return "Node down. The tracker wave is disabled."
-    if g.mission == 4 and not wing and -HZ <= g.copy_age < COPY_LENGTH:
+    if g.mission == 4 and not coverage(g.echoes) and -HZ <= g.copy_age < COPY_LENGTH:
         action = "Hold" if auto else "Release"
+        if guide and mirror_bursts(g.track):
+            return f"Copy armed. {action} {fire} to limit red fire."
         return f"{action} {fire} through the scan to silence your copy."
     if paired_window(g.echoes, start):
         return "Echoes cover both relays. Focus fire on the center."
@@ -618,8 +656,13 @@ def next_plan(g: Game, tracks: tuple[Track, ...], rewinds: int | None) -> tuple[
             )
         first = f"{wing[2].capitalize()} echo holds {interval(*wing[:2])}."
         if g.mission == 3:
+            if mark := hunter_target(tracks, NODE_LOCK):
+                node = "draws fire onto" if mark.over_node() else "misses"
+                first += f" Echo {mark.owner} {node} the node."
             return first, f"Fire center for 2 s. Fly {side}. Watch for trackers."
         if g.mission == 4:
+            if not any(mirror_bursts(t) for t in tracks):
+                return first, f"Silent formation. Fly {side} and fire from launch."
             return first, f"Take the {side} wing. Dodge any marked lanes."
         return first, f"Fly {side} and fire. Release Focus to cross."
     if not g.mission and (recorded := coverage((g.track,))):

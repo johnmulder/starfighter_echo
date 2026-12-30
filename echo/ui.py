@@ -646,10 +646,11 @@ class Interface:
     def _guide(self, g: Game) -> bool:
         a = self.a
         return (
-            g.mission == 0
-            and not a.progress.cleared
+            g.mission < len(MISSIONS)
+            and (g.mission != 0 or not a.progress.cleared)
             and a.settings.hints
-            and not (a.academy.training or a.challenges.mode or a.tactics)
+            and a.campaign_flight
+            and not a.tactics
         )
 
     def hint(self, g: Game) -> str:
@@ -919,20 +920,20 @@ class Interface:
             )
         if full:
             self._track(g.track, 0, 510, a.selection == 0 and a.rewinds_left != 0)
-        elif self._guide(g) and a.selection < 2 and not g.opened:
+        elif self._guide(g) and a.selection < 2 and a.rewinds_left != 0 and not g.opened:
             evidence, detail = flight_evidence(g)
             c.text(evidence, 688, 529, 19, DIM, max_w=510)
-            if a.selection == 1:
+            if not g.mission and a.selection == 1:
                 detail = (
                     "Keep your saved echoes." if g.echoes else "Start again with all slots free."
                 )
-            elif not g.track.relay_windows:
+            elif not g.mission and not g.track.relay_windows:
                 detail = f"Press {self.key('down')}. Discard & fly keeps the slot free."
             c.text(detail, 688, 559, 19, DIM, max_w=510)
         else:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
             c.text("Shots keep flying after your echo fades.", 688, 559, 19, DIM)
-        if not full and self._guide(g):
+        if not full and not g.mission and self._guide(g):
             if tip and g.difficulty and g.outcome in ("hit", "beam"):
                 change = self.key("left" if g.difficulty == 1 else "right")
                 extra = f"For two shields, end sortie. In Campaign, press {change} for Story."

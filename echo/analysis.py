@@ -8,7 +8,19 @@ from .campaign import DIFFICULTIES, ROUTES, TIMEOUTS, coverage, next_plan, other
 from .convoy import SIDES, Convoy
 from .graphics import DIM, GOLD, LINE, TEAL, WHITE, Canvas, px
 from .scene import Scene
-from .sim import CADENCE, HZ, OPEN, SYNC, Game, paired_window
+from .sim import (
+    CADENCE,
+    CROSS_START,
+    CROSS_X,
+    HZ,
+    NODE_LOCK,
+    OPEN,
+    SYNC,
+    Game,
+    hunter_target,
+    mirror_bursts,
+    paired_window,
+)
 
 if TYPE_CHECKING:
     from .ui import Interface
@@ -124,23 +136,52 @@ def flight_evidence(g: Game) -> tuple[str, str]:
     if (
         g.mission == 1
         and not g.crossed
-        and g.tick >= g.cross_end
+        and g.tick + 1 >= g.cross_end
         and coverage(g.echoes, wing="left")
     ):
-        return "You missed the long light.", "The right switch stayed offline."
+        # The first crossing tick compares the position one tick before the flash.
+        if g.track.duration >= CROSS_START and g.track.poses[CROSS_START - 2].x >= CROSS_X:
+            return (
+                "You were past the line before the long light.",
+                "Wait in the middle until 14 s. Then cross right.",
+            )
+        return (
+            "You missed the long light.",
+            "Release Focus at 14 s and cross the line to the right.",
+        )
+    if g.mission == 2 and (shared := paired_window(g.echoes)) and g.tick >= shared[0]:
+        if g.turret_hp:
+            return (
+                "The turret blocked the center.",
+                "Fire from the middle to break it before the wings light.",
+            )
+        if g.peak_sync:
+            return (
+                "The three-way link fell short of half a second.",
+                "Keep firing down the center while both wings are lit.",
+            )
+        return (
+            f"Your echoes cover {shared[0] / HZ:.1f}–{shared[1] / HZ:.1f} s.",
+            "Your own shots must reach the center at the same time.",
+        )
     if wing := coverage((g.track,)):
         start, end, side = wing
         if (
-            not g.mission
+            g.mission in (0, 2)
             and coverage(g.echoes, wing=side)
             and not coverage((*g.echoes, g.track), wing=other_lane(side))
         ):
+            if g.mission == 2:
+                return (
+                    f"You recorded the {side} wing twice.",
+                    f"Keep one {side} echo. Record the {other_lane(side)} wing next.",
+                )
             return (
                 f"You and your echo both held the {side} relay.",
                 f"Let your echo take {side}. Fly {other_lane(side)}.",
             )
         if (
-            not g.mission
+            g.mission in (0, 2)
             and coverage(g.echoes, wing=other_lane(side))
             and not paired_window((*g.echoes, g.track))
         ):
@@ -150,8 +191,20 @@ def flight_evidence(g: Game) -> tuple[str, str]:
             )
         if g.mission == 1 and side == "right":
             return "You reached the right switch.", "That switch rejects shots from recordings."
+        held = f"Your echo can hold the {side} relay for {(end - start) / HZ:.2f} s."
+        if g.mission == 3 and (mark := hunter_target((g.track,), NODE_LOCK)):
+            if mark.over_node():
+                return held, "This route was over the tracking node at 8 s."
+            return held, "This route missed the node at 8 s. You can still link."
+        if g.mission == 4:
+            if bursts := mirror_bursts(g.track):
+                return (
+                    held,
+                    f"This copy first fires at {min(bursts) / HZ:.2f} s. Dodge its red shots.",
+                )
+            return held, "This recording fired no shots during a scan."
         return (
-            f"Your echo can hold the {side} relay for {(end - start) / HZ:.2f} s.",
+            held,
             "Shots still in flight can land after you fade."
             if end > g.tick
             else "That gives you time to link for half a second.",
@@ -165,11 +218,6 @@ def flight_evidence(g: Game) -> tuple[str, str]:
         return "You fired no shots.", "This recording repeats only your movement."
     if g.tick < OPEN:
         return "Your flight ended before the relays opened.", "Keep firing as they open at 16 s."
-    if g.mission == 2 and paired_window(g.echoes):
-        return (
-            "The echoes had a shared firing window.",
-            "The center also needs live fire during that window.",
-        )
     if g.stats[0].left or g.stats[0].right:
         return (
             "Your relay hold fell short of half a second.",
