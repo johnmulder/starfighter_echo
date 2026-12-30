@@ -6,10 +6,11 @@ import pygame as pg
 import pytest
 
 from echo.app import App
-from echo.campaign import Progress
+from echo.campaign import Progress, plan_hint
 from echo.controls import Settings
-from echo.sim import HZ, REWIND, Shot
+from echo.sim import BEAM_START, CORE, HZ, OPEN, REWIND, SPEED, SYNC, Game, Input, Pose, Shot
 from echo.study import outcome
+from echo.training import CROSSING, prepared
 from tests.test_academy import choose
 from tests.test_app import key, tap
 from tests.test_coaching import screen
@@ -73,6 +74,7 @@ def test_two_pass_guest_rescue(tmp_path: Path, side: str, mode: str) -> None:
     if mode != "no-scenes":
         _watch(app, "intro")
     assert app.page == "brief" and app.options() == ("Launch flight",)
+    assert "Fire from launch and fly right." in screen(app)
     choose(app, "Launch flight")
     first, other = (pg.K_LEFT, pg.K_RIGHT) if side == "left" else (pg.K_RIGHT, pg.K_LEFT)
     _fire_under_wing(app, first)
@@ -125,6 +127,56 @@ def test_two_pass_guest_rescue(tmp_path: Path, side: str, mode: str) -> None:
     assert saved.outcome == "rewind" and saved.usable_wing == side
     assert won.changed_wings and won.link_tick == link_tick and won.outcome == "won"
     assert all(f.difficulty == "Arcade" and not f.academy_used for f in report.flights)
+
+
+@pytest.mark.usefixtures("desktop")
+@pytest.mark.parametrize(("offset", "correction"), [(40, pg.K_a), (-40, pg.K_d)])
+def test_recover_from_missing_the_turret(tmp_path: Path, offset: int, correction: int) -> None:
+    app = App(tmp_path)
+    app.settings.keys[2:4] = [pg.K_a, pg.K_d]
+    app.settings.keys[5] = pg.K_LSHIFT
+    app.launch(prepared(0, 1))
+    g = app.game
+    key(app, pg.K_z)
+    key(app, pg.K_d)
+    app.advance(CROSSING / HZ)
+    key(app, pg.K_d, False)
+    key(app, pg.K_LSHIFT)
+    app.advance((OPEN + SYNC - 1 - CROSSING) / HZ)
+    assert g.opened
+    key(app, pg.K_LSHIFT, False)
+    key(app, pg.K_a)
+    app.advance(CROSSING / HZ - offset / SPEED)
+    key(app, pg.K_a, False)
+    assert g.pilot.x == pytest.approx(CORE[0] + offset)
+    cue = f"Tap {pg.key.name(correction).upper()} to line up with the turret."
+    assert f"Hold L SHIFT. {cue}" in screen(app)
+    key(app, pg.K_LSHIFT)
+    app.advance(0.5)
+    hp = g.turret_hp
+    app.advance(0.5)
+    assert g.turret_hp == hp > 0 and app.ui.hint(g) == cue
+    app.settings.hints = False
+    assert cue not in screen(app)
+    app.settings.hints = True
+    key(app, correction)
+    app.advance(0.25)
+    key(app, correction, False)
+    assert app.ui.hint(g) == "Focus fire on the turret."
+    app.advance(12)
+    assert g.outcome == "won"
+
+
+def test_beam_warning_takes_priority_over_center_correction() -> None:
+    g = Game()
+    g.pilot = Pose(CORE[0] + 40, 570)
+    g.opened = OPEN + SYNC - 1
+    g.tick = BEAM_START - 1
+    g.step(Input())
+    assert "Beam locked" in plan_hint(g, guide=True)
+    g.turret_hp = 0
+    g.step(Input())
+    assert "Tap LEFT to line up with the core." in plan_hint(g, guide=True)
 
 
 @pytest.mark.usefixtures("desktop")

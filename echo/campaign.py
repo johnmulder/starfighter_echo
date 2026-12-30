@@ -1,6 +1,7 @@
 """Mission briefings, route progress and Kit's private log."""
 
 import json
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from math import hypot
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from .convoy import CONVOY, SIDES, Convoy
 from .sim import (
     COPY_LENGTH,
+    CORE,
     CROSS_START,
     CROSS_X,
     HZ,
@@ -23,6 +25,7 @@ from .sim import (
     sustained_relay,
 )
 
+AIM_LANE = 28
 DIFFICULTIES = ("Story", "Arcade", "Ace")
 ASSISTS = ("Two shields per flight", "One hit ends the flight", "Flankers after the link")
 ENDINGS = {"burn": "Destroy the drive", "keep": "Share the drive"}
@@ -59,7 +62,7 @@ MISSIONS = (
             ),
             (
                 "Next flight · Take the other side",
-                "Your echo repeats your shots. Fire under the right relay at 16 s.",
+                "Your echo repeats your shots. Fire from launch and fly right.",
                 "Keep both relays lit together for half a second to open the armor.",
             ),
             (
@@ -375,7 +378,7 @@ def _line_up(g: Game, target: str, fire: str, auto: bool) -> str:
             return f"Past the relay. Fly {direction} to line up."
         action = "Release Focus. Fly" if g.pilot.focus else "Keep firing. Fly"
         return f"{action} {direction} to the relay."
-    if abs(distance) > 28:  # Same aiming lane as the Academy relay lessons.
+    if abs(distance) > AIM_LANE:
         return f"Hold Focus and nudge {direction} to line up."
     if not g.pilot.focus:
         return f"Hold Focus under {target.upper()}. Keep firing."
@@ -392,11 +395,13 @@ def plan_hint(
     guide: bool = False,
     rewind: str = "R",
     speed: int = 100,
+    key: Callable[[str], str] = str.upper,
 ) -> str:
     """Recommend a maneuver based on current threats and relay progress."""
     start = g.tick + 1 - g.sync
     wing = coverage(g.echoes, start)
-    middle = abs(g.pilot.x - 640) < 50
+    offset = g.pilot.x - CORE[0]
+    middle = abs(offset) < 50
     if last and not g.opened and not wing:
         return "No link possible. Pause and choose Restart sortie."
     if g.beam and not g.beam.active:
@@ -424,6 +429,11 @@ def plan_hint(
             return "Link complete. Hold the wing a moment."
         if middle and any(f.flanker and f.age < HZ for f in g.fighters):
             return "Flankers closing. Tap Up when they lock."
+        if guide and not g.mission and AIM_LANE < abs(offset) <= SPEED / 4:
+            toward = key("left" if offset > 0 else "right")
+            aim = "" if g.pilot.focus else f"Hold {key('focus')}. "
+            target = "turret" if g.turret_hp else "core"
+            return f"{aim}Tap {toward} to line up with the {target}."
         if not middle:
             return "Release Focus and cross to the center."
         return (

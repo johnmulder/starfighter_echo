@@ -35,9 +35,9 @@ YOUR SESSION
    Otherwise choose Back and tell the host.
 
 3. When the title screen returns, choose Launch sortie. On the Split Gate
-   flight plan, leave the difficulty at its default and choose Launch flight.
-   Explore anything in the game that looks helpful. Tell us when something
-   surprises you. We are testing the game. There is no score to beat.
+   flight plan, leave the difficulty at its default. Explore anything that
+   looks helpful. Choose Launch flight when you're ready. Tell us when
+   something surprises you. There is no score to beat.
 
 4. Return to the title screen. If you are flying, Esc lets you end the
    sortie. Select End playtest. Use Left or Right to answer the optional

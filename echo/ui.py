@@ -683,6 +683,7 @@ class Interface:
             guide=self._guide(g),
             rewind=self.key("rewind"),
             speed=self.a.flight_speed,
+            key=self.key,
         )
 
     def hud(self, g: Game) -> None:

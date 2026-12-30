@@ -3,7 +3,7 @@
 from math import hypot
 from typing import TYPE_CHECKING
 
-from .campaign import coverage, interval
+from .campaign import AIM_LANE, coverage, interval
 from .dialogue import SCRIPT
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas
 from .sim import (
@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 LESSONS = ("Flight controls", "Record a wing", "Link the relays")
 _TARGET_Y = 570
 _RADIUS = 44
-_LANE = 28
 _CALL = 7 * HZ // 2  # Mara's longest guided call runs for 3.39 seconds.
 
 
@@ -74,7 +73,7 @@ class Drill:
         p = self.game.pilot
         if self.index == 0:
             return hypot(self.target - p.x, _TARGET_Y - p.y) <= _RADIUS
-        return abs(self.target - p.x) <= _LANE
+        return abs(self.target - p.x) <= AIM_LANE
 
     def step(self, controls: Input) -> None:
         if self.done:
@@ -229,7 +228,7 @@ def _aim(c: Canvas, d: Drill) -> None:
             c.arc(x, _TARGET_Y, _RADIUS, quarter / 4 + 0.024, 0.202, color, 3)
         c.arc(x, _TARGET_Y, _RADIUS + 9, 0, d.hold / HZ, WHITE, 4)
     else:
-        for edge in (x - _LANE, x + _LANE):
+        for edge in (x - AIM_LANE, x + AIM_LANE):
             for dash in range(260, 655, 22):
                 if abs(dash - d.game.pilot.y) > 48:
                     c.line((edge, dash), (edge, dash + 9), color, 2)
