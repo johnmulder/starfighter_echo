@@ -11,7 +11,7 @@ import pytest
 from echo.app import App
 from echo.reports import Flight, Report, load_report
 from echo.sim import HZ
-from echo.study import main, outcome
+from echo.study import gate_window, main, outcome
 from echo.version import VERSION
 from tests.test_academy import choose
 from tests.test_app import tap
@@ -70,6 +70,7 @@ def test_failed_answer_restores_owner_and_preserves_original_report(tmp_path: Pa
         choose(app, "Finish session")
     assert "optional answer" in app.problem and app.guest is None and app.folder == tmp_path
     assert path.read_bytes() == before
+    assert not path.with_suffix(".tmp").exists()
 
 
 def test_only_known_fields_are_accepted_for_build_platform_and_answer(tmp_path: Path) -> None:
@@ -93,6 +94,7 @@ LOSS = Flight("Split Gate", "Arcade", False, False, [], outcome="hit", ticks=HZ)
 LINK = replace(LOSS, echo_wings=["left"], ticks=20 * HZ, link_tick=18 * HZ)
 EXIT = replace(LOSS, outcome="incomplete")
 STORY = replace(LINK, difficulty="Story")
+STORY_LOSS = replace(LOSS, difficulty="Story")
 PRACTICE = replace(LINK, practice=True)
 
 
@@ -113,7 +115,24 @@ def test_first_flight_milestones_do_not_infer_understanding(
     assert main([str(tmp_path)]) == 0
     output = capsys.readouterr().out
     assert "manual rewind 2, useful rewind 1, usable wing 2, changed wings 1" in output
+    assert "launch 1 0, launch 2 1, launch 3 1, linked without rewind 1" in output
+    assert "usable wing after a fatal hit   1" in output
     assert "2/3 evaluable" in output
+
+
+def test_link_ends_observation_before_a_later_rewind_or_hit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for result in ("rewind", "hit"):
+        report = Report(tmp_path)
+        linked = replace(LINK, outcome=result, first_wing_hit="right", usable_wing="right")
+        report.flights = [PRACTICE, linked, replace(LOSS, assisted=True)]
+        report.answer("")
+        assert gate_window(report) == [linked]
+    assert main([str(tmp_path)]) == 0
+    output = capsys.readouterr().out
+    assert "manual rewind 0, useful rewind 0, usable wing 0, changed wings 2" in output
+    assert "2/2 evaluable" in output
 
 
 @pytest.mark.parametrize(
@@ -123,7 +142,11 @@ def test_first_flight_milestones_do_not_infer_understanding(
         ([PRACTICE, replace(LINK, mission="Blackout")], "no gate"),
         ([STORY], "off Arcade"),
         ([LOSS, STORY, LINK], "mixed"),
-        ([STORY, LOSS, LINK], "mixed"),
+        ([STORY, LOSS, LINK], "off Arcade"),
+        ([STORY_LOSS, LOSS, LINK], "mixed"),
+        ([STORY_LOSS, STORY_LOSS, STORY_LOSS, LINK], "off Arcade"),
+        ([STORY_LOSS, replace(LINK, assisted=True)], "assisted"),
+        ([LOSS, LOSS, LOSS, replace(LINK, assisted=True)], "missed"),
         ([LOSS, LINK, STORY], "linked"),
         ([PRACTICE, LOSS, LOSS, LINK], "linked"),
         ([EXIT, LOSS, replace(LINK, outcome="incomplete")], "linked"),
@@ -164,8 +187,9 @@ def test_summarize_groups_by_build_keeps_same_filename_and_counts_each_path_once
     assert f"{VERSION}   /   Sessions 5" in output
     assert "Windows (1)   linked 1" in output and "Linux (2)   linked 2" in output
     assert "macOS (2)   linked 1, missed 1" in output
-    assert "4/5 evaluable. At or above" in output
-    assert "2 answered, 3 unanswered" in output and "Timing the link   2" in output
+    assert "4/5 evaluable" not in output and "At or above" not in output
+    assert "1/2 evaluable. Insufficient" in output and "2/2 evaluable. Insufficient" in output
+    assert output.count("Timing the link   1") == 2 and "0 answered, 2 unanswered" in output
     assert "0.1.0   /   Sessions 1" in output
     assert "unresolved 1" in output and "No evaluable sessions. Insufficient" in output
     assert "lesson 1, demo 1, practice 0" in output
@@ -199,3 +223,17 @@ def test_shortfalls_are_observations_and_invalid_files_are_errors(
     assert "6 valid, 2 invalid" in output and "3/5 evaluable" in output
     assert "Unknown build" in output and "feedback unavailable" in output
     assert legacy.path.read_bytes() == saved
+
+
+def test_search_does_not_follow_a_report_symlink(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = Report(tmp_path)
+    folder = tmp_path / "consented"
+    folder.mkdir()
+    try:
+        (folder / report.path.name).symlink_to(report.path)
+    except OSError:
+        pytest.skip("Symlink creation unavailable on this machine")
+    assert main([str(folder)]) == 1
+    assert "0 valid, 1 invalid" in capsys.readouterr().out

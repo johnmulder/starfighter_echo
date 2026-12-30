@@ -8,23 +8,31 @@ from .campaign import MISSIONS
 from .reports import FEEDBACK, Flight, Report, load_report
 
 
-def _gate(report: Report) -> list[Flight]:
-    return [f for f in report.flights if not f.practice and f.mission == MISSIONS[0].name]
+def gate_window(report: Report) -> list[Flight]:
+    """Return Split Gate campaign launches through the first link or launch three."""
+    window: list[Flight] = []
+    for flight in report.flights:
+        if flight.practice or flight.mission != MISSIONS[0].name:
+            continue
+        window.append(flight)
+        if flight.link_tick is not None or len(window) == 3:
+            break
+    return window
 
 
 def outcome(report: Report) -> str:
     """Classify the first three Split Gate campaign launches, stopping at the first link."""
-    gate = _gate(report)
+    gate = gate_window(report)
     if not gate:
         return "no gate"
-    for flight in gate[:3]:
-        if flight.assisted:
-            return "assisted"
-        if flight.difficulty != "Arcade":
-            return "mixed" if any(f.difficulty == "Arcade" for f in gate) else "off Arcade"
-        if flight.link_tick is not None:
-            return "linked"
-    if len(gate) < 3 or any(f.outcome == "incomplete" for f in gate[:3]):
+    if any(f.assisted for f in gate):
+        return "assisted"
+    difficulties = {f.difficulty for f in gate}
+    if difficulties != {"Arcade"}:
+        return "mixed" if "Arcade" in difficulties else "off Arcade"
+    if gate[-1].link_tick is not None:
+        return "linked"
+    if len(gate) < 3 or any(f.outcome == "incomplete" for f in gate):
         return "unresolved"
     return "missed"
 
@@ -36,17 +44,24 @@ def _milestones(reports: list[Report]) -> None:
         if outcome(report) not in ("linked", "missed", "unresolved"):
             continue
         seen: set[str] = set()
-        for flight in _gate(report)[:3]:
+        window = gate_window(report)
+        for launch, flight in enumerate(window, 1):
+            if flight.changed_wings:
+                seen.add("changed wings")
+            # A rewind or usable recording is an end-of-flight event, after any link.
+            if flight.link_tick is not None:
+                seen.add(f"launch {launch}")
+                if "manual rewind" not in seen:
+                    seen.add("linked without rewind")
+                break
             if flight.outcome == "rewind":
                 seen.add("manual rewind")
                 if flight.usable_wing:
                     seen.add("useful rewind")
             if flight.usable_wing:
                 seen.add("usable wing")
-            if flight.changed_wings:
-                seen.add("changed wings")
-            if flight.link_tick is not None:
-                break
+                if flight.outcome in ("hit", "beam", "strike"):
+                    seen.add("wing after hit")
         counts.update(seen)
     print(
         "  Arcade sessions through first link or launch three (includes unresolved)   "
@@ -55,31 +70,25 @@ def _milestones(reports: list[Report]) -> None:
             for key in ("manual rewind", "useful rewind", "usable wing", "changed wings")
         )
     )
+    print(
+        "  First link   "
+        + ", ".join(f"launch {i} {counts[f'launch {i}']}" for i in (1, 2, 3))
+        + f", linked without rewind {counts['linked without rewind']}"
+    )
+    print(f"  Sessions with a usable wing after a fatal hit   {counts['wing after hit']}")
 
 
-def _summarize(build: str, reports: list[Report]) -> None:
-    systems: defaultdict[str, Counter[str]] = defaultdict(Counter)
-    for report in reports:
-        systems[report.system][outcome(report)] += 1
-    print(f"\n{build}   /   Sessions {len(reports)}")
-    for system, counts in sorted(systems.items()):
-        print(
-            f"  {system} ({counts.total()})   "
-            + ", ".join(
-                f"{key} {counts[key]}"
-                for key in (
-                    "linked",
-                    "missed",
-                    "unresolved",
-                    "assisted",
-                    "no gate",
-                    "mixed",
-                    "off Arcade",
-                )
-            )
-        )
-    linked = sum(counts["linked"] for counts in systems.values())
-    evaluated = linked + sum(counts["missed"] for counts in systems.values())
+def summarize(reports: list[Report]) -> None:
+    """Review one build and system. Hosts verify experience and consent separately."""
+    build = reports[0].build
+    counts = Counter(map(outcome, reports))
+    categories = ("linked", "missed", "unresolved", "assisted", "no gate", "mixed", "off Arcade")
+    print(
+        f"  {reports[0].system} ({counts.total()})   "
+        + ", ".join(f"{key} {counts[key]}" for key in categories)
+    )
+    linked = counts["linked"]
+    evaluated = linked + counts["missed"]
     if build == "legacy":
         verdict = "Unknown build. Study target unavailable."
     elif evaluated < 5:
@@ -127,7 +136,11 @@ def _collect(sources: list[Path]) -> tuple[dict[str, list[Report]], int]:
                 for folder, _, files in source.walk(on_error=unreadable):
                     for name in files:
                         if Path(name).match("playtest-*.json"):
-                            paths.add((folder / name).resolve())
+                            candidate = folder / name
+                            if candidate.is_symlink():
+                                invalid += 1
+                            else:
+                                paths.add(candidate.resolve())
             else:
                 paths.add(source.resolve())
         except OSError as error:
@@ -168,7 +181,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     print("Verify one session per first-time pilot and review unresolved sessions separately.")
     for build, reports in sorted(builds.items()):
-        _summarize(build, reports)
+        print(f"\n{build}   /   Sessions {len(reports)}")
+        systems: defaultdict[str, list[Report]] = defaultdict(list)
+        for report in reports:
+            systems[report.system].append(report)
+        for _, group in sorted(systems.items()):
+            summarize(group)
     return int(invalid > 0)
 
 
