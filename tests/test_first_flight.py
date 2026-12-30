@@ -189,14 +189,21 @@ def test_missed_link_keeps_the_original_wing_for_a_third_launch(tmp_path: Path, 
     original = app.game.track
     tap(app, pg.K_z)
     assert app.game.echoes == (original,)
-    if late:
+
+    def cross_right(at: float) -> None:
         key(app, pg.K_z)
-        app.advance(17.4)
+        app.advance(at)
         key(app, pg.K_RIGHT)
         app.advance(1.05)
         key(app, pg.K_RIGHT, False)
         key(app, pg.K_x)
-        app.advance(2)
+        app.advance(18.8 - at - 1.05)
+        assert 0 < app.game.sync < SYNC
+
+    if late:
+        cross_right(17.4)
+        assert "Link missed" in app.ui.hint(app.game)
+        app.advance(1.65)
         assert 0 < app.game.peak_sync < SYNC
         evidence = "The relays need more time together."
     else:
@@ -215,7 +222,9 @@ def test_missed_link_keeps_the_original_wing_for_a_third_launch(tmp_path: Path, 
     assert "Keep your saved echoes." in screen(app)
     tap(app, pg.K_z)
     assert app.game.echoes == (original,)
-    _fire_under_wing(app, pg.K_RIGHT)
+    cross_right(17.2)
+    assert "Both lit" in app.ui.hint(app.game)
+    app.advance(0.5)
     assert app.game.opened and app.flight_no == 3 and app.progress.deaths == 0
 
 

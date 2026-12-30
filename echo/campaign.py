@@ -501,9 +501,11 @@ def plan_hint(
     if paired_window(g.echoes, start):
         return "Echoes cover both relays. Focus fire on the center."
     if guide and not g.mission:
-        if g.sync:
+        # Both lights can still be on after the last viable sync start.
+        recorded = wing or coverage(g.echoes)
+        if g.sync and (wing or not recorded):
             return "Both lit. Keep firing until the armor opens."
-        if wing or coverage(g.echoes):
+        if recorded:
             wing = _reachable_wing(g)
             if not wing:
                 hold = REWIND / HZ * 100 / speed
