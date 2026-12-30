@@ -68,6 +68,16 @@ def test_blackout_distinguishes_waiting_too_long_from_starting_on_the_right() ->
     assert "cross the line to the right" in flight_evidence(g)[1]
 
 
+def test_blackout_separates_a_valid_crossing_from_the_switch_hold() -> None:
+    g = Game(prepared(1, 1), mission=1)
+    for _ in range(OPEN):
+        g.step(campaign_inputs(1, 1, g.tick)._replace(fire=g.tick < CROSS_START))
+    assert g.crossed and "No shots hit right" in flight_evidence(g)[0]
+    for _ in range(HZ // 2):
+        g.step(Input(fire=True, focus=True))
+    assert not g.opened and "on cue and hit the right switch" in flight_evidence(g)[0]
+
+
 @pytest.mark.parametrize("center", ["blocked", "idle", "brief", "held"])
 def test_graveyard_reads_the_actual_center_condition(center: str) -> None:
     g = Game(prepared(2, 1), mission=2)

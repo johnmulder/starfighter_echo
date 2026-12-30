@@ -149,6 +149,16 @@ def flight_evidence(g: Game) -> tuple[str, str]:
             "You missed the long light.",
             "Release Focus at 14 s and cross the line to the right.",
         )
+    if g.mission == 1 and g.crossed and g.tick >= OPEN and coverage(g.echoes, wing="left"):
+        if not g.stats[0].right:
+            return (
+                "You crossed on cue. No shots hit right.",
+                "Keep firing as you cross to the switch.",
+            )
+        return (
+            "You crossed on cue and hit the right switch.",
+            "Keep it lit with the left for half a second.",
+        )
     if g.mission == 2 and (shared := paired_window(g.echoes)) and g.tick >= shared[0]:
         if g.turret_hp:
             return (
