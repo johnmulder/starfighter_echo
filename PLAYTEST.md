@@ -1,7 +1,7 @@
 # Starfighter Echo · beta 2 host guide
 
-Keep two groups separate. Use build and handout **1.0.0-beta.2** for
-pilots. Exclude beta 1 participants and anyone who has seen a walkthrough
+Keep two groups separate. Use build and handout **1.0.0-beta.3** for
+pilots. Exclude earlier participants and anyone who has seen a walkthrough
 from both first-time groups.
 
 ## Opening preview · 2–3 fresh viewers
@@ -109,8 +109,14 @@ uv run --no-sync python -m echo.study /path/to/consented-sessions
   from links in the game reports. If pilots understand the maneuver but
   struggle to link, check aim, timing and visibility before difficulty.
   A small group is exploratory.
+
 - Reproduce each blocker with the same build, OS family, controls and
   settings. Record the steps, expected result, actual result, frequency
   and impact. Prioritize launch failures, crashes and save loss. For a
   repeatable slowdown, offer a separate run with [diagnostics](README.md#local-diagnostics).
   Keep crash files private. Retest changes with new pilots before release.
+
+The offline summary counts each milestone once per Arcade session through
+the first link or third launch, including unresolved sessions. A useful
+rewind recorded a viable wing. A hit can also yield a usable wing.
+Neither tells you why the pilot chose an action. Use the debrief for that.

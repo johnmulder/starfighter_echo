@@ -1,4 +1,4 @@
-STARFIGHTER ECHO   /   FIRST FLIGHT                           1.0.0-beta.2
+STARFIGHTER ECHO   /   FIRST FLIGHT                           1.0.0-beta.3
 
 Allow about 15 minutes. Use your laptop keyboard. No preparation needed.
 Please save the preview, trailer and walkthrough for after the session.
@@ -25,7 +25,7 @@ extract the tar.gz and open the Starfighter Echo executable in its folder.
 
 YOUR SESSION
 
-1. Check for 1.0.0-beta.2 on the title screen. Use the arrow keys to move
+1. Check for 1.0.0-beta.3 on the title screen. Use the arrow keys to move
    through menus, Z to choose and Esc to go back.
 
 2. Open Flight Academy > Playtests. The guest report records the game

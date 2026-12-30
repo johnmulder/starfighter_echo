@@ -5,12 +5,16 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .campaign import MISSIONS
-from .reports import FEEDBACK, Report, load_report
+from .reports import FEEDBACK, Flight, Report, load_report
+
+
+def _gate(report: Report) -> list[Flight]:
+    return [f for f in report.flights if not f.practice and f.mission == MISSIONS[0].name]
 
 
 def outcome(report: Report) -> str:
     """Classify the first three Split Gate campaign launches, stopping at the first link."""
-    gate = [f for f in report.flights if not f.practice and f.mission == MISSIONS[0].name]
+    gate = _gate(report)
     if not gate:
         return "no gate"
     for flight in gate[:3]:
@@ -21,6 +25,34 @@ def outcome(report: Report) -> str:
     if len(gate) < 3 or any(f.outcome == "incomplete" for f in gate[:3]):
         return "unresolved"
     return "missed"
+
+
+def _milestones(reports: list[Report]) -> None:
+    """Count sessions, not attempts. Later practice and retries cannot improve this window."""
+    counts: Counter[str] = Counter()
+    for report in reports:
+        if outcome(report) not in ("linked", "missed", "unresolved"):
+            continue
+        seen: set[str] = set()
+        for flight in _gate(report)[:3]:
+            if flight.outcome == "rewind":
+                seen.add("manual rewind")
+                if flight.usable_wing:
+                    seen.add("useful rewind")
+            if flight.usable_wing:
+                seen.add("usable wing")
+            if flight.changed_wings:
+                seen.add("changed wings")
+            if flight.link_tick is not None:
+                break
+        counts.update(seen)
+    print(
+        "  Arcade sessions through first link or launch three (includes unresolved)   "
+        + ", ".join(
+            f"{key} {counts[key]}"
+            for key in ("manual rewind", "useful rewind", "usable wing", "changed wings")
+        )
+    )
 
 
 def _summarize(build: str, reports: list[Report]) -> None:
@@ -48,6 +80,7 @@ def _summarize(build: str, reports: list[Report]) -> None:
         verdict = "Below the 4/5 study target."
     result = f"{linked}/{evaluated} evaluable" if evaluated else "No evaluable sessions"
     print(f"  Linked within three   {result}. {verdict}")
+    _milestones(reports)
     interrupted = sum(
         any(not f.practice and f.outcome == "incomplete" for f in r.flights) for r in reports
     )

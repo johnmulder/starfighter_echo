@@ -1,11 +1,11 @@
 # Starfighter Echo release plan
 
-## Split Gate · v1.0.0-beta.2
+## Guided flight · v1.0.0-beta.3
 
 Prepare a **draft** GitHub prerelease. Keep the build offline, playable
 with a keyboard and compatible with existing saves. The public repository
 and its CI artifacts remain accessible as before. Publishing the release
-is a separate decision. Keep beta 1 and its observations separate.
+is a separate decision. Keep earlier builds and observations separate.
 
 ## Milestones and acceptance checks
 
@@ -98,7 +98,7 @@ need credentials and first-launch checks on separate laptops.
    corresponding CI artifacts with verified signed builds of that SHA.
 2. Capture stills on a temporary pilot with
    `uv run --no-sync python -m tools.capture_beta`. Review the six PNGs
-   in `dist/beta2/screenshots` and the one-minute trailer with sound.
+   in `dist/beta3/screenshots` and the one-minute trailer with sound.
    Its relay close-ups use half speed. Check the separate 53-second
    opening preview with and without sound. Keep both videos and the
    stills out of the [pilot session](PLAYTEST.md).

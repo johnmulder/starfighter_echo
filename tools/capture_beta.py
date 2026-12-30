@@ -61,6 +61,6 @@ if __name__ == "__main__":
     try:
         pg.display.set_mode((1280, 720))
         with TemporaryDirectory() as folder:
-            capture(App(Path(folder)), Path("dist/beta2/screenshots"))
+            capture(App(Path(folder)), Path("dist/beta3/screenshots"))
     finally:
         pg.quit()

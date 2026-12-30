@@ -96,6 +96,26 @@ STORY = replace(LINK, difficulty="Story")
 PRACTICE = replace(LINK, practice=True)
 
 
+def test_first_flight_milestones_do_not_infer_understanding(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    useful = replace(LOSS, outcome="rewind", usable_wing="right")
+    for flights in (
+        [useful, useful, replace(LINK, first_wing_hit="right")],
+        [replace(LOSS, usable_wing="left"), LINK, useful],
+        [replace(useful, usable_wing=""), EXIT],
+        [replace(useful, practice=True), LOSS, LOSS, LOSS, useful],
+        [STORY, useful],
+    ):
+        report = Report(tmp_path)
+        report.flights = flights
+        report.answer("")
+    assert main([str(tmp_path)]) == 0
+    output = capsys.readouterr().out
+    assert "manual rewind 2, useful rewind 1, usable wing 2, changed wings 1" in output
+    assert "2/3 evaluable" in output
+
+
 @pytest.mark.parametrize(
     "flights, expected",
     [
