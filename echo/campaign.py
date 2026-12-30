@@ -364,6 +364,17 @@ def other_lane(side: str) -> str:
     return "right" if side == "left" else "left"
 
 
+def _reachable_wing(g: Game) -> tuple[int, int, str] | None:
+    """Allow shot spread and a full-speed crossing to either free relay."""
+    choices = []
+    for saved, (target, _) in (("left", RELAYS[1]), ("right", RELAYS[0])):
+        distance = max(0.0, abs(target - g.pilot.x) - SPEED / 4)
+        earliest = g.tick + 1 + int(distance * HZ / SPEED)
+        if window := coverage(g.echoes, earliest, saved):
+            choices.append(window)
+    return min(choices, default=None)
+
+
 def _line_up(g: Game, target: str, fire: str, auto: bool) -> str:
     """Guide a first-time pilot toward a centered shot, including after overshooting."""
     firing = g.inputs[-1].fire if g.inputs else auto
@@ -489,8 +500,14 @@ def plan_hint(
         return f"{action} {fire} through the scan to silence your copy."
     if paired_window(g.echoes, start):
         return "Echoes cover both relays. Focus fire on the center."
-    if guide and not g.mission and g.sync:
-        return "Both lit. Keep firing until the armor opens."
+    if guide and not g.mission:
+        if g.sync:
+            return "Both lit. Keep firing until the armor opens."
+        if wing or coverage(g.echoes):
+            wing = _reachable_wing(g)
+            if not wing:
+                hold = REWIND / HZ * 100 / speed
+                return f"Link missed. Hold {rewind} for {hold:g} s to rewind."
     if wing:
         target = other_lane(wing[2])
         if guide and not g.mission and g.inputs and (hint := _line_up(g, target, fire, auto)):

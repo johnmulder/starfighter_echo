@@ -167,6 +167,58 @@ def test_recover_from_missing_the_turret(tmp_path: Path, offset: int, correction
     assert g.outcome == "won"
 
 
+@pytest.mark.usefixtures("desktop")
+@pytest.mark.parametrize("late", [False, True])
+def test_missed_link_keeps_the_original_wing_for_a_third_launch(tmp_path: Path, late: bool) -> None:
+    app = App(tmp_path)
+    app.settings.story = False
+    app.settings.reduced = True
+    app.settings.bind(6, pg.K_BACKSPACE)
+    app.settings.bind(1, pg.K_s)
+    app.launch()
+
+    def end_pass() -> None:
+        key(app, pg.K_BACKSPACE)
+        app.advance(REWIND / HZ)
+        for code in (pg.K_z, pg.K_x, pg.K_BACKSPACE):
+            key(app, code, False)
+        assert app.page == "lost"
+
+    _fire_under_wing(app, pg.K_LEFT)
+    end_pass()
+    original = app.game.track
+    tap(app, pg.K_z)
+    assert app.game.echoes == (original,)
+    if late:
+        key(app, pg.K_z)
+        app.advance(17.4)
+        key(app, pg.K_RIGHT)
+        app.advance(1.05)
+        key(app, pg.K_RIGHT, False)
+        key(app, pg.K_x)
+        app.advance(2)
+        assert 0 < app.game.peak_sync < SYNC
+        evidence = "The relays need more time together."
+    else:
+        _fire_under_wing(app, pg.K_LEFT)
+        assert "Link missed" in app.ui.hint(app.game)
+        app.advance(1.7)
+        evidence = "You and your echo both held the left relay."
+    assert "Link missed. Hold BACKSPACE for 0.6 s" in screen(app)
+    app.settings.hints = False
+    assert "Link missed. Hold" not in screen(app)
+    app.settings.hints = True
+    end_pass()
+    retry = screen(app)
+    assert evidence in retry and "Press S for Discard & fly" in retry
+    tap(app, pg.K_s)
+    assert "Keep your saved echoes." in screen(app)
+    tap(app, pg.K_z)
+    assert app.game.echoes == (original,)
+    _fire_under_wing(app, pg.K_RIGHT)
+    assert app.game.opened and app.flight_no == 3 and app.progress.deaths == 0
+
+
 def test_beam_warning_takes_priority_over_center_correction() -> None:
     g = Game()
     g.pilot = Pose(CORE[0] + 40, 570)

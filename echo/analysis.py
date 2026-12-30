@@ -132,6 +132,15 @@ def flight_evidence(g: Game) -> tuple[str, str]:
         start, end, side = wing
         if (
             not g.mission
+            and coverage(g.echoes, wing=side)
+            and not coverage((*g.echoes, g.track), wing=other_lane(side))
+        ):
+            return (
+                f"You and your echo both held the {side} relay.",
+                f"Let your echo take {side}. Fly {other_lane(side)}.",
+            )
+        if (
+            not g.mission
             and coverage(g.echoes, wing=other_lane(side))
             and not paired_window((*g.echoes, g.track))
         ):

@@ -74,9 +74,29 @@ def test_short_rewind_explains_the_miss(tmp_path: Path, fire: bool, reason: str)
     key(app, pg.K_z, fire)
     key(app, pg.K_r)
     app.advance(REWIND / HZ)
+    key(app, pg.K_z, False)
+    key(app, pg.K_r, False)
     retry = screen(app)
     assert reason in retry and "Discard & fly keeps the slot free." in retry
+    assert "Press DOWN." in retry
     assert "REWOUND" in retry and "PILOT DOWN" not in retry
+    tap(app, pg.K_DOWN)
+    assert "Start again with all slots free." in screen(app)
+    tap(app, pg.K_z)
+    assert app.page == "play" and not app.game.echoes
+
+
+def test_use_a_later_reachable_wing_instead_of_promising_an_impossible_crossing() -> None:
+    game = Game((wing("left"), wing("right", OPEN + HZ)))
+    game.pilot = Pose(RELAYS[0][0], 570)
+    game.tick = OPEN
+    assert "Fire at the left relay" in plan_hint(game, guide=True)
+    game.tick = OPEN + HZ + 5 * CADENCE + RELAY_HOLD - SYNC - 1
+    assert "Fire at the left relay" in plan_hint(game, guide=True)
+    game.tick += 1
+    assert "Link missed. Hold R for 0.75 s" in plan_hint(game, guide=True, speed=80)
+    game.sync = 1
+    assert "Both lit" in plan_hint(game, guide=True)
 
 
 @pytest.mark.usefixtures("desktop")

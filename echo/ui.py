@@ -28,7 +28,7 @@ from .elite import Elite
 from .escort_art import MINT, draw_convoy, kestrel
 from .flight_plan import draw_preview
 from .graphics import DARK, DIM, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, px
-from .sim import HZ, LIMIT, OPEN, REWIND, Game, Track, sustained_relay
+from .sim import HZ, LIMIT, OPEN, REWIND, Game, Track, paired_window, sustained_relay
 from .story import CHAPTERS, SIGNALS, TIMES
 from .survival import Survival, clock, draw_survival
 from .title import title
@@ -919,11 +919,15 @@ class Interface:
             )
         if full:
             self._track(g.track, 0, 510, a.selection == 0 and a.rewinds_left != 0)
-        elif self._guide(g) and a.selection == 0 and not g.opened:
+        elif self._guide(g) and a.selection < 2 and not g.opened:
             evidence, detail = flight_evidence(g)
             c.text(evidence, 688, 529, 19, DIM, max_w=510)
-            if not g.track.relay_windows:
-                detail = "Discard & fly keeps the slot free."
+            if a.selection == 1:
+                detail = (
+                    "Keep your saved echoes." if g.echoes else "Start again with all slots free."
+                )
+            elif not g.track.relay_windows:
+                detail = f"Press {self.key('down')}. Discard & fly keeps the slot free."
             c.text(detail, 688, 559, 19, DIM, max_w=510)
         else:
             c.text("Your echo repeats your movement and shots.", 688, 529, 19, DIM)
@@ -937,6 +941,14 @@ class Interface:
             elif not g.echoes and g.outcome in ("hit", "beam"):
                 hold = REWIND / HZ * 100 / a.next_speed
                 extra = f"You can rewind before a hit. Hold {self.key('rewind')} for {hold:g} s."
+            elif (
+                a.selection == 0
+                and g.track.relay_windows
+                and not g.opened
+                and coverage(g.echoes)
+                and not paired_window((*g.echoes, g.track))
+            ):
+                extra = f"Press {self.key('down')} for Discard & fly. Keep your saved echo."
             else:
                 extra = ""
             if extra:
