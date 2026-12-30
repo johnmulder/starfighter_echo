@@ -17,6 +17,11 @@ The five boss missions build on [Split Gate's original handoff](IDEA.md).
 See the [player guide](README.md) for controls, [combat notes](COMBAT.md)
 for boss attacks and [replay notes](TACTICS.md) for practice and comparison.
 
+Each flight plan offers a [guided rehearsal](FLIGHT_ACADEMY.md#guided-flight)
+before launch. The [mission mastery plan](MISSION_MASTERY.md) maps each
+maneuver to its briefing, rehearsal and retry feedback. The Hunter bait
+and silent recording remain optional tactics in campaign combat.
+
 ## Mission design
 
 Relays open at 16 seconds. Hold all required targets together for half a

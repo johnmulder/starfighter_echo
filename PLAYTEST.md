@@ -1,7 +1,7 @@
 # Starfighter Echo · host guide
 
-For the [Beta 2 comparison](BETA2_STUDY.md), use the archived game,
-preview and handout together. The instructions below describe the candidate.
+For the [Beta 2 and Beta 3 comparison](BETA2_STUDY.md), use the archived
+game, preview, handout and protocol for that study. This guide covers Beta 4.
 
 Keep two groups separate. Use build and handout **1.0.0-beta.4** for
 pilots. Exclude earlier participants and anyone who has seen a walkthrough

@@ -41,7 +41,7 @@ In **Settings → Remap controls**, choose the keyboard or controller column, se
 
 Gold ticks on an echo’s bar mark recorded relay hits. **L** or **R** indicates a possible half-second hold, including shots still in flight when the echo fades. Echoes disappear at their recorded endpoints, even if you destroy the weapon that killed them. They cannot block enemy fire.
 
-If all three slots are full, replace an echo or discard the new flight. **X** on the retry screen opens **Flight analysis** with the final frame, cause, hits, best overlap and advice for the highlighted choice. Press **R** there to preview the [next formation](#replay-and-tactical-planning). **Settings → Adaptive hints** controls first-flight guidance and extra tips for repeated mistakes.
+If all three slots are full, replace an echo or discard the new flight. **X** on the retry screen opens **Flight analysis** with the final frame, cause, hits, best overlap and advice for the highlighted choice. Press **R** there to preview the [next formation](#replay-and-tactical-planning). **Settings → Adaptive hints** controls campaign guidance in flight, retry tips and coaching for repeated mistakes.
 
 ### Flight assists
 
@@ -66,13 +66,15 @@ The three lessons protect you from damage and save completion on this device. Th
 | Record a wing | Hold the left relay for half a second, then rewind. |
 | Link the relays | Choose **Save echo & link** and take the right wing. The lesson supplies an instructor echo if you have no saved lesson flight. |
 | Watch demonstration | **Z** plays or pauses, **X** jumps to the next maneuver, **Left / Right** seek two seconds and **R** restarts. Press **Up** for the timeline, then **R** to take control. |
-| Practice simulator | Pick any mission. **Left / Right** change difficulty. **X** cycles prepared and empty formations, plus a silent recording for Last Light. Pause to reset or switch encounters. |
+| Practice simulator | Pick any of the five bosses. **Left / Right** change difficulty. **X** cycles prepared and empty formations, plus a silent recording for Last Light. Pause to reset or switch encounters. |
 
 ## Start or resume the campaign
 
 After Split Gate, **Continue** takes you to the furthest unlocked mission. After an ending, it becomes **Replay Last Light**. Choose **The Dawn Run** to see what happens next.
 
-On the **Campaign** board, select an unlocked mission and press **Z** to fly, **X** to read the logs or **R** to review a saved best. Use **Left**, **Right** or **X** to switch between Kit and Mara in the logs. Each sortie starts with empty echo slots.
+On the **Campaign** board, select an unlocked mission and press **Z** to open its flight plan, **X** to read the logs or **R** to review a saved best. Use **Left**, **Right** or **X** to switch between Kit and Mara in the logs.
+
+On any campaign **flight plan**, including The Convoy, watch the maneuver and press **Z** to launch or **R** for a [shielded rehearsal](FLIGHT_ACADEMY.md#guided-flight). **Reduced motion** shows a still diagram. You can pause a rehearsal and choose **Flight plan** at any time. Each real sortie starts with empty echo slots.
 
 Use **Left / Right** on a mission or flight plan to change difficulty. **Story** absorbs two hits per flight. One hit ends a flight on **Arcade** or **Ace**. Ace adds faster fire and flankers after the link. Move when the flankers lock on. Progress carries across difficulties, with separate best flights.
 

@@ -3,18 +3,34 @@
 Open **Flight Academy** from the title screen or press **X** on the
 Split Gate flight plan. The controls below use the default keyboard bindings.
 
-## Training
+## Guided flight
 
-Press **R** on the Split Gate flight plan for **Guided flight**. A training
-shield protects you while you record the left wing and rewind. Choose
-**Save echo & fly** to fly alongside your recording, open the armor and
-destroy the core. A second-pass retry keeps your recording. Choose
-**Record again** to replace it. Pause and choose **Flight plan** to leave.
-Press **Z** on the plan for the regular campaign at any time.
+On any unlocked campaign flight plan, **Z** launches the real sortie.
+Press **R** for **Guided flight**. The shield protects your cockpit while
+you practice. Split Gate uses Arcade timing. Later rehearsals use the
+selected difficulty. All run at normal speed with your key bindings.
+With **Auto fire** on, hold **Z** to stop shooting.
 
-The guide uses the Academy simulator. It counts as lesson activity in
-guest reports and leaves campaign launches, scores and standalone lesson
-completion unchanged.
+For a boss, fire through 16–18 seconds on each wing you need to record.
+Hold **R** for 0.6 seconds, then choose **Save echo & fly**. On the final
+pass, keep flying after the link and destroy the core.
+
+| Flight plan | Maneuver to practice |
+| --- | --- |
+| Split Gate | Record the left wing. Take the right while your echo holds left. Cross to the center when the armor opens. |
+| Blackout | Record left. On the next flight, wait in the center. Cross the line to the right on the long light at 14 s. |
+| The Graveyard | Record left and right on separate flights with at least half a second of overlap. On the third flight, focus fire down the middle from launch to clear the turret and hit the center during the overlap. |
+| Fracture | Fire down the middle for the first 2 s of each flight. Record over the left node at 8 s. Next time, stay right as the Hunter strikes the node at 9.5 s. Cross at 19 s. |
+| Last Light | Stop firing just before each scan on the recording, starting at 4 s and repeating every 8 s. Resume after each scan. Save the silent left echo, then take the right wing. |
+| The Convoy | Cover left, move to center at 14 s and follow the lane prompts from 37.5 s. Three instructor echoes fade at 32, 36 and 40 s. Kestrel can still take hits and must survive to dock at 60 s. |
+
+**Retry lesson** keeps earlier recordings. **Record again** starts the
+rehearsal over. Choose **Flight plan** from pause or results to leave.
+Rehearsals count as lesson activity in guest reports. They leave campaign
+progress, rewinds, records and standalone lesson completion unchanged.
+The real [Convoy](CONVOY.md) starts without instructor echoes.
+
+## Academy activities
 
 | Activity | How it works |
 | --- | --- |
@@ -22,7 +38,7 @@ completion unchanged.
 | Record a wing | Fire at the left relay as it opens at 16 s. Hold **R** for 0.6 s to rewind. Airborne shots count toward the half-second hold. |
 | Link the relays | Choose **Save echo & link**. Fire at the right relay while your echo holds the left for half a second. An instructor echo fills in if you start this lesson without a saved lesson recording. |
 | Watch demonstration | Follow both Split Gate flights. **X** jumps to the next cue. Press **Up** for the timeline, then **R** to take control. Reduced motion starts the demonstration paused. |
-| Practice simulator | Fly any mission on any difficulty with prepared echoes or empty slots. Last Light also offers a silent recording. Pause to reset or change encounters. Retries are unlimited. |
+| Practice simulator | Fly any of the five bosses on any difficulty with prepared echoes or empty slots. Last Light also offers a silent recording. Pause to reset or change encounters. Retries are unlimited. |
 
 The three lessons protect pilots from damage and save completion in
 `settings.json`. Practice uses normal combat rules. Training leaves campaign
