@@ -192,7 +192,7 @@ Boss grades rise from **D** through **C**, **B**, **A** and **S**. Earn one step
 
 For a captions-only test of either ending, use the [Dawn Run playtest guide](DAWN_RUN.md#first-time-player-test). These sessions use a temporary profile and produce no report.
 
-Share the [spoiler-free handout](PLAYTESTER.txt) and use the [host guide](PLAYTEST.md). With consent, choose **Flight Academy → Playtests → Start guest session**. The guest gets default controls and a fresh profile. **End playtest** offers one optional question. **Finish session** deletes temporary saves, restores your profile and opens the report.
+Use the [host guide](PLAYTEST.md) and [matching handout](PLAYTESTER.txt). For the [Beta 2 study](BETA2_STUDY.md), use the archived handout. With consent, choose **Flight Academy → Playtests → Start guest session**. The guest gets default controls and a fresh profile. **End playtest** offers one optional question. **Finish session** deletes temporary saves, restores your profile and opens the report.
 
 Under **View reports**, use **Left / Right** for sessions and **Up / Down** for difficulty. Reports contain Academy use and campaign and simulator summaries. Abandoned flights count as incomplete. Reports exclude names, raw controls and recordings. See the [five-pilot study](FLIGHT_ACADEMY.md).
 
