@@ -133,8 +133,8 @@ def paired_window(tracks: Sequence[Track], start: int = 0) -> tuple[int, int] | 
     )
 
 
-def _mirror_bursts(track: Track) -> dict[int, float]:
-    """Select recorded volleys during scans, at least half a second apart."""
+def mirror_bursts(track: Track) -> dict[int, float]:
+    """Map scanned volleys at least half a second apart to mirrored firing positions."""
     ready = 0
     bursts = {}
     for tick in sorted(track.volleys):
@@ -200,6 +200,22 @@ class Hunter(NamedTuple):
     charge: float
     active: bool
     radius: int = 88
+
+    def over_node(self) -> bool:
+        return hypot(self.x - NODE[0], self.y - NODE[1]) <= self.radius
+
+
+def hunter_target(echoes: Sequence[Track], tick: int) -> Hunter | None:
+    """Select the Hunter's mark at a lock tick, skipping echoes that have faded."""
+    cycle, age = divmod(tick - HUNTER_START, HUNTER_PERIOD)
+    if cycle < 0 or age:
+        return None
+    targets = [i for i, track in enumerate(echoes) if tick <= track.duration]
+    if not targets:
+        return None
+    i = targets[cycle % len(targets)]
+    p = echoes[i].poses[tick - 1]
+    return Hunter(p.x, p.y, i + 1, 0, False)
 
 
 class Reflection(NamedTuple):
@@ -326,7 +342,7 @@ class Game:
         self.reflections: list[Reflection] = []
         self.mirror_hit = False
         self.fatal_source = ""
-        self._bursts = tuple(_mirror_bursts(t) for t in echoes) if mission == 4 else ()
+        self._bursts = tuple(mirror_bursts(t) for t in echoes) if mission == 4 else ()
         self.copies_armed = any(self._bursts)
         self.silent_copy = (
             mission == 4 and not self.copies_armed and any(sustained_relay(t) for t in echoes)
@@ -711,14 +727,11 @@ class Game:
         """Mark one recorded position and keep it fixed, even if that echo fades."""
         if self.tick < HUNTER_START:
             return
-        cycle, age = divmod(self.tick - HUNTER_START, HUNTER_PERIOD)
+        age = (self.tick - HUNTER_START) % HUNTER_PERIOD
         if age == 0:
-            targets = [i for i, t in enumerate(self.echoes) if self.tick <= t.duration]
-            if targets:
-                i = targets[cycle % len(targets)]
-                p = self.echoes[i].poses[self.tick - 1]
-                self.hunter = Hunter(p.x, p.y, i + 1, 0, False)
-                self.events.append(Event("hunter", p.x, p.y, i + 1))
+            if mark := hunter_target(self.echoes, self.tick):
+                self.hunter = mark
+                self.events.append(Event("hunter", mark.x, mark.y, mark.owner))
         elif self.hunter:
             if age >= HUNTER_WINDUP + HUNTER_STRIKE:
                 self.hunter = None
@@ -731,8 +744,7 @@ class Game:
                 if (
                     not self.legacy
                     and self.tick == NODE_LOCK + HUNTER_WINDUP
-                    and hypot(self.hunter.x - NODE[0], self.hunter.y - NODE[1])
-                    <= self.hunter.radius
+                    and self.hunter.over_node()
                 ):
                     self.node_down = True
                     for i in range(len(_APPROACHES[3][18])):
