@@ -391,6 +391,7 @@ def plan_hint(
     takeover: bool = False,
     guide: bool = False,
     rewind: str = "R",
+    speed: int = 100,
 ) -> str:
     """Recommend a maneuver based on current threats and relay progress."""
     start = g.tick + 1 - g.sync
@@ -493,9 +494,7 @@ def plan_hint(
         if guide and not g.mission:
             if g.tick < 18 * HZ and not g.rewind:
                 return "Wing recorded. Keep firing through 18 s."
-            return (
-                f"{route[1].capitalize()} ready. Hold {rewind} for {REWIND / HZ:.1f} s to rewind."
-            )
+            return f"{route[1].capitalize()} ready. Hold {rewind} for {REWIND / HZ * 100 / speed:g} s to rewind."
         return f"Wing recorded. Hold {rewind}, then save the echo."
     if coverage(g.echoes):
         return "Link missed. Keep your echo and try again."

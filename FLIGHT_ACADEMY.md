@@ -50,7 +50,7 @@ and radio captions. See [replay and tactical planning](TACTICS.md).
    under `playtests/`.
 
 Reports stay on this device. They include the game version, OS family,
-optional answer, Academy use, flight and link times,
+optional answer, Academy use, assisted campaign status, flight and link times,
 the first wing hit, echo coverage, outcomes and whether coaching applied.
 They exclude names, hardware IDs, key sequences and replay data. Challenges
 and takeovers add no attempts. The report separates practice clears and

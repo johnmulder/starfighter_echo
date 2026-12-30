@@ -9,7 +9,7 @@ from . import chair, challenges, compare, dawn, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
 from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, budget
-from .controls import ACTIONS, KEYS, LEVELS, PAD, Controls, Settings
+from .controls import ACTIONS, KEYS, LEVELS, PAD, SPEEDS, Controls, Settings, focus_aim
 from .convoy import CONVOY, Convoy
 from .diagnostics import Diagnostics
 from .dialogue import SCRIPT
@@ -43,8 +43,10 @@ OPTIONS = (
     "Adaptive hints",
     "Remap controls",
     "Diagnostics",
+    "Flight assists",
     "Back",
 )
+ASSIST_MENU = ("Flight speed", "Aim assist", "Adaptive pace", "High contrast", "Back")
 CLIPS = {name: clip for clip, name in CHAPTERS.items()}
 MISSION_NAMES = tuple(m.name for m in ROUTES)
 TRANSITION = {"won": 0.75, "lost": 0.48}
@@ -70,7 +72,9 @@ class App:
         self.progress = Progress.load(self.progress_path)
         self.mission = 0
         self.ending = ""
-        self.best_path = best_file(folder, 0, self.settings.difficulty)
+        self.best_path = best_file(self.campaign_folder, 0, self.settings.difficulty)
+        self.sortie_losses = 0
+        self.flight_speed = 100
         self.controls.held.clear()
         self.controls.settings = self.settings
         self.audio.stop()
@@ -116,7 +120,7 @@ class App:
         self.best = self.load_best()
         if not self.progress.cleared:
             legacy = self.best
-            if not legacy and self.settings.difficulty != 1:
+            if not legacy and (self.settings.difficulty != 1 or self.settings.assisted):
                 legacy = Replay.load(best_file(folder, 0, 1))
             if legacy and not legacy.elite and legacy.mission == 0:
                 self.progress.cleared = 1
@@ -160,7 +164,11 @@ class App:
             return
         try:
             if activity == "launch":
-                self.report.launch(self.game, self.academy.practice)
+                self.report.launch(
+                    self.game,
+                    self.academy.practice,
+                    assisted=self.settings.assisted and not self.academy.practice,
+                )
                 self.logging_flight = True
             elif activity == "finish":
                 if self.logging_flight:
@@ -217,9 +225,27 @@ class App:
         elif replay and self.reference is None:
             self.reference = track or Playback(replay).seek(replay.duration).track
 
+    @property
+    def campaign_folder(self) -> Path:
+        return self.folder / "assisted" if self.settings.assisted else self.folder
+
+    @property
+    def campaign_flight(self) -> bool:
+        return (
+            not self.academy.training
+            and not self.challenges.mode
+            and not isinstance(self.game, (Elite, Trial))
+        )
+
+    @property
+    def next_speed(self) -> int:
+        if not self.settings.adaptive:
+            return self.settings.speed
+        return max(SPEEDS[0], self.settings.speed - 20 * (self.sortie_losses // 2))
+
     def select_mission(self, index: int) -> None:
         self.mission = index
-        path = best_file(self.folder, index, self.settings.difficulty)
+        path = best_file(self.campaign_folder, index, self.settings.difficulty)
         if path != self.best_path:
             self.best_path = path
             self.best = self.load_best()
@@ -289,6 +315,7 @@ class App:
         self.latest = None
         if not self.flight_no:
             self.ending = ""
+            self.sortie_losses = 0
             self.radio.reset()
             self.coach.reset()
             # A new Fracture sortie can have its own question and answer.
@@ -297,6 +324,7 @@ class App:
             self._shock_remaining = 0
         self.pending_echoes = ()
         self.flight_no += 1
+        self.flight_speed = 100 if practice else self.next_speed
         difficulty = self.academy.difficulty if practice else self.settings.difficulty
         if self.mission == CONVOY:
             self.game = Convoy(echoes, difficulty=difficulty)
@@ -351,12 +379,14 @@ class App:
                 self.save_progress()
             self.latest = Replay.from_game(self.game)
             previous = self.best
+            self.award = None
+            self.unlocked = ""
             before = self.pilot.unlocked
             if self.mission == CONVOY:
                 self.progress.rescue = self.progress.endings[-1]
                 self.save_memory("docking")
                 self.save_progress()
-            else:
+            elif not self.settings.assisted:
                 if (
                     previous
                     and challenges.current_best(previous, self.mission, self.game.difficulty)
@@ -382,6 +412,8 @@ class App:
                 self.save_memory("recorder")
             self.goto("won")
         else:
+            if self.game.outcome in ("beam", "hit", "strike", "convoy"):
+                self.sortie_losses += 1
             if self.mission != CONVOY and self.game.outcome == "rewind":
                 self.progress.rewinds += 1
                 self.save_progress()
@@ -560,6 +592,8 @@ class App:
             return ("Keep flying", "End sortie")
         if self.page == "settings":
             return OPTIONS
+        if self.page == "assists":
+            return ASSIST_MENU
         if self.page == "diagnostics":
             if self.guest:
                 return ("Back",)
@@ -635,13 +669,10 @@ class App:
             self.playback.seek(self.playback.game.tick + int(self.accumulator))
             self.accumulator %= 1
         elif self.page == "play":
-            self.accumulator += dt * HZ
+            radio = self.campaign_flight
+            self.accumulator += dt * HZ * (self.flight_speed / 100 if radio else 1)
             controls = self.controls.flight()
-            radio = (
-                not self.academy.training
-                and not self.challenges.mode
-                and not isinstance(self.game, (Elite, Trial))
-            )
+            aim = radio and self.settings.aim
             if self.challenges.mode:
                 controls = controls._replace(rewind=False)
             while self.accumulator >= 1:
@@ -650,7 +681,7 @@ class App:
                 if drill:
                     drill.step(controls)
                 else:
-                    self.game.step(controls)
+                    self.game.step(focus_aim(self.game, controls) if aim else controls)
                 if isinstance(self.game, Survival) and self.game.outcome == "sector":
                     self.game = self.game.next_sector()
                     self.scene.reset()
@@ -873,7 +904,9 @@ class App:
             )
             self.audio.ui()
         elif action in ("left", "right"):
-            if self.page == "settings":
+            if self.page == "assists":
+                self.adjust_assist(1 if action == "right" else -1)
+            elif self.page == "settings":
                 self.adjust(1 if action == "right" else -1)
             elif self.page == "bindings":
                 self.pad_column = not self.pad_column
@@ -902,6 +935,8 @@ class App:
             self.page_time = 1
         elif self.page == "bindings":
             self.goto("settings", OPTIONS.index("Remap controls"))
+        elif self.page == "assists":
+            self.goto("settings", OPTIONS.index("Flight assists"))
         elif self.page == "diagnostics":
             self.goto("settings", OPTIONS.index("Diagnostics"))
         elif self.page == "settings":
@@ -998,6 +1033,8 @@ class App:
             self.goto("chapters")
         elif choice in CLIPS:
             self.start_story(CLIPS[choice], "chapters")
+        elif choice == "Flight assists":
+            self.goto("assists", 0 if self.parent == "title" else 3)
         elif choice == "Diagnostics":
             # A second confirm before the next draw must not grant consent.
             self.goto("diagnostics", 0 if self.guest or self.diagnostics.active else 1)
@@ -1032,6 +1069,8 @@ class App:
             self.binding = True
         elif self.page == "settings":
             self.adjust(1)
+        elif self.page == "assists":
+            self.adjust_assist(1)
         elif self.page == "lost":
             echoes = self.next_echoes(choice)
             if self.academy.practice:
@@ -1063,6 +1102,25 @@ class App:
             self.settings.save(self.settings_path)
         except OSError:
             self.problem = "Could not save settings to disk."
+
+    def adjust_assist(self, amount: int) -> None:
+        # Lock campaign rules for the entire sortie, including retries and echoes.
+        s = self.settings
+        choice = ASSIST_MENU[self.selection]
+        if choice == "High contrast":
+            s.contrast = not s.contrast
+        elif self.parent != "title" or choice == "Back":
+            return
+        elif choice == "Flight speed":
+            s.speed = SPEEDS[(SPEEDS.index(s.speed) + amount) % len(SPEEDS)]
+        elif choice == "Aim assist":
+            s.aim = not s.aim
+        elif choice == "Adaptive pace":
+            s.adaptive = not s.adaptive
+        if self.parent == "title":
+            self.select_mission(self.mission)
+        self.save_settings()
+        self.audio.ui()
 
     def adjust(self, amount: int) -> None:
         if OPTIONS[self.selection] == "Adaptive hints":

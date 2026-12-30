@@ -18,6 +18,8 @@ def outcome(report: Report) -> str:
     if not gate:
         return "no gate"
     for flight in gate[:3]:
+        if flight.assisted:
+            return "assisted"
         if flight.difficulty != "Arcade":
             return "mixed" if any(f.difficulty == "Arcade" for f in gate) else "off Arcade"
         if flight.link_tick is not None:
@@ -65,7 +67,15 @@ def _summarize(build: str, reports: list[Report]) -> None:
             f"  {system} ({counts.total()})   "
             + ", ".join(
                 f"{key} {counts[key]}"
-                for key in ("linked", "missed", "unresolved", "no gate", "mixed", "off Arcade")
+                for key in (
+                    "linked",
+                    "missed",
+                    "unresolved",
+                    "assisted",
+                    "no gate",
+                    "mixed",
+                    "off Arcade",
+                )
             )
         )
     linked = sum(counts["linked"] for counts in systems.values())
@@ -153,7 +163,9 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "A link counts even on exit. Short or interrupted sessions without a link are unresolved."
     )
-    print("Missing Split Gate runs and non-Arcade launches before the result are excluded.")
+    print(
+        "Missing Split Gate runs, assisted flights and non-Arcade launches before the result are excluded."
+    )
     print("Verify one session per first-time pilot and review unresolved sessions separately.")
     for build, reports in sorted(builds.items()):
         _summarize(build, reports)

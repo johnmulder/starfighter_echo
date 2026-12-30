@@ -129,6 +129,8 @@ class Interface:
             self.brief()
         elif page in ("settings", "bindings"):
             self.settings()
+        elif page == "assists":
+            self.assists()
         elif page == "diagnostics":
             self.diagnostics()
         else:
@@ -252,6 +254,8 @@ class Interface:
             c.mono("EPILOGUE   /   BOARD MARIGOLD", 1204, 664, GOLD, 14, "right")
         elif a.best:
             tag = "ORIGINAL RULES" if a.best.legacy else "BEST CLEAR"
+            if a.settings.assisted:
+                tag = "ASSISTED BEST"
             c.mono("SPLIT GATE   /   " + tag, 1001, 665, TEAL, 13, "right")
             c.text(stamp(a.best.duration) + " s", 1204, 664, 24, WHITE, "display", "right")
         else:
@@ -404,6 +408,7 @@ class Interface:
         )
         if a.controls.pad:
             movement = " / ".join(self.key(k) for k in ACTIONS[:4])
+        speed = a.settings.speed if compact else a.flight_speed if a.campaign_flight else 100
         actions = (
             (movement, "Move"),
             (
@@ -413,7 +418,9 @@ class Interface:
             (self.key("focus"), "Focus · hold to slow and aim"),
             (
                 self.key("rewind"),
-                "Rewind unavailable" if a.challenges.mode else f"Rewind · hold {REWIND / HZ:.1f} s",
+                "Rewind unavailable"
+                if a.challenges.mode
+                else f"Rewind · hold {REWIND / HZ * 100 / speed:g} s",
             ),
             (self.key("pause"), "Pause"),
         )
@@ -454,8 +461,9 @@ class Interface:
         else:
             c.text(m.purpose, 87, 179, 21, max_w=1100)
         total = budget(a.mission, a.settings.difficulty)
+        mode = f"ASSISTED {a.settings.speed}%   /   " if a.settings.assisted else ""
         c.mono(
-            "60 SECONDS   /   " + (f"{total} REWINDS" if total else "UNLIMITED REWINDS"),
+            mode + "60 SECONDS   /   " + (f"{total} REWINDS" if total else "UNLIMITED REWINDS"),
             1190,
             103,
             TEAL,
@@ -515,6 +523,49 @@ class Interface:
         self.menu(175, 495, 395)
         self.footer(True)
 
+    def assists(self) -> None:
+        a, c = self.a, self.c
+        s = a.settings
+        a.scene.background(a.page_time)
+        c.shade(209)
+        c.heading("FLIGHT DECK   /   ACCESSIBILITY", "FLIGHT ASSISTS")
+        self.menu(80, 218, 338, 74)
+        rows = (
+            (f"{s.speed}%", "Slow the action. The flight clock and your echoes slow with you."),
+            (
+                "ON" if s.aim else "OFF",
+                "Hold Focus and fire near a target lane. Stop steering to line up.",
+            ),
+            (
+                "ON" if s.adaptive else "OFF",
+                "After two losses to damage, slow the next flight. Minimum speed is 60%.",
+            ),
+            (
+                "ON" if s.contrast else "OFF",
+                "Outline incoming fire in every mode. Contrast alone keeps scores eligible.",
+            ),
+        )
+        for i, (value, description) in enumerate(rows):
+            y = 218 + 74 * i
+            locked = a.parent != "title" and i < 3
+            c.mono("TITLE ONLY" if locked else value, 545, y, DIM if locked else TEAL, 14, "right")
+            c.text(description, 572, y, 19, WHITE if a.selection == i else DIM, max_w=618)
+        c.line((80, 548), (1196, 548), LINE)
+        if a.parent != "title":
+            note = "Choose speed, aim and adaptive pace from the title screen before a sortie."
+        else:
+            note = "Speed, aim and adaptive pace apply to campaign flights only."
+        c.text(note, 86, 574, 20, WHITE)
+        c.text(
+            "Assisted clears advance the story and save separate bests. No grades or medals.",
+            86,
+            605,
+            19,
+            GOLD,
+        )
+        self.footer(True)
+        c.key(self.key("left") + " / " + self.key("right"), 856, 664, "Adjust")
+
     def settings(self) -> None:
         a, c = self.a, self.c
         bindings = a.page == "bindings"
@@ -525,9 +576,9 @@ class Interface:
             c.mono("KEYBOARD", 682, 152, TEAL, 14, "center")
             c.mono("CONTROLLER", 919, 152, TEAL, 14, "center")
         for i, choice in enumerate(a.options()):
-            y = 191 + i * 43 if bindings else 164 + i * 36
+            y = 191 + i * 43 if bindings else 158 + i * 34
             selected = i == a.selection
-            a.buttons.append((pg.Rect(px(228, y - 18), px(825, 36)), i))
+            a.buttons.append((pg.Rect(px(228, y - 17), px(825, 34)), i))
             if selected:
                 c.box(228, y - 17, 825, 35, (20, 45, 60))
                 c.box(228, y - 17, 4, 35, ORANGE)
@@ -566,6 +617,10 @@ class Interface:
                 elif choice == "Diagnostics":
                     c.mono(
                         "ON  >" if a.diagnostics.active else "OFF  >", 1015, y, TEAL, 16, "right"
+                    )
+                elif choice == "Flight assists":
+                    c.mono(
+                        "ASSISTED  >" if a.settings.assisted else ">", 1015, y, TEAL, 16, "right"
                     )
                 elif choice == "Remap controls":
                     c.mono(">", 1015, y, TEAL, 18, "right")
@@ -627,6 +682,7 @@ class Interface:
             takeover=self.a.tactics is not None,
             guide=self._guide(g),
             rewind=self.key("rewind"),
+            speed=self.a.flight_speed,
         )
 
     def hud(self, g: Game) -> None:
@@ -650,6 +706,8 @@ class Interface:
             status = f"DAILY  /  {MISSIONS[g.mission].name.upper()}"
         elif ch.mode == challenges.RUSH:
             status = f"BOSS {g.mission + 1}/5  /  {ch.spares} SPARE  /  {clock(ch.ticks + g.tick)}"
+        elif self.a.settings.assisted and self.a.campaign_flight and not ch.mode:
+            status += f"  /  ASSIST {self.a.flight_speed}%"
         if self.a.reference and not practice:
             status += f"  /  PB {stamp(self.a.reference.duration)}"
         if g.difficulty == 0:
@@ -832,6 +890,8 @@ class Interface:
             c.text(line, 88, 222 + 32 * i, 21, WHITE if not i else TEAL, max_w=550)
         if tip := a.advice:
             c.text(tip, 88, 292, 17, GOLD, max_w=560)
+        if a.campaign_flight and a.settings.assisted and a.rewinds_left != 0:
+            c.mono(f"NEXT FLIGHT   /   ASSISTED   {a.next_speed}%", 88, 613, TEAL, 14)
         full = len(g.echoes) == 3
         c.mono(
             "LAST REWIND   /   FINAL FLIGHT NEXT"
@@ -873,7 +933,8 @@ class Interface:
             elif tip:
                 extra = "For guided practice, end sortie and open Flight Academy."
             elif not g.echoes and g.outcome in ("hit", "beam"):
-                extra = f"You can rewind before a hit. Hold {self.key('rewind')} for {REWIND / HZ:.1f} s."
+                hold = REWIND / HZ * 100 / a.next_speed
+                extra = f"You can rewind before a hit. Hold {self.key('rewind')} for {hold:g} s."
             else:
                 extra = ""
             if extra:
@@ -934,6 +995,8 @@ class Interface:
                     14,
                     "right",
                 )
+        if a.settings.assisted:
+            c.mono("ASSISTED   /   NO MEDALS", 1195, 113, GOLD, 15, "right")
         c.mono("NEW BEST" if a.record else "CLEAR TIME", 92, 240, TEAL, 15)
         c.text(stamp(g.tick) + " s", 88, 297, 55, WHITE, "display")
         slots = "1 ECHO" if len(g.echoes) == 1 else f"{len(g.echoes)} ECHOES"
@@ -969,7 +1032,8 @@ class Interface:
         c.text(f"{g.hull} / {g.max_hull}", 87, 274, 54, WHITE, "display")
         for i in range(g.max_hull):
             c.box(92 + i * 52, 323, 47, 9, MINT if i < g.hull else LINE)
-        c.text("Best hull wins. Fewer echoes break ties.", 90, 368, 18, DIM)
+        rule = "Assisted record" if a.settings.assisted else "Best hull wins"
+        c.text(f"{rule}. Fewer echoes break ties.", 90, 368, 18, DIM)
         if a.best:
             c.mono(
                 f"BEST   /   {a.best.hull} HULL   /   {len(a.best.echoes)} ECHOES",

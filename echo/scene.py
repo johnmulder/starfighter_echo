@@ -56,6 +56,8 @@ from .survival import Survival
 from .trials import TRIAL_BASE, TRIALS, Trial
 
 CRIMSON = (255, 71, 92)
+_ROUND = ((8, 11, DARK), (6, 9, ORANGE), (3, 6, (255, 221, 126)))
+_OUTLINED_ROUND = ((14, 17, DARK), (11, 14, WHITE), *_ROUND)
 
 
 @lru_cache(maxsize=21)
@@ -372,6 +374,14 @@ class Scene:
                 c.box(608, 285, 64 * g.turret_hp / TURRET_HP, 4, ORANGE)
         fleet.damage(c, g, motion)
         fleet.warnings(c, g)
+        if self.prefs.contrast:
+            # Reinforce the arrow where each wing gun crosses the pilot's altitude.
+            for lane in g.barrage:
+                y = g.pilot.y - 30
+                x = lane.x_at(y)
+                for color, width in ((DARK, 7), (WHITE, 3)):
+                    for sign in (-1, 1):
+                        c.line((x + sign * 10, y - 10), (x, y), color, width)
 
     def _trail(self, track: Track, tick: int, owner: int) -> None:
         power = self.prefs.trails / 10
@@ -438,16 +448,16 @@ class Scene:
         self.c.box(x - 16, y - 10, 32, 20, DARK)
         self.c.mono("PB", x, y, GOLD, 14, "center")
 
-    def _dashes(self, a: Point, b: Point, color: Color) -> None:
+    def _dashes(self, a: Point, b: Point, color: Color, *, danger: bool = True) -> None:
         dx, dy = b[0] - a[0], b[1] - a[1]
         n = max(1, int(hypot(dx, dy) / 14))
         for i in range(n):
-            self.c.line(
-                (a[0] + i * dx / n, a[1] + i * dy / n),
-                (a[0] + (i + 0.57) * dx / n, a[1] + (i + 0.57) * dy / n),
-                color,
-                1.4,
-            )
+            start = a[0] + i * dx / n, a[1] + i * dy / n
+            end = a[0] + (i + 0.57) * dx / n, a[1] + (i + 0.57) * dy / n
+            if danger and self.prefs.contrast:
+                self.c.line(start, end, DARK, 7)
+                self.c.line(start, end, WHITE, 4)
+            self.c.line(start, end, color, 1.4)
 
     def _beam(self, beam: Beam) -> None:
         c = self.c
@@ -484,7 +494,7 @@ class Scene:
                 c.glow(x + width / 2, 92, 37, tint(GOLD, self.prefs.flashes / 10))
             c.box(x, 87, width, 10, GOLD if g.tick >= start else DIM, 0 if g.tick >= start else 1)
         if has_left and not g.crossed and g.tick < g.cross_end:
-            self._dashes((CROSS_X, 285), (CROSS_X, 650), GOLD if ready else DIM)
+            self._dashes((CROSS_X, 285), (CROSS_X, 650), GOLD if ready else DIM, danger=False)
             if ready:
                 for x in (CROSS_X - 28, CROSS_X, CROSS_X + 28):
                     c.line((x - 9, 462), (x, 471), GOLD, 3)
@@ -741,10 +751,11 @@ class Scene:
             if 0 < g.tick < track.duration and solo in (-1, slot):
                 self._trail(track, g.tick, slot)
                 self._ship(track.poses[g.tick - 1], slot, g.tick)
-        if solo in (-1, 0) and (
+        show_pilot = solo in (-1, 0) and (
             g.outcome in ("flying", "rewind", "won", "convoy")
             or (isinstance(g, Trial) and g.outcome == "timeout")
-        ):
+        )
+        if show_pilot:
             self._trail(g.track, g.tick, 0)
             self._ship(g.pilot, 0, g.tick)
             if g.invulnerable:
@@ -759,7 +770,11 @@ class Scene:
             self._timeout(g.mission, ending)
         for bullet in g.bullets:
             x, y = bullet.x, bullet.y
-            if isinstance(g, Elite) and bullet.flanker:
+            crossfire = isinstance(g, Elite) and bullet.flanker
+            if self.prefs.contrast and (crossfire or bullet.owner <= -2):
+                c.disc(x, y, 16, DARK)
+                c.disc(x, y, 14, WHITE)
+            if crossfire:
                 elite_art.crossfire(c, bullet)
                 continue
             if bullet.barrage:
@@ -772,6 +787,9 @@ class Scene:
                         2,
                     )
                 c.glow(x, y, 36, (220, 68, 10))
+                if self.prefs.contrast:
+                    c.diamond(x, y, 19, DARK)
+                    c.diamond(x, y, 16, WHITE)
                 c.diamond(x, y, 12, DARK)
                 c.diamond(x, y, 9, ORANGE)
                 c.diamond(x, y, 5, WHITE)
@@ -783,7 +801,7 @@ class Scene:
                 c.disc(x, y, 3, WHITE)
                 continue
             c.glow(x, y, 24, (178, 42, 5))
-            for w, h, col in ((8, 11, DARK), (6, 9, ORANGE), (3, 6, (255, 221, 126))):
+            for w, h, col in _OUTLINED_ROUND if self.prefs.contrast else _ROUND:
                 c.poly(
                     [
                         (x, y - h),
@@ -795,6 +813,10 @@ class Scene:
                     ],
                     col,
                 )
+        if self.prefs.contrast and show_pilot and g.bullets:
+            # An outline on a near miss must never cover the cockpit hit point.
+            c.diamond(g.pilot.x, g.pilot.y, 6, DARK)
+            c.diamond(g.pilot.x, g.pilot.y, 4, WHITE)
         strength = max(0, 1 - (g.tick + ending * HZ - self.impact) / 24) * self.prefs.shake
         if strength and not self.prefs.reduced:
             c.screen.scroll(round(strength * sin(g.tick * 2)), round(strength * cos(g.tick * 2)))

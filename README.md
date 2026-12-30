@@ -27,7 +27,7 @@ Choose **Launch sortie** to start Split Gate. You’re Kit. Your sister Mara nee
 | Arrows | Move. Keep the white cockpit diamond clear of enemy fire and ships. |
 | Z | Hold to fire. With **Auto fire** on, hold to stop firing. |
 | X | Hold to focus. You move more slowly and your shots converge. Release to cross lanes quickly. |
-| R | Hold for 0.6 seconds to end the flight. Release early to cancel. |
+| R | Hold for 0.6 seconds at normal speed to rewind. Release early to cancel. |
 | Esc | Pause, review controls, change settings or leave. |
 
 In **Settings → Remap controls**, choose the keyboard or controller column, select an action and press its new binding. Conflicting bindings swap. Optional controllers use the stick or D-pad, buttons 1–3 and Start (button 8 on unmapped sticks).
@@ -40,6 +40,19 @@ In **Settings → Remap controls**, choose the keyboard or controller column, se
 Gold ticks on an echo’s bar mark recorded relay hits. **L** or **R** indicates a possible half-second hold, including shots still in flight when the echo fades. Echoes disappear at their recorded endpoints, even if you destroy the weapon that killed them. They cannot block enemy fire.
 
 If all three slots are full, replace an echo or discard the new flight. **X** on the retry screen opens **Flight analysis** with the final frame, cause, hits, best overlap and advice for the highlighted choice. Press **R** there to preview the [next formation](#replay-and-tactical-planning). **Settings → Adaptive hints** controls first-flight guidance and extra tips for repeated mistakes.
+
+### Flight assists
+
+On the title screen, choose **Settings → Flight assists** before a campaign sortie. Use Left or Right to adjust a setting. The defaults keep the original rules.
+
+| Setting | Effect |
+| --- | --- |
+| Flight speed | Use 100%, 80% or 60%. Pilot, enemies, echoes and mission clock slow together. The rewind hold takes 0.6, 0.75 or 1 real second respectively. |
+| Aim assist | Hold Focus and fire near a target lane. Release movement to align. Steering always takes priority. |
+| Adaptive pace | After every two losses to damage, slow the next flight by 20 percentage points, down to 60%. Voluntary rewinds and timeouts do not count. A new sortie resets the pace. |
+| High contrast | Outline hostile shots and strengthen danger markings. Available from pause in every flight mode. |
+
+With slower speed, aim assist or adaptive pace enabled, campaign clears advance the story and save separate best flights. Grades, medals and standard bests stay unchanged. Replays run on the flight clock. Academy training, trials and challenges keep their own rules. High contrast alone keeps ordinary scoring.
 
 ### Flight Academy
 
@@ -212,6 +225,7 @@ with the saved copy.
 | `*.gz` | Campaign bests, alternate clears, dated Daily bests, story memories and archived recordings |
 | `trials/` | Best Echo Trials solutions, including the recordings that earned each medal |
 | `elite/` | Elite bests and alternate clears by boss and difficulty |
+| `assisted/` | Assisted campaign bests and alternate clears |
 | `playtests/` | Numbered guest reports. Move a report to the Trash to remove it. |
 | `diagnostics/` | Latest opt-in `performance.json` and `crash.json`, each replaced independently. |
 

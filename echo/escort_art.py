@@ -163,6 +163,8 @@ def draw_convoy(ui: "Interface", g: Convoy) -> None:
     c.mono("ELAPSED", 259, 21, TEAL, 14, tracking=2)
     c.text(f"{g.tick / HZ:05.2f} s", 258, 46, 25, WHITE, "display")
     status = "TAKEOVER  /  UNSCORED" if a.tactics else f"THE CONVOY  /  FLIGHT {a.flight_no:02}"
+    if a.settings.assisted and not a.tactics:
+        status = f"FLIGHT {a.flight_no:02}  /  ASSIST {a.flight_speed}%"
     if not g.difficulty:
         status += f"  /  SHIELD {g.shields}"
     c.text(status, 395, 21, 13, TEAL, "mono", tracking=1, max_w=313)

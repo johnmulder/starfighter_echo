@@ -210,7 +210,13 @@ class Tactics:
         path = (
             a.elite.path(source.mission, source.difficulty)
             if source.elite
-            else best_file(a.folder, source.mission, source.difficulty)
+            else best_file(
+                a.campaign_folder
+                if self.origin in ("title", "campaign", "won", "lost", "analysis")
+                else a.folder,
+                source.mission,
+                source.difficulty,
+            )
         )
         choices = [(rep, "Practice") for rep in practice]
         if a.rival:

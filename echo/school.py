@@ -271,7 +271,7 @@ def _playtests(ui: "Interface") -> None:
         )
         c.text("Start only with the pilot’s consent. The report stays on this device.", 87, 255, 21)
         c.text(
-            "We record the game version, operating system, training, flights, timing and results.",
+            "We record game version, system, training, assist use, flights, timing and results.",
             87,
             291,
             19,

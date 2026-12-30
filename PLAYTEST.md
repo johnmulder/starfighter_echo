@@ -98,6 +98,8 @@ uv run --no-sync python -m echo.study /path/to/consented-sessions
 - The target is **at least 80% linking within three launches** among at
   least five evaluable pilots on the same build. A link counts even if
   the pilot dies later. Practice never consumes a campaign launch.
+  A slower speed, aim assist or adaptive pace before the result puts a
+  session in the assisted group. High contrast alone keeps it eligible.
   A change from Arcade before a result, no attempt, or fewer than three
   attempts without a link cannot establish a miss. Interrupted flights
   count toward the three slots. Without a recorded link, an interruption
@@ -116,7 +118,7 @@ uv run --no-sync python -m echo.study /path/to/consented-sessions
   repeatable slowdown, offer a separate run with [diagnostics](README.md#local-diagnostics).
   Keep crash files private. Retest changes with new pilots before release.
 
-The offline summary counts each milestone once per Arcade session through
+The offline summary counts each milestone once per unassisted Arcade session through
 the first link or third launch, including unresolved sessions. A useful
 rewind recorded a viable wing. A hit can also yield a usable wing.
 Neither tells you why the pilot chose an action. Use the debrief for that.

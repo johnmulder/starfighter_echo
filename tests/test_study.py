@@ -131,6 +131,9 @@ def test_first_flight_milestones_do_not_infer_understanding(
         ([EXIT, LOSS, LOSS], "unresolved"),
         ([LOSS, LOSS, LOSS, LINK], "missed"),
         ([PRACTICE, LOSS, LOSS, LOSS], "missed"),
+        ([replace(LOSS, assisted=True), LINK], "assisted"),
+        ([LINK, replace(LOSS, assisted=True)], "linked"),
+        ([replace(PRACTICE, assisted=True), LOSS, LOSS, LOSS], "missed"),
     ],
 )
 def test_three_campaign_attempts(flights: list[Flight], expected: str, tmp_path: Path) -> None:

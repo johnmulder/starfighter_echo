@@ -49,6 +49,7 @@ class Flight:
     first_wing_hit: str = ""
     usable_wing: str = ""
     hinted: bool = False
+    assisted: bool = False
 
     @property
     def changed_wings(self) -> bool:
@@ -59,6 +60,7 @@ class Flight:
         return (
             self.mission in (m.name for m in MISSIONS)
             and self.difficulty in DIFFICULTIES
+            and type(self.assisted) is bool
             and all(type(v) is bool for v in (self.practice, self.academy_used, self.hinted))
             and isinstance(self.echo_wings, list)
             and len(self.echo_wings) <= 3
@@ -133,7 +135,7 @@ class Report:
         self.activities[activity] += 1
         self._save()
 
-    def launch(self, game: Game, practice: bool) -> None:
+    def launch(self, game: Game, practice: bool, *, assisted: bool = False) -> None:
         # Commit the launch immediately so a quit or restart cannot erase an attempt.
         self.flights.append(
             Flight(
@@ -142,6 +144,7 @@ class Report:
                 practice,
                 any(self.activities.values()),
                 [_wing(echo, game.mission) for echo in game.echoes],
+                assisted=assisted,
             )
         )
         self._save()
@@ -250,7 +253,12 @@ def _draw_results(ui: "Interface", report: Report) -> None:
     flights = [f for f in report.flights if f.difficulty == level]
     gate = [f for f in flights if not f.practice and f.mission == MISSIONS[0].name]
     linked = next((f for f in gate if f.link_tick), None)
-    c.mono("SPLIT GATE    /    FIRST LAUNCH TO REACH EACH MILESTONE", 82, 183, TEAL, 14)
+    scope = (
+        "INCLUDES ASSISTED FLIGHTS"
+        if any(f.assisted for f in gate)
+        else "FIRST LAUNCH TO REACH EACH MILESTONE"
+    )
+    c.mono(f"SPLIT GATE    /    {scope}", 82, 183, TEAL, 14)
     if linked:
         used = "YES" if linked.academy_used else "NO"
         c.mono(f"ACADEMY BEFORE LINK    /    {used}", 1198, 183, DIM, 14, "right")

@@ -86,7 +86,7 @@ def campaign(ui: "Interface") -> None:
         text = f"{remaining} REWINDS PER SORTIE" if remaining else "UNLIMITED REWINDS"
         c.mono("60 s    /    " + text, 519, 508, TEAL, 14)
         end = c.key(ui.key("focus"), 519, 556, "Kit & Mara’s logs")
-        if best_file(a.folder, i, a.settings.difficulty).is_file():
+        if best_file(a.campaign_folder, i, a.settings.difficulty).is_file():
             c.key(ui.key("rewind"), end, 556, "Watch best flight")
     else:
         c.text("Clear " + ROUTES[i - 1].name + " to open this route.", 519, 470, 21, DIM)

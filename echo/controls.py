@@ -7,12 +7,26 @@ from pathlib import Path
 import pygame as pg
 from pygame._sdl2 import controller
 
-from .sim import Input
+from .convoy import LANES, Convoy
+from .sim import CORE, FOCUS_SPEED, HZ, RELAYS, Game, Input
 
 ACTIONS = ("up", "down", "left", "right", "fire", "focus", "rewind", "pause")
 KEYS = [pg.K_UP, pg.K_DOWN, pg.K_LEFT, pg.K_RIGHT, pg.K_z, pg.K_x, pg.K_r, pg.K_ESCAPE]
 PAD = ["UP", "DOWN", "LEFT", "RIGHT", "B1", "B2", "B3", "B8"]
 LEVELS = ("music", "effects", "voice", "shake", "flashes", "trails")
+SPEEDS = (60, 80, 100)
+
+
+def focus_aim(game: Game, controls: Input) -> Input:
+    """Nudge toward a nearby firing lane. Record actual controls for replay."""
+    if controls.dx or controls.dy or not (controls.fire and controls.focus):
+        return controls
+    lanes = LANES if isinstance(game, Convoy) else (RELAYS[0][0], CORE[0], RELAYS[1][0])
+    for x in (CORE[0],) if game.opened else lanes:
+        dx = x - game.pilot.x
+        if FOCUS_SPEED / (2 * HZ) < abs(dx) <= 48:
+            return controls._replace(dx=1 if dx > 0 else -1)
+    return controls
 
 
 @dataclass
@@ -29,8 +43,16 @@ class Settings:
     story: bool = True
     auto_fire: bool = False
     hints: bool = True
+    speed: int = 100
+    aim: bool = False
+    adaptive: bool = False
+    contrast: bool = False
     lessons: list[int] = field(default_factory=list)
     difficulty: int = 1
+
+    @property
+    def assisted(self) -> bool:
+        return self.speed != 100 or self.aim or self.adaptive
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
@@ -52,6 +74,9 @@ class Settings:
                 or type(s.story) is not bool
                 or type(s.auto_fire) is not bool
                 or type(s.hints) is not bool
+                or type(s.speed) is not int
+                or s.speed not in SPEEDS
+                or any(type(flag) is not bool for flag in (s.aim, s.adaptive, s.contrast))
                 or not isinstance(s.lessons, list)
                 or not all(type(n) is int and n in range(3) for n in s.lessons)
                 or len(set(s.lessons)) != len(s.lessons)

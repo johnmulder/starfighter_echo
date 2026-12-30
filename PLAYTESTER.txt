@@ -29,7 +29,7 @@ YOUR SESSION
    through menus, Z to choose and Esc to go back.
 
 2. Open Flight Academy > Playtests. The guest report records the game
-   version, operating system family, training, flights, timing, results
+   version, system family, training, assist use, flights, timing, results
    and an optional answer. It omits names and key presses. Only choose
    Start guest session if you agree to create that file on this laptop.
    Otherwise choose Back and tell the host.
