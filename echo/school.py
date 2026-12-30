@@ -4,7 +4,7 @@ from math import sin
 from typing import TYPE_CHECKING
 
 from .academy import FORMATIONS
-from .campaign import DIFFICULTIES, MISSIONS
+from .campaign import DIFFICULTIES, MISSIONS, ROUTES
 from .drills import LESSONS
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas
 from .reports import FEEDBACK, draw_report
@@ -104,7 +104,7 @@ def _hub(ui: "Interface") -> None:
         source = "LESSON COMPLETE" if i in lessons else "TRAINING SHIELD"
     else:
         source = ("INSTRUCTOR REPLAY", "ALL FIVE MISSIONS", "LOCAL ONLY", "CAMPAIGN")[i - 3]
-        if i == 6 and a.academy.from_brief:
+        if i == 6 and a.academy.brief_mission is not None:
             title = "Return to the flight plan"
     c.stripes(534, 462, ORANGE)
     c.mono(source, 565, 462, TEAL, 14, tracking=2)
@@ -215,9 +215,10 @@ def _result(ui: "Interface") -> None:
         a.scene.aftermath(g, a.page_time)
     c.shade(215)
     if drill:
-        label = f"LESSON 0{drill.index + 1}   /   {LESSONS[drill.index].upper()}"
         if drill.guided:
-            label = f"GUIDED FLIGHT 0{drill.index}   /   TRAINING ONLY"
+            label = f"{ROUTES[g.mission].name.upper()}   /   GUIDED FLIGHT 0{drill.index}   /   TRAINING ONLY"
+        else:
+            label = f"LESSON 0{drill.index + 1}   /   {LESSONS[drill.index].upper()}"
         c.heading(label, "LESSON COMPLETE" if drill.passed else "TRY AGAIN")
         message = drill.result
     else:

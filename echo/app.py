@@ -835,12 +835,14 @@ class App:
             self.analysis_echoes = self.next_echoes()
             self.goto("analysis")
             return
-        if self.page == "brief" and not self.mission and action in ("focus", "rewind"):
+        if self.page == "brief" and (
+            action == "rewind" or (not self.mission and action == "focus")
+        ):
             self.academy.hub()
             if action == "rewind":
                 # The shortcut itself must not rewind the first training pass.
                 self.controls.held.clear()
-                self.academy.lesson(1, guided=True)
+                self.academy.guide()
             return
         if self.page == "log" and action in ("left", "right", "focus"):
             self.captain_log = not self.captain_log

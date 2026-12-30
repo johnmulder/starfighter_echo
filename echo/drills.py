@@ -1,9 +1,10 @@
-"""Shielded Split Gate lessons with live combat and relay timing."""
+"""Shielded Split Gate lessons and the shared guided flight display."""
 
 from math import hypot
 from typing import TYPE_CHECKING
 
-from .campaign import AIM_LANE, coverage, interval
+from . import mastery
+from .campaign import AIM_LANE, ROUTES, coverage, interval
 from .dialogue import SCRIPT
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas
 from .sim import (
@@ -219,10 +220,10 @@ def _instruction(ui: "Interface", d: Drill) -> tuple[str, str, float]:
     )
 
 
-def _aim(c: Canvas, d: Drill) -> None:
+def _aim(c: Canvas, d: Drill | mastery.Rehearsal) -> None:
     x = d.target
     color = TEAL if d.aligned else GOLD
-    if d.index == 0:
+    if isinstance(d, Drill) and d.index == 0:
         c.glow(x, _TARGET_Y, 84, (32, 63, 64) if d.aligned else (85, 52, 12))
         for quarter in range(4):
             c.arc(x, _TARGET_Y, _RADIUS, quarter / 4 + 0.024, 0.202, color, 3)
@@ -239,17 +240,24 @@ def _aim(c: Canvas, d: Drill) -> None:
             c.poly([(tip, y), (tip + 12 * sign, y - 8), (tip + 12 * sign, y + 8)], color)
 
 
-def draw_drill(ui: "Interface", drill: Drill) -> None:
+def draw_drill(ui: "Interface", drill: Drill | mastery.Rehearsal) -> None:
     c, g = ui.c, drill.game
     ui.a.scene.flight(g)
     if not (drill.guided and drill.aligned and g.pilot.focus and g.inputs[-1].fire):
         _aim(c, drill)
-    label, hint, fraction = _instruction(ui, drill)
+    if isinstance(drill, mastery.Rehearsal):
+        label, hint, fraction = mastery.instruction(ui, drill)
+        total = drill.total
+        recording = drill.recording
+    else:
+        label, hint, fraction = _instruction(ui, drill)
+        total = 2
+        recording = drill.index == 1
     c.box(0, 0, 1280, 68, DARK)
     c.stripes(22, 19, ORANGE, h=9)
     if drill.guided:
-        c.mono(f"GUIDED   /   {drill.index} OF 2", 50, 19, TEAL, 13, tracking=2)
-        c.text("SPLIT GATE", 23, 44, 20, WHITE, "display")
+        c.mono(f"GUIDED   /   {drill.index} OF {total}", 50, 19, TEAL, 13, tracking=2)
+        c.text(ROUTES[g.mission].name.upper(), 23, 44, 20, WHITE, "display")
     else:
         c.mono(f"ACADEMY   /   0{drill.index + 1}", 50, 19, TEAL, 13, tracking=2)
         c.text(LESSONS[drill.index].upper(), 23, 44, 20, WHITE, "display")
@@ -263,14 +271,16 @@ def draw_drill(ui: "Interface", drill: Drill) -> None:
     c.box(0, 671, 1280, 49, DARK)
     end = c.key(ui.key("fire"), 24, 695, "Hold to stop" if ui.a.settings.auto_fire else "Fire")
     end = c.key(ui.key("focus"), end, 695, "Focus")
-    if drill.index == 1:
+    if recording:
         end = c.key(ui.key("rewind"), end, 695, "Rewind")
     end = c.key(ui.key("pause"), end, 695, "Pause")
     if ui.a.settings.story and (line := drill.message()):
         c.text(line[0] + "   /   " + line[1], 1255, 695, 19, GOLD, align="right", max_w=1255 - end)
         return
     note = "Only the white diamond takes damage in combat."
-    if drill.guided and g.opened:
+    if isinstance(drill, mastery.Rehearsal):
+        note = mastery.note(drill)
+    elif drill.guided and g.opened:
         note = "Destroy the carrier to get Mara’s ferry through."
     elif drill.index == 1:
         note = "Each echo repeats your movement and shots."

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from .campaign import MISSIONS
 from .drills import LESSONS, Drill
+from .mastery import Rehearsal
 from .reports import FEEDBACK, Report, load_report, report_paths
 from .sim import HZ, Track
 from .training import Demonstration, prepared
@@ -28,8 +29,8 @@ FORMATIONS = ("Prepared", "Empty", "Silent")
 class Academy:
     def __init__(self, app: "App") -> None:
         self.app = app
-        self.from_brief = False
-        self.drill: Drill | None = None
+        self.brief_mission: int | None = None
+        self.drill: Drill | Rehearsal | None = None
         self.recording: Track | None = None
         self.demo: Demonstration | None = None
         self.practice = False
@@ -57,6 +58,12 @@ class Academy:
             return ("Fly again", "Change encounter", "Flight Academy")
         if a.page == "lesson_result":
             assert self.drill
+            if isinstance(self.drill, Rehearsal):
+                repeat = ("Record again",) if self.drill.index > 1 else ()
+                if self.drill.passed and not self.drill.recording:
+                    return ("Flight plan", "Retry lesson", *repeat)
+                advance = ("Save echo & fly",) if self.drill.passed else ()
+                return (*advance, "Retry lesson", *repeat, "Flight plan")
             if self.drill.guided:
                 if not self.drill.passed:
                     restart = ("Record again",) if self.drill.index == 2 else ()
@@ -75,7 +82,7 @@ class Academy:
     def hub(self, index: int = 0) -> None:
         a = self.app
         if a.page in ("title", "brief"):
-            self.from_brief = a.page == "brief"
+            self.brief_mission = a.mission if a.page == "brief" else None
         a.abandon()
         a.audio.stop()
         a.scene.reset()
@@ -88,13 +95,24 @@ class Academy:
 
     def lesson(self, index: int, *, guided: bool = False) -> None:
         a = self.app
-        a.log_activity("lesson")
         echo = self.recording if index == 2 else None
         if guided and index == 2:
             echo = a.game.echoes[0] if a.game.echoes else a.game.track
-        self.drill = Drill(index, echo, guided=guided)
-        a.game = self.drill.game
-        a.flight_no = 1
+        self._start(Drill(index, echo, guided=guided))
+
+    def guide(self) -> None:
+        if self.app.mission:
+            self._start(Rehearsal(self.app.mission, self.app.settings.difficulty))
+        else:
+            self.lesson(1, guided=True)
+
+    def _start(self, drill: Drill | Rehearsal) -> None:
+        a = self.app
+        a.log_activity("lesson")
+        self.drill = drill
+        a.game = drill.game
+        a.flight_no = drill.index if isinstance(drill, Rehearsal) else 1
+        a.set_reference(None)
         a.scene.reset()
         a.goto("play")
         a.audio.start(a.game)
@@ -157,14 +175,22 @@ class Academy:
             self.recording = a.game.track
             self.lesson(2)
         elif choice == "Save echo & fly":
-            self.lesson(2, guided=True)
+            if isinstance(self.drill, Rehearsal):
+                g = a.game
+                self._start(Rehearsal(g.mission, g.difficulty, (*g.echoes, g.track)))
+            else:
+                self.lesson(2, guided=True)
         elif choice == "Record again":
-            self.lesson(1, guided=True)
+            self.guide()
         elif choice == "Flight plan":
             self.flight_plan()
         elif choice in ("Retry lesson", "Restart lesson"):
             assert self.drill
-            self.lesson(self.drill.index, guided=self.drill.guided)
+            if isinstance(self.drill, Rehearsal):
+                g = a.game
+                self._start(Rehearsal(g.mission, g.difficulty, g.echoes))
+            else:
+                self.lesson(self.drill.index, guided=self.drill.guided)
         elif choice == "Watch demonstration":
             a.log_activity("demo")
             self.demo = Demonstration(paused=a.settings.reduced)
@@ -206,8 +232,8 @@ class Academy:
     def back(self) -> None:
         a = self.app
         if a.page == "academy":
-            if self.from_brief:
-                a.select_mission(0)
+            if self.brief_mission is not None:
+                a.select_mission(self.brief_mission)
                 a.goto("brief")
             else:
                 a.goto("title")
