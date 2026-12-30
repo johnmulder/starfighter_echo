@@ -5,6 +5,17 @@ Split Gate flight plan. The controls below use the default keyboard bindings.
 
 ## Training
 
+Press **R** on the Split Gate flight plan for **Guided flight**. A training
+shield protects you while you record the left wing and rewind. Choose
+**Save echo & fly** to fly alongside your recording, open the armor and
+destroy the core. A second-pass retry keeps your recording. Choose
+**Record again** to replace it. Pause and choose **Flight plan** to leave.
+Press **Z** on the plan for the regular campaign at any time.
+
+The guide uses the Academy simulator. It counts as lesson activity in
+guest reports and leaves campaign launches, scores and standalone lesson
+completion unchanged.
+
 | Activity | How it works |
 | --- | --- |
 | Flight controls | Hold the white cockpit diamond in the ring and fire with Focus for one continuous second. |

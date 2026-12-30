@@ -548,6 +548,8 @@ class App:
                 spare = ("Use spare ship",) if self.challenges.spares else ()
                 return ("Resume", "Settings", *ghost, *spare, "Restart run", "Leave run")
             if self.academy.drill:
+                if self.academy.drill.guided:
+                    return ("Resume", "Restart lesson", "Settings", "Flight plan")
                 return ("Resume", "Restart lesson", "Settings", "Flight Academy")
             if self.academy.practice:
                 return ("Resume", "Reset practice", "Settings", "Change encounter")
@@ -665,6 +667,8 @@ class App:
                     break
             if self.page == "play" and self.settings.story and radio:
                 self.audio.say(self.radio.message(self.game))
+            elif self.page == "play" and (lesson := self.academy.drill) and lesson.guided:
+                self.audio.say(lesson.message() if self.settings.story else None)
         if self.page in ("watch", "watch_result"):
             self.audio.say(self.chair.transmission())
         self.audio.update(dt)
@@ -798,8 +802,12 @@ class App:
             self.analysis_echoes = self.next_echoes()
             self.goto("analysis")
             return
-        if self.page == "brief" and not self.mission and action == "focus":
+        if self.page == "brief" and not self.mission and action in ("focus", "rewind"):
             self.academy.hub()
+            if action == "rewind":
+                # The shortcut itself must not rewind the first training pass.
+                self.controls.held.clear()
+                self.academy.lesson(1, guided=True)
             return
         if self.page == "log" and action in ("left", "right", "focus"):
             self.captain_log = not self.captain_log
@@ -934,6 +942,7 @@ class App:
             self.save_pilot()
         elif self.page in PAGES or choice in (
             "Restart lesson",
+            "Flight plan",
             "Reset practice",
             "Change encounter",
             "End practice",

@@ -57,6 +57,13 @@ class Academy:
             return ("Fly again", "Change encounter", "Flight Academy")
         if a.page == "lesson_result":
             assert self.drill
+            if self.drill.guided:
+                if not self.drill.passed:
+                    restart = ("Record again",) if self.drill.index == 2 else ()
+                    return ("Retry lesson", *restart, "Flight plan")
+                if self.drill.index == 1:
+                    return ("Save echo & fly", "Record again", "Flight plan")
+                return ("Flight plan", "Record again")
             next_step = ("Next lesson", "Save echo & link", "Practice Split Gate")[self.drill.index]
             return (*((next_step,) if self.drill.passed else ()), "Retry lesson", "Flight Academy")
         if a.page == "playtests":
@@ -79,10 +86,13 @@ class Academy:
         a.flight_no = 0
         a.goto("academy", index)
 
-    def lesson(self, index: int) -> None:
+    def lesson(self, index: int, *, guided: bool = False) -> None:
         a = self.app
         a.log_activity("lesson")
-        self.drill = Drill(index, self.recording if index == 2 else None)
+        echo = self.recording if index == 2 else None
+        if guided and index == 2:
+            echo = a.game.echoes[0] if a.game.echoes else a.game.track
+        self.drill = Drill(index, echo, guided=guided)
         a.game = self.drill.game
         a.flight_no = 1
         a.scene.reset()
@@ -96,12 +106,16 @@ class Academy:
         a.audio.stop()
         if drill.passed:
             a.audio.cue("unlock", 640, 0.65)
-            if drill.index not in a.settings.lessons:
+            if not drill.guided and drill.index not in a.settings.lessons:
                 a.settings.lessons.append(drill.index)
                 a.save_settings()
         else:
             a.audio.cue("fade", 640, 0.6)
         a.goto("lesson_result")
+
+    def flight_plan(self) -> None:
+        self.hub()
+        self.back()
 
     def simulator(self) -> None:
         self.hub()
@@ -142,9 +156,15 @@ class Academy:
         elif choice == "Save echo & link":
             self.recording = a.game.track
             self.lesson(2)
+        elif choice == "Save echo & fly":
+            self.lesson(2, guided=True)
+        elif choice == "Record again":
+            self.lesson(1, guided=True)
+        elif choice == "Flight plan":
+            self.flight_plan()
         elif choice in ("Retry lesson", "Restart lesson"):
             assert self.drill
-            self.lesson(self.drill.index)
+            self.lesson(self.drill.index, guided=self.drill.guided)
         elif choice == "Watch demonstration":
             a.log_activity("demo")
             self.demo = Demonstration(paused=a.settings.reduced)
@@ -199,7 +219,10 @@ class Academy:
         elif a.page == "leave_test":
             a.goto("title")
         elif a.page == "lesson_result" and self.drill:
-            self.hub(self.drill.index)
+            if self.drill.guided:
+                self.flight_plan()
+            else:
+                self.hub(self.drill.index)
         else:
             item = {
                 "demo": "Watch demonstration",

@@ -216,6 +216,8 @@ def _result(ui: "Interface") -> None:
     c.shade(215)
     if drill:
         label = f"LESSON 0{drill.index + 1}   /   {LESSONS[drill.index].upper()}"
+        if drill.guided:
+            label = f"GUIDED FLIGHT 0{drill.index}   /   TRAINING ONLY"
         c.heading(label, "LESSON COMPLETE" if drill.passed else "TRY AGAIN")
         message = drill.result
     else:

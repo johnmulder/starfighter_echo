@@ -485,7 +485,8 @@ class Interface:
         self.legend(724, 402, compact=True)
         route.difficulty(self, 87, 590)
         if not a.mission:
-            c.key(self.key("focus"), 724, 590, "Flight Academy · guided lessons")
+            end = c.key(self.key("rewind"), 724, 590, "Guided flight")
+            c.key(self.key("focus"), end, 590, "Flight Academy")
         self.menu(80, 650, 353, 60)
         x = c.key(self.key("fire"), 724, 650, "Launch")
         c.key(self.key("pause"), x, 650, "Back")

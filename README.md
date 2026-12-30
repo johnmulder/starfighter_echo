@@ -18,7 +18,7 @@ Use the arrows to navigate, **Z** to select and **Esc** to go back. This guide u
 
 ## Learn to fly
 
-Choose **Launch sortie** to start Split Gate. You’re Kit. Your sister Mara needs a path through the blockade for the last ferry out of Lumen. The flight plan shows how one pilot can fly both wings. Press **Z** to launch or **X** for guided practice in **Flight Academy**.
+Choose **Launch sortie** to start Split Gate. You’re Kit. Your sister Mara needs a path through the blockade for the last ferry out of Lumen. On the flight plan, press **Z** to launch, **R** to rehearse both flights with Mara and a training shield, or **X** for **Flight Academy**.
 
 ### Flight controls
 
