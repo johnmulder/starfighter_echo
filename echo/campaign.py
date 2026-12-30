@@ -112,7 +112,7 @@ MISSIONS = (
         "The Graveyard",
         "graveyard",
         "Vault",
-        "Two wrecks carry your serial number. Break into the vault and find your flight recorder.",
+        "The wrecks carry your serial number. Break into the vault and recover your flight recorder.",
         (
             (
                 "Save two recordings",
@@ -175,7 +175,7 @@ MISSIONS = (
         "Last Light",
         "lastlight",
         "Beacon",
-        "The recorder led you to the Beacon. Destroy it before it turns your fire against you.",
+        "The recorder led you to the Beacon. It can copy your shots. Destroy it.",
         (
             (
                 "Record one wing",
