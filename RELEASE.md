@@ -63,6 +63,10 @@ credentials. CI produces ad hoc signed, unnotarized Mac bundles, unsigned
 Windows executables and Linux tar archives. A checksum detects a changed
 download when compared to a trusted copy.
 
+Each archive includes a platform-specific `START HERE.txt` beside the
+launcher. The packager verifies it against the exact version and signing
+mode after extraction. The Mac guide sits outside the app bundle.
+
 For a publisher build, start from a clean checkout with an empty output
 folder. Avoid confusing a previous archive with the result of a failed
 command. Keep credentials out of the checkout and logs.
@@ -85,7 +89,8 @@ command. Keep credentials out of the checkout and logs.
   distributed SHA-256 list. The `--sign` option is unsupported.
 
 Run `uv run --no-sync python package_game.py --sign` only when ready to
-contact the signing services. Treat any nonzero exit as a failed build.
+contact the signing services. It writes publisher builds to `dist/signed/`.
+Routine builds remain in `dist/`. Treat any nonzero exit as a failed build.
 The automated tests simulate the services. Real publisher builds still
 need credentials and first-launch checks on separate laptops.
 

@@ -25,7 +25,7 @@ def test_native_archive_round_trip(tmp_path: Path) -> None:
     launcher = folder / "Game"
     launcher.write_bytes(b"launcher")
     launcher.chmod(0o755)
-    if sys.platform == "linux":
+    if sys.platform != "win32":
         (folder / "link").symlink_to(launcher.name)
     target = tmp_path / "Fresh copy – 朝"
     archive = archive_and_extract(folder, tmp_path, target)
@@ -33,12 +33,55 @@ def test_native_archive_round_trip(tmp_path: Path) -> None:
     assert archive.is_file()
     assert VERSION in archive.name
     verify_assets(folder, extracted)
-    if sys.platform == "linux":
-        assert archive.name.endswith(".tar.gz")
+    guide = (target if sys.platform == "darwin" else extracted) / package_game.GUIDE
+    assert guide.read_text(encoding="utf-8") == package_game.launch_guide(False)
+    if sys.platform == "darwin":
+        assert not (extracted / package_game.GUIDE).exists()
+    if sys.platform != "win32":
         assert (extracted / "link").readlink() == Path(launcher.name)
         assert (extracted / launcher.name).stat().st_mode & 0o100
+    if sys.platform == "linux":
+        assert archive.name.endswith(".tar.gz")
     else:
         assert archive.suffix == ".zip"
+
+
+@pytest.mark.parametrize(
+    "platform, launcher, signature, publisher",
+    [
+        ("darwin", "Starfighter Echo.app", "ad hoc", "Developer ID signed and notarized"),
+        ("win32", "Starfighter Echo.exe", "unsigned", "publisher signed and timestamped"),
+        ("linux", './"Starfighter Echo"', "unsigned", ""),
+    ],
+)
+def test_guide_matches_platform_and_signing(
+    platform: str, launcher: str, signature: str, publisher: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    guide = package_game.launch_guide(False)
+    assert VERSION in guide and launcher in guide and signature in guide
+    assert "hosted playtest" in guide and "back up" in guide
+    if publisher:
+        signed = package_game.launch_guide(True)
+        assert publisher in signed and signature not in signed and publisher not in guide
+
+
+@pytest.mark.parametrize("replacement", [None, b"wrong build"])
+def test_archive_rejects_missing_or_stale_guide(
+    tmp_path: Path, replacement: bytes | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    folder = tmp_path / package_game.GAME
+    folder.mkdir()
+    target = tmp_path / "unpacked"
+    if replacement:
+        (target / folder.name).mkdir(parents=True)
+        (target / folder.name / package_game.GUIDE).write_bytes(replacement)
+    with (
+        patch("package_game.shutil.unpack_archive"),
+        pytest.raises(RuntimeError, match="START HERE"),
+    ):
+        archive_and_extract(folder, tmp_path, target)
 
 
 def test_reject_incomplete_stale_and_changed_assets(tmp_path: Path) -> None:
@@ -64,12 +107,17 @@ def test_signing_is_explicit_and_requires_credentials(monkeypatch: pytest.Monkey
     assert "ECHO_MAC_IDENTITY" not in package_game.build_environment(False)
     with pytest.raises(ValueError, match="Developer ID"):
         package_game.build_environment(True)
+    monkeypatch.setenv("ECHO_MAC_IDENTITY", "Developer ID Application:   ")
+    with pytest.raises(ValueError, match="Developer ID"):
+        package_game.build_environment(True)
     name = "Developer ID Application: Test"
     monkeypatch.setenv("ECHO_MAC_IDENTITY", name)
     with pytest.raises(ValueError, match="ECHO_NOTARY_PROFILE"):
         package_game.build_environment(True)
     monkeypatch.setenv("ECHO_NOTARY_PROFILE", "beta")
-    assert package_game.build_environment(True)["ECHO_MAC_IDENTITY"] == name
+    environment = package_game.build_environment(True)
+    assert environment["ECHO_MAC_IDENTITY"] == name
+    assert environment["PYINSTALLER_STRICT_BUNDLE_CODESIGN_ERROR"] == "1"
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(ValueError, match="requires macOS or Windows"):
         package_game.build_environment(True)
@@ -108,9 +156,19 @@ def test_windows_signature_and_timestamp_are_required(
     with pytest.raises(ValueError, match="thumbprint"):
         package_game.build_environment(True)
     monkeypatch.setenv("ECHO_WINDOWS_CERT", "f" * 40)
-    monkeypatch.setenv("ECHO_TIMESTAMP_URL", "http://example.org")
-    with pytest.raises(ValueError, match="HTTPS"):
-        package_game.build_environment(True)
+    for url in (
+        "http://example.org",
+        "https://user@example.org",
+        "https://example.org:",
+        "https://example.org:0",
+        "https://example.org:65536",
+        "https://example.org:no-port",
+    ):
+        monkeypatch.setenv("ECHO_TIMESTAMP_URL", url)
+        with pytest.raises(ValueError, match="HTTPS"):
+            package_game.build_environment(True)
+    monkeypatch.setenv("ECHO_TIMESTAMP_URL", "https://example.org:8443")
+    package_game.build_environment(True)
     monkeypatch.setenv("ECHO_TIMESTAMP_URL", "https://example.org")
     package_game.build_environment(True)
     with patch("package_game.subprocess.run") as run:
@@ -128,10 +186,12 @@ def test_failed_signing_blocks_archive(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(sys, "argv", ["package_game.py", "--sign"])
     with (
         patch("package_game.build_environment", return_value={}),
-        patch("package_game.subprocess.run"),
+        patch("package_game.subprocess.run") as build,
         patch("package_game.sign_game", side_effect=CalledProcessError(1, "sign")),
         patch("package_game.archive_and_extract") as archive,
         pytest.raises(CalledProcessError),
     ):
         package_game.main()
     archive.assert_not_called()
+    command = build.call_args.args[0]
+    assert command[command.index("--distpath") + 1] == tmp_path / "signed"
