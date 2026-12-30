@@ -876,7 +876,10 @@ class Interface:
             "convoy": "KESTREL LOST",
         }
         title = TIMEOUTS[g.mission] if g.outcome == "timeout" else reason[g.outcome]
-        c.heading(f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s", title, 86, 96)
+        header = f"FLIGHT {a.flight_no:02}    /    {stamp(g.tick)} s"
+        if a.campaign_flight and a.settings.assisted and a.rewinds_left != 0:
+            header += f"   /   NEXT FLIGHT {a.next_speed}%"
+        c.heading(header, title, 86, 96)
         if a.options()[a.selection] == "End practice":
             lines = ("Return to the practice simulator.", "Your campaign progress stays unchanged.")
         elif a.options()[a.selection] == "End sortie":
@@ -890,8 +893,6 @@ class Interface:
             c.text(line, 88, 222 + 32 * i, 21, WHITE if not i else TEAL, max_w=550)
         if tip := a.advice:
             c.text(tip, 88, 292, 17, GOLD, max_w=560)
-        if a.campaign_flight and a.settings.assisted and a.rewinds_left != 0:
-            c.mono(f"NEXT FLIGHT   /   ASSISTED   {a.next_speed}%", 88, 613, TEAL, 14)
         full = len(g.echoes) == 3
         c.mono(
             "LAST REWIND   /   FINAL FLIGHT NEXT"

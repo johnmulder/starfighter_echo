@@ -14,7 +14,7 @@ from echo.controls import Settings, focus_aim
 from echo.convoy import LANES, Convoy
 from echo.replay import Replay
 from echo.reports import load_report
-from echo.sim import CORE, HZ, RELAYS, Game, Input, Pose
+from echo.sim import CORE, HZ, RELAYS, Game, Input, Pose, Track
 from echo.study import outcome
 from tests.test_academy import choose
 from tests.test_app import key, tap
@@ -103,11 +103,22 @@ def test_adaptive_pace_only_counts_actual_losses_and_resets(tmp_path: Path) -> N
         choose(app, "Discard & fly")
         app.advance(60)
         assert app.game.outcome == "hit"
-        assert app.next_speed == speed and f"ASSISTED   {speed}%" in screen(app)
+        assert app.next_speed == speed and f"NEXT FLIGHT {speed}%" in screen(app)
     choose(app, "End sortie")
     choose(app, "End sortie")
     app.launch()
     assert app.sortie_losses == 0 and app.flight_speed == 100
+
+
+def test_full_squadron_leaves_room_for_the_last_transmission(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    change(app, "Adaptive pace")
+    app.settings.reduced = True
+    app.launch((Track(), Track(), Track()))
+    app.advance(60)
+    retry = screen(app)
+    assert "SLOTS FULL" in retry and app.radio.loss[1] in retry
+    assert any("FLIGHT 01" in line and "NEXT FLIGHT 100%" in line for line in retry.splitlines())
 
 
 def test_assists_never_change_challenge_or_lesson_clock(tmp_path: Path) -> None:
