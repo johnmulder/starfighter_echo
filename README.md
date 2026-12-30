@@ -12,6 +12,8 @@ Open the latest successful [CI run on main](https://github.com/johnmulder/starfi
 | Windows | Choose **Extract All** on the ZIP. Open **Starfighter Echo.exe** inside the extracted folder. Keep `_internal` beside it. The executable is unsigned. |
 | Linux | Extract the `.tar.gz` with `tar -xzf` followed by the archive name. In the extracted folder run `./"Starfighter Echo"`. Keep `_internal` beside it. |
 
+Read **START HERE.txt** beside the extracted app or launcher for the build version, signature status and save location. If the operating system blocks launch, leave its protections in place. Back up your [pilot folder](#saved-data) with the game closed before upgrading.
+
 If you cloned the repository, you can [run from source](#development).
 
 Use the arrows to navigate, **Z** to select and **Esc** to go back. This guide uses the default keys. Remapped controls appear on screen.
@@ -265,7 +267,9 @@ If you have Make, these shortcuts use the same environment.
 [GitHub Actions](.github/workflows/ci.yml) checks both Mac architectures, Windows and
 Ubuntu on pull requests and pushes to `main`. Each job runs the source
 game and a fresh extraction with a temporary pilot, simulated display
-and audio. It checks every bundled asset, runs the suite with branch
+and audio. A keyboard check records a wing, voluntarily rewinds, saves
+the echo, wins Split Gate and reloads the campaign and replay. CI also
+checks the launch guide and every bundled asset, runs the suite with branch
 coverage and uploads the verified archive. See the [desktop plan and
 manual checks](PLATFORMS.md) and the [beta release and signing plan](RELEASE.md).
 

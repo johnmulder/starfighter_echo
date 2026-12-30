@@ -33,7 +33,9 @@ the locked dependencies. Players need no Python installation.
    assets with the source and run the extracted game outside the
    checkout. Verify the Mac signature. Use an isolated profile, SDL
    display and audio drivers, and a timeout. A missing asset, broken
-   launcher or failed verification must fail the build.
+   launcher, incorrect launch guide or failed verification must fail the
+   build. Check the two-flight rescue and save reload from a temporary
+   profile. A window closed before the checks finish fails the run.
 4. **Continuous integration.** On pushes to main and pull requests, run
    independent macOS, Ubuntu and Windows jobs. Check locked installation,
    Ruff, strict mypy, source launch, the full test suite with branch
