@@ -84,16 +84,44 @@ The rescue means recognizing the danger to the ferry. Names and numbers
 are optional. The maneuver requires voluntary rewind, an echo repeating
 shots and both relays lit together. Mark missing answers as unknown.
 
-## Review privately
+## Score the observation sheet
+
+Copy the [current CSV](playtest-sheet.csv) to a private folder. For an
+older sheet, transfer values by matching column names and confirm the new
+fields from the host's notes. Keep the original row order. Use a separate
+sheet for each distributed archive set. Leave unused cells empty.
+
+| Fields | Entry |
+| --- | --- |
+| `session_code`, `group`, `build` | Unique anonymous code, `preview` or `pilot`, and exact version such as `1.0.0-beta.2`. Never use the same person twice. |
+| `first_time`, `notes_consent`, `coached` | Use `yes` or `no`. Only yes, yes, no qualifies. Leave `help_given_at` blank unless a host helped. In-game hints are allowed. |
+| Preview | Code `explains_rescue`, `identifies_pilot` and `useful_first_action`. Keep the actual answer in `preview_response`. |
+| Pilot | Enter matching `handout_version`, `system` (`macOS`, `Windows` or `Linux`) and `install_result` (`ok`, `blocked` if unable to play, or `fallback` if blocked but played on a spare). |
+| Timing and stops | Use whole seconds from app open to title and from guest title to first campaign launch. Use `stopped_early` for a pilot choosing to stop before the observation window ends. |
+| Debrief | Use `yes`, `no` or blank for each `explains_*` field. Leave `explains_maneuver` blank for automatic scoring. Keep the prompted answer in `prompted_armor_response` only. |
+| Optional JSON | Only with `local_report_consent` and `private_share_consent` both `yes`, enter a path relative to the sheet, such as `001/playtest-0001.json`, in `report_file`. |
+
+With the [development environment](README.md#development) installed, run
+
+```sh
+uv run --no-sync python -m echo.observations /path/to/private/playtest-sheet.csv
+```
+
+Review excluded and missing sessions first. The tool checks for duplicate
+codes, reused files, conflicting scores and mismatched versions or systems.
+It cannot recognize a renamed copy on a different disk or a returning
+player with a new code. It prints aggregate counts without quotes, paths
+or session codes. Review the first five eligible interviews in sheet order.
+An unknown answer that could change the result keeps it inconclusive.
+
+## Review guest reports alone
 
 Keep one original `playtest-*.json` per consenting first-time pilot in a
 separate numbered subfolder. Files from different machines often have the
 same name. Never upload them to an issue, commit, artifact or release.
 Keep observations separate. Agree with pilots when the files will be deleted.
 
-With the [development environment](README.md#development) installed, run
-the following command on the folder of eligible reports. It also accepts
-individual JSON files.
+Run this command on the folder of eligible reports or individual files.
 
 ```sh
 uv run --no-sync python -m echo.study /path/to/consented-sessions
@@ -104,7 +132,7 @@ uv run --no-sync python -m echo.study /path/to/consented-sessions
   It counts repeated paths once. An unreadable input or no valid reports
   produces a nonzero exit code.
 - The target is **at least 80% linking within three launches** among at
-  least five evaluable pilots on the same build. A link counts even if
+  least five evaluable pilots on the same build and OS family. A link counts even if
   the pilot dies later. Practice never consumes a campaign launch.
   A slower speed, aim assist or adaptive pace before the result puts a
   session in the assisted group. High contrast alone keeps it eligible.
