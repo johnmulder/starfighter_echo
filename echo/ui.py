@@ -670,7 +670,7 @@ class Interface:
         ):
             return "Wing guns! Move between the dashed lines."
         if (practice := self.a.tactics) and practice.moment:
-            return danger_hint(g) or (practice.moment.cue if practice.guidance else "")
+            return danger_hint(g) or (practice.moment.hint(g) if practice.guidance else "")
         return plan_hint(
             g,
             last=self.a.tactics is None and self.a.rewinds_left == 0,

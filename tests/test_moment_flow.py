@@ -9,6 +9,7 @@ import pytest
 from echo.app import App
 from echo.campaign import Progress, budget
 from echo.controls import Settings
+from echo.convoy import CONVOY, Convoy
 from echo.sim import CORE, CROSS_START, HZ
 from tests.test_academy import choose, rewind
 from tests.test_app import key, tap
@@ -47,6 +48,7 @@ def test_guest_repeats_the_hit_then_dodges_and_keeps_the_real_retry(tmp_path: Pa
     tap(a, pg.K_z)
     a.advance(20)
     assert a.page == "take_result" and not t.passed
+    assert "TRY AGAIN" in screen(a)
     assert t.branch.tick == source.tick and t.branch.outcome == "hit"
     choose(a, "Retry moment")
     key(a, pg.K_LEFT)
@@ -105,6 +107,7 @@ def test_assisted_clock_remaps_and_focus_loss_stay_local(tmp_path: Path) -> None
     paused = t.branch.tick
     a.advance(20)
     assert a.page == "take_pause" and t.branch.tick == paused and not a.controls.held
+    assert "PRACTICE PAUSED" in screen(a)
     tap(a, pg.K_DOWN)
     tap(a, pg.K_DOWN)
     tap(a, pg.K_LEFT)
@@ -113,9 +116,11 @@ def test_assisted_clock_remaps_and_focus_loss_stay_local(tmp_path: Path) -> None
     tap(a, pg.K_d)
     assert t.percent == 15
     tap(a, pg.K_DOWN)
-    tap(a, pg.K_z)
+    key(a, pg.K_d)
     assert t.guidance
     tap(a, pg.K_ESCAPE)
+    assert not a.controls.held
+    key(a, pg.K_d, False)
     assert a.page == "takeover" and t.branch.tick == paused
     key(a, pg.K_BACKSPACE)
     assert t.branch.tick == start
@@ -132,6 +137,31 @@ def test_assisted_clock_remaps_and_focus_loss_stay_local(tmp_path: Path) -> None
     choose(a, "Return to retry")
     assert a.page == "lost" and a.settings == settings and a.flight_speed == 60
     assert Settings.load(a.settings_path) == settings
+
+
+def test_kestrel_hud_keeps_the_actual_hull_and_lane_goal(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.settings.story = False
+    a.settings.auto_fire = True
+    a.select_mission(CONVOY)
+    a.launch()
+    key(a, pg.K_x)
+    a.advance(60)
+    key(a, pg.K_x, False)
+    assert a.page == "lost" and a.game.outcome == "convoy"
+    tap(a, pg.K_RIGHT)
+    t = a.tactics
+    assert t and t.moment and isinstance(t.branch, Convoy)
+    tap(a, pg.K_z)
+    hud = screen(a)
+    assert t.moment.goal in hud and t.moment.cue in hud and "TAKEOVER" not in hud
+    key(a, pg.K_LEFT)
+    a.advance(2)
+    key(a, pg.K_LEFT, False)
+    a.advance(10)
+    assert t.passed and t.branch.hull == t.branch.max_hull
+    tap(a, pg.K_ESCAPE)
+    assert isinstance(a.game, Convoy) and not a.game.hull and not a.progress.rescue
 
 
 def test_correct_crossing_in_practice_then_win_with_original_left_echo(tmp_path: Path) -> None:
@@ -183,6 +213,7 @@ def test_practice_cannot_replace_an_echo_or_replenish_fracture_rewinds(tmp_path:
     tap(a, pg.K_DOWN)
     tap(a, pg.K_DOWN)
     assert a.options()[a.selection] == "Replace echo 2"
+    assert "Practice this moment" in screen(a)
     source = a.game
     planned = a.next_echoes()
     tap(a, pg.K_RIGHT)

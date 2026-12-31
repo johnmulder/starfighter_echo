@@ -6,7 +6,7 @@ from typing import Literal
 from .analysis import _cause
 from .campaign import coverage, other_lane
 from .convoy import LIFETIME, SIDES, Convoy
-from .sim import CROSS_START, HZ, LIMIT, OPEN, SYNC, Game, paired_window
+from .sim import CROSS_START, CROSS_X, HZ, LIMIT, OPEN, SYNC, Game, paired_window
 
 Goal = Literal["dodge", "cross", "link", "wing", "pair", "core", "intercept"]
 
@@ -25,6 +25,24 @@ class Moment:
     lane: int = -1
     core_hp: int = 0
 
+    def hint(self, g: Game) -> str:
+        """Update timing cues as the pilot changes the original approach."""
+        if g.mission == 1 and self.task in ("cross", "link"):
+            if g.crossed:
+                return "Across on time. Focus fire under the right switch."
+            if g.pilot.x >= CROSS_X:
+                return "Fly left of the dashed line so you can cross to the right."
+            if g.tick >= CROSS_START:
+                return "Long light! Release Focus and fly right now."
+        if self.task == "link":
+            if g.sync:
+                return "Keep firing until the armor opens."
+            if g.mission == 2 and not g.turret_hp:
+                return "Turret down. Keep firing between your echoes."
+        if self.task == "core" and not g.turret_hp:
+            return f"Core at {g.core_hp} HP. Stay on target and hold Focus."
+        return self.cue
+
     def evaluate(self, g: Game) -> bool | None:
         """Return a result only when the goal is met or play must stop."""
         if g.outcome not in ("flying", "won", "timeout"):
@@ -42,6 +60,8 @@ class Moment:
         elif self.task == "link":
             if g.opened:
                 return True
+            if g.mission == 1 and not g.crossed and g.tick + 1 >= g.cross_end:
+                return False
         elif self.task == "wing":
             if coverage((g.track,), wing="left"):
                 return True
@@ -125,7 +145,7 @@ def _relay(g: Game) -> Moment | None:
     if g.tick + 1 < stop:
         return None
     # A gap between salvos is not a missed final opportunity.
-    remaining = g.tick + 1 - g.sync
+    remaining = g.tick + 1 if g.opened else g.tick + 1 - g.sync
     if g.mission == 2 and task == "link":
         if paired_window(g.echoes, remaining):
             return None

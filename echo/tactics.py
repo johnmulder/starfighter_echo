@@ -170,6 +170,7 @@ class Tactics:
                     if (passed := self.moment.evaluate(g)) is not None:
                         self.passed = passed
                         a.audio.stop()
+                        a.audio.cue("unlock" if passed else "fade", 640, 0.65)
                         a.goto("take_result")
                         break
                 elif g.outcome != "flying":
@@ -341,10 +342,7 @@ class Tactics:
                 elif action != "fire":
                     return
                 elif choice == "Resume":
-                    if self.moment:
-                        a.controls.held.clear()
-                    a.audio.pause(False)
-                    a.goto("takeover")
+                    self.resume()
                 elif choice in ("Return to replay", "Return to retry"):
                     self.leave_practice()
                 elif choice == "Compare clears":
@@ -372,8 +370,7 @@ class Tactics:
                     self.takeover()
             elif action == "pause":
                 if page == "take_pause":
-                    a.audio.pause(False)
-                    a.goto("takeover")
+                    self.resume()
                 else:
                     self.leave_practice()
             return
@@ -407,6 +404,13 @@ class Tactics:
                     else tuple(range(-1, len(self.pb.game.echoes) + 1))
                 )
                 a.solo = slots[(slots.index(a.solo) + delta) % len(slots)]
+
+    def resume(self) -> None:
+        if self.moment:
+            # Menu navigation (including a speed change) is not steering input.
+            self.app.controls.held.clear()
+        self.app.audio.pause(False)
+        self.app.goto("takeover")
 
     def pointer(self, x: float, y: float, click: bool, drag: bool) -> bool:
         """Seek on the common bar or snap to a nearby marker in a timeline row."""
