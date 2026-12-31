@@ -53,6 +53,12 @@ the allowance and keeps completed missions and best flights.
   he learned the signal. Let the call finish, then retry in the same
   Fracture sortie to trigger *Nine* and reveal both full logs. An
   interrupted question can play again.
+- **The crossing.** [*From both sides*](BLACKOUT.md) follows your Blackout
+  win. The two short flashes start at 12.5 and 13.25 seconds. The long
+  flash starts at 14 seconds and lasts for your difficulty’s crossing
+  window. Crossing enables the right switch. Both switches must stay lit
+  together for half a second before Mara can answer. The film cuts ahead
+  to the final two seconds of a long wait, then to safety after contact.
 - **The decision.** Each Last Light clear offers both endings, even with
   automatic scenes off. Press **X** to hear Mara’s answer before you
   decide. Finishing or skipping the conversation restores your previous
@@ -61,7 +67,8 @@ the allowance and keeps completed missions and best flights.
 - **The gallery.** Each ending keeps its latest winning formation, the
   cumulative counts of manual rewinds and lives lost, and whether Kit
   answered Mara. Fatal hits, beams and Hunter strikes count as losses.
-  Timeouts do not. *Stolen coordinates* also keeps its own winning flight.
+  Timeouts do not. *From both sides*, *Stolen coordinates* and *Twelve
+  aboard* also keep their own winning flights.
   If a recording is missing, the gallery looks for a best clear of the
   same mission.
 - **The dialogue.** Four or more losses change Kit's Last Light briefing

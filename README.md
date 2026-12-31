@@ -119,6 +119,8 @@ After the link, move your cockpit between the dashed orange lanes. The wing guns
 
 Kit and Mara react to events during campaign flights and retries. **Afterimage** plays when you first save a Split Gate echo in a session. **Porch light** uses your winning formation after a clear. In the gallery, it uses your best flight or a bundled recording. In Fracture, let Mara finish her question and retry within the sortie to unlock **Nine** and the rest of both logs.
 
+Clear **Blackout** to unlock [**From both sides**](BLACKOUT.md). Watch your crossing from Kit’s cockpit and Marigold’s bridge, then see what the passengers did while the radio was out. **Story scenes** keeps your latest campaign win, even with assists or automatic scenes off. If the recording is missing, the gallery looks for a compatible best clear. **Sample flight** marks a demonstration when neither is available.
+
 After Last Light, press **X** to ask Mara what she wants before choosing the drive’s fate. The conversation is optional and works with automatic scenes off. Either ending unlocks **What Mara wants** in **Story scenes**. Clear Last Light again to see the other ending. The gallery keeps the winning formation and history for each choice. See the [campaign notes](CAMPAIGN.md) and [Mara’s character plan](MARA.md).
 
 Scenes advance automatically. **Z** or **Right** advances a line, **Left** repeats the previous line and **Esc** skips the scene. Switching windows pauses it.
@@ -279,4 +281,4 @@ manual checks](PLATFORMS.md) and the [beta release and signing plan](RELEASE.md)
 
 The [original concept](IDEA.md) explains the time loop. [Art notes](ART.md) cover model rendering and image prompts. The [fonts folder](echo/assets/fonts/) includes licenses for Barlow, Tomorrow and IBM Plex Mono.
 
-Sound generated the voices, music and effects. Each line in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. The Captain’s Chair uses the pilot’s part. Mara’s campaign cutaways and **What Mara wants** play without music.
+Sound generated the voices, music and effects. Each line in the [script](echo/dialogue.py) has a matching mono FLAC in `echo/assets/voices/`. The [audio mixer](echo/sound.py) plays 13 chapter scores and four synchronized 60-second flight parts. Each echo’s part fades with its ship. The Captain’s Chair uses the pilot’s part. Mara’s campaign cutaways, **From both sides** and **What Mara wants** play without music.

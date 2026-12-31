@@ -45,3 +45,21 @@ difficulty, scoring and the timing of the playable crossing alone.
 
 Use Beta 6 to distinguish this build from the Beta 5 practice build.
 Preserve earlier study materials. Human playtesting stays deferred.
+
+## Replay and verification
+
+The nine lines run for 30.6–32.1 seconds. The cabin intercom stays local
+to Marigold. Kit's count is cockpit audio. Mara's first transmission and
+the soda bet in gameplay keep their original order. The final conversation
+takes place after the jammer is destroyed.
+
+The gallery reads `memory-both.gz` in the active profile, then tries
+campaign bests, including assisted clears. It verifies the replay, the
+mission and the crossing before showing **Flight recorder**. **Sample
+flight** uses an instructor echo and a simulated clear. Neither playback
+path writes scores or updates a pilot's records.
+
+Run `make build` for the complete gate. The focused checks cover
+[timing](tests/test_blackout.py), [campaign saves](tests/test_both_memory.py),
+[the finished film](tests/test_both_sides.py), [the cabin](tests/test_cabin.py)
+and [the matching exterior](tests/test_window_lights.py).
