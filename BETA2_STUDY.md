@@ -18,7 +18,7 @@ runs out of the human sample.
 Use the [archived host protocol](https://github.com/johnmulder/starfighter_echo/blob/8ba3d7636d49fc84f732ebf152875ca37582f9a2/PLAYTEST.md)
 with the matching build and handout. The comparison candidate is
 **1.0.0-beta.3** from [8ba3d76](https://github.com/johnmulder/starfighter_echo/tree/8ba3d7636d49fc84f732ebf152875ca37582f9a2).
-Keep Beta 4 and its handout out of both groups.
+Keep later builds and their handouts out of both groups.
 Skip the Guided flight questions on Beta 2. Its handout tells pilots to
 launch, so the first menu choice measures whether they can follow it.
 Never treat it as evidence of independent discovery.
