@@ -21,7 +21,7 @@ voluntary recording is part of the plan. Never call it a death.
 | Blackout with a left echo and an expired crossing | Before the long light | Cross the line to the right during the real pulse. |
 | A saved wing can hold but the link opportunity passed | Before the useful window | Open the armor. Teach the opposite wing or the live center when two Graveyard echoes overlap. |
 | Missing or mistimed recording | Before the relay opens or before the early rewind | Record a usable wing. In The Graveyard, match the other recording for half a second. |
-| Time expired after a link | Before an opportunity to attack the center | Put pilot shots into the exposed target while surviving. |
+| Time expired after a link | Final attack or an earlier opening if the link came too late | Beat the original core damage or open the armor sooner. |
 | Kestrel lost | Before the first missed raid | Intercept that lane before impact. Other ships and the hull still take real damage. |
 
 Prefer a confirmed missed objective when a much later hit would send the
