@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 
+from . import blackout
 from .dialogue import SCRIPT
 from .sim import OPEN, SYNC, Game, Track, sustained_relay
 from .sound import Audio
@@ -11,6 +12,7 @@ CHAPTERS = {
     "echo": "Afterimage",
     "home": "Porch light",
     "blackout": "Blackout",
+    "both": "From both sides",
     "graveyard": "The Graveyard",
     "recorder": "Stolen coordinates",
     "fracture": "Fracture",
@@ -32,6 +34,7 @@ TIMES = {
     "echo": (0.0, 4.36, 8.48, 13.14, 17.12, 21.04, 24.0),
     "home": (0.0, 5.18, 9.9, 15.0, 20.68, 25.0, 27.36, 31.6),
     "blackout": (0.0, 3.94, 7.79, 11.78, 16.0, 19.92, 24.0),
+    "both": blackout.times(),
     "graveyard": (0.0, 3.76, 7.58, 11.72, 16.0),
     "recorder": (0.0, 4.0, 7.6, 12.0, 15.52, 19.1),
     "fracture": (0.0, 2.34, 6.48, 11.64, 16.0),
@@ -69,6 +72,17 @@ LINES = {
         "kit_switch",
         "mara_watch_cabin",
         "sol_watch_lamp",
+    ),
+    "both": (
+        "sol_both_ask",
+        "mara_both_who",
+        "sol_both_cabin",
+        "mara_both_kit",
+        "kit_count",
+        "mara_back",
+        "kit_both_lights",
+        "mara_both_one",
+        "kit_both_see",
     ),
     "graveyard": ("kit_wrecks", "mara_tail", "kit_box", "mara_both"),
     "recorder": (
@@ -114,6 +128,7 @@ SIGNALS = {
     "intro": ((2.08, 0.24), (2.51, 0.24), (3.02, 1.16)),
     "home": ((16.2, 0.24), (16.82, 0.24), (17.48, 1.16)),
     "blackout": ((10.5, 0.25), (11.25, 0.25), (12.0, 1.5)),
+    "both": blackout.SIGNAL,
     "burn": ((12.15, 0.24), (12.77, 0.24), (13.43, 1.16)),
 }
 ANSWER = sum(SIGNALS["home"][-1])
@@ -136,6 +151,7 @@ CUES = {
     ),
     "home": ((0.12, "destroy", 640, 0.7),),
     "blackout": ((5.7, "fade", 460, 0.75), (14.6, "relay", 820, 0.7)),
+    "both": ((2.45, "lock", 288, 0.58), (4.4, "fade", 610, 0.62), (6.68, "ui", 685, 0.34)),
     "graveyard": ((5.3, "ui", 720, 0.55), (14.6, "unlock", 640, 0.46)),
     "recorder": ((3.48, "fade", 570, 0.6), (6.5, "lock", 804, 0.58)),
     "fracture": ((10.0, "lock", 425, 0.8), (11.5, "sweep", 410, 0.45)),
@@ -158,6 +174,7 @@ class Story:
         self.tracks: tuple[Track, ...] = ()
         self.deaths = self.rewinds = 0
         self.side: str | None = None
+        self.crossing: blackout.Crossing | None = None
 
     @property
     def scene_time(self) -> float:
@@ -170,6 +187,14 @@ class Story:
 
     @property
     def spoken(self) -> tuple[str, str] | None:
+        if self.crossing and (
+            9.35 <= self.elapsed < self.times[4]
+            or 15.18 <= self.elapsed < self.times[5]
+            or self.times[5] + 2.68 <= self.elapsed < self.times[6]
+            or self.times[7] + 2.12 <= self.elapsed < self.times[8]
+            or self.elapsed >= self.times[8] + 2.28
+        ):
+            return None
         # Leave room for the blast and the full answering signal.
         if self.clip == "home" and (self.elapsed < 0.5 or self.times[3] <= self.elapsed < ANSWER):
             return None
@@ -203,6 +228,14 @@ class Story:
         self.deaths = losses or 0
         self.rewinds = rewinds
         self.side = None
+        self.crossing = None
+        if clip == "both":
+            if flight is not None and blackout.usable(flight):
+                self.crossing = blackout.Crossing.from_game(flight)
+            else:
+                self.tracks = ()
+                self.crossing = blackout.demonstration()
+            self.times = blackout.times(self.crossing.opened)
         if clip == "convoy" and shared:
             self.lines = ("mara_cv_recall", "kit_cv_both", *self.lines[2:])
         if clip == "docking":
@@ -258,7 +291,11 @@ class Story:
 
     def _play(self, audio: Audio) -> None:
         audio.stop()
-        if self.scene_time >= 0 and self.beat < BRIDGE_START.get(self.clip, len(self.lines)):
+        if (
+            not self.crossing
+            and self.scene_time >= 0
+            and self.beat < BRIDGE_START.get(self.clip, len(self.lines))
+        ):
             audio.score(self.clip, self.scene_time)
         audio.say(self.spoken)
 
@@ -273,6 +310,8 @@ class Story:
         if previous < 0 <= now:
             audio.score(self.clip, now)
         audio.say(self.spoken)
+        if self.crossing and previous < self.times[5] <= now:
+            audio.cue("unlock", 640, 0.32)
         for at, name, x, gain in CUES[self.clip]:
             if previous < at <= now:
                 audio.cue(name, x, gain)
