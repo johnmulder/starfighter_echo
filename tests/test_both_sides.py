@@ -7,6 +7,7 @@ import pygame as pg
 import pytest
 
 from echo import both_sides
+from echo.acting import BLINK, WORRIED
 from echo.app import App
 from echo.blackout import AFTER_LINK, REVEAL
 from echo.cinema import hologram
@@ -43,6 +44,12 @@ def test_screen_crosses_with_kit_then_restores_the_radio(tmp_path: Path) -> None
     app.settings.flashes = 0
     assert pg.image.tobytes(frame(14.25), "RGB") != on
     assert frame(14.25).get_at(stripe)[:3] == GOLD
+    # Mara releases the lamp and blinks in the silence, before the radio opens.
+    with patch.object(both_sides, "_mara", wraps=both_sides._mara) as captain:
+        for offset, pose in ((0.1, BLINK), (0.25, WORRIED)):
+            frame(film.cross_end / HZ + offset)
+            assert captain.call_args.args[-2:] == (None, pose)
+            assert app.story.spoken is None
     # The link grows outward, reaching the end of the ruler at the radio cut.
     contact = app.story.times[5]
     end = px(1230, 452)

@@ -79,8 +79,12 @@ def test_late_contact_preserves_signal_and_last_two_seconds_of_silence() -> None
     ]
     story.step(-1, audio)
     assert story.spoken == SCRIPT["kit_count"]
+    audio.cue.assert_called_with("ui", 720, 0.65)
     story.step(1, audio)
     assert story.elapsed == contact
+    audio.cue.assert_called_with("unlock", 640, 0.32)
+    story.update(blackout.AFTER_LINK + 0.1, audio)
+    audio.cue.assert_called_with("cabin", 640, 0.35)
     audio.score.assert_not_called()
     story.start("blackout", audio)
     assert story.crossing is None
