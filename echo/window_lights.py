@@ -30,7 +30,7 @@ _LIGHTS = (
 
 
 @lru_cache(maxsize=1)
-def _unpowered() -> pg.Surface:
+def unpowered() -> pg.Surface:
     """Mask the four curved strips of lit glass while retaining their mullions."""
     ship = art("ferry").copy()
     bands = pg.Surface(ship.get_size(), pg.SRCALPHA)
@@ -88,7 +88,7 @@ def draw(camera: Cinema, t: float) -> None:
             (26, 87, 140),
         )
     # At the start of the shot, only a third of the hull fits between the bars.
-    ship = _unpowered()
+    ship = unpowered()
     crop = pg.Rect(
         640 - x / scale - 2, 320 + (64 - y) / scale - 2, 1280 / scale + 5, 458 / scale + 5
     )

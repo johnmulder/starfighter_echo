@@ -16,7 +16,7 @@ STEEL = (34, 52, 70)
 RIM = (103, 132, 153)
 
 
-def _headset(c: Canvas, x: float, y: float, size: int, lift: float) -> None:
+def headset(c: Canvas, x: float, y: float, size: int, lift: float) -> None:
     """Pivot Mara's mic around the earpiece in sync with the mute indicator."""
     r = 0.042 * size
     c.line((x - r, y - 2.4 * r), (x, y), DARK, 0.53 * r)
@@ -51,13 +51,13 @@ def _portrait(
     c.glow(404, 212, 321, (57, 34, 13))
     actor(c, "MARA", x, y, size, elapsed, sample=sample, rest=mood, reduced=camera.settings.reduced)
     lift = _mute(u) if clip == "nine" else 0.0
-    _headset(c, x - 0.2 * size, y + 0.414 * size, size, lift)
+    headset(c, x - 0.2 * size, y + 0.414 * size, size, lift)
     t = 4 * u
     c.glow(100 + 94 * sin(t / 2), 410, 233, (11, 29, 41))
     c.glow(501 + 45 * sin(t), 260, 198, (40, 17, 3))
 
 
-def _glass(c: Canvas, u: float) -> None:
+def glass(c: Canvas, u: float) -> None:
     """A recessed windscreen with two inclined struts and an instrument sill."""
     for side in (-1, 1):
         x = 640 + side * (532 + 14 * u)
@@ -187,8 +187,14 @@ def _transfer(c: Canvas, charge: float, grip: float, flashes: bool) -> None:
         c.glow(304, y, 123, tint((49, 29, 7), charge))
 
 
-def _power(
-    camera: Cinema, elapsed: float, duration: float, reply: bool, sample: pg.mixer.Sound | None
+def power(
+    camera: Cinema,
+    elapsed: float,
+    duration: float,
+    reply: bool,
+    sample: pg.mixer.Sound | None,
+    *,
+    intercom: bool = False,
 ) -> None:
     """Mara calls the transfer, Sol throws the switch, then answers her captain."""
     c = camera.c
@@ -198,7 +204,11 @@ def _power(
     charge = 1.0 if reply else ease((u - 0.52) / 0.27)
     grip = 1.0 if reply else 1 - ease((u - 0.32) / 0.2) + ease((u - 0.79) / 0.21)
     light = bool(camera.settings.flashes)
-    if not reply and u >= 0.39:
+    if intercom:
+        # The reverse angle stays with the crew as the cabin calls come in.
+        charge = 0.0 if reply else ease((u - 0.25) / 0.66)
+        grip = 1 - ease((u - 0.72) / 0.28) if reply else 0.0
+    if not intercom and not reply and u >= 0.39:
         # The windows darken while the drive exhaust stays bright.
         x, y, scale = 782 + 29 * u, 357 - 39 * u, 1.22
         camera.ferry(x, y, scale, u * 4)
@@ -212,7 +222,7 @@ def _power(
             c.glow(bx, by, 41, tint(WHITE, charge))
         c.disc(bx, by, 3 + 5 * charge, WHITE if charge else GOLD)
     else:
-        _glass(c, u)
+        glass(c, u)
         x = 683 - 21 * u
         actor(
             c,
@@ -225,7 +235,7 @@ def _power(
             sample=None if reply else sample,
             reduced=still,
         )
-        _headset(c, x - 88, 289, 440, 0)
+        headset(c, x - 88, 289, 440, 0)
         # Sol looks down at her hand before cutting power. Hold her smile after the warning.
         actor(
             c,
@@ -234,7 +244,7 @@ def _power(
             60,
             526,
             elapsed,
-            rest=SMILE if reply else WORRIED,
+            rest=SMILE if reply and not intercom else WORRIED,
             sample=sample if reply else None,
             reduced=still,
         )
@@ -382,7 +392,7 @@ def draw(
     ]
     sky(c, mission, t)
     if clip == "blackout":
-        _power(camera, elapsed, duration, bool(beat), sample)
+        power(camera, elapsed, duration, bool(beat), sample)
     elif clip == "recorder":
         _evidence(c, u, not beat)
         if beat:
@@ -390,7 +400,7 @@ def draw(
             _portrait(camera, clip, u, elapsed, sample)
     elif clip == "nine" and beat:
         camera.dart(333 + 266 * u, 236 + 41 * u, 0.69, 2 + 4 * u, t)
-        _glass(c, u)
+        glass(c, u)
         c.mono("HELM   /   MARIGOLD", 640, 447, GOLD, 16, "center", 4)
     elif clip == "ask" and beat == 1:
         sky(c, 0, t)
@@ -399,7 +409,7 @@ def draw(
         reverse(c, u)
     elif clip == "ask" and beat == 0:
         camera.dart(462 + u * 238, 268 + u * 30, 1.24 - u * 0.28, 1 + 5 * u, t)
-        _glass(c, u)
+        glass(c, u)
     elif clip == "ask" and beat == 3 and (camera.settings.reduced or elapsed < 1.5):
         camera.dart(678 + u * 100, 278, 2.1 - 0.38 * u, 2 - 3 * u, t)
     elif (clip == "home" and beat) or (clip == "ask" and beat == 5):

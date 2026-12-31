@@ -7,6 +7,10 @@ from .sim import BLACKOUT_PULSES, CROSS_START, CROSS_X, HZ, OPEN, SEED, SYNC, Ga
 from .training import CROSSING, prepared
 
 SIGNAL = tuple((start / HZ, length / HZ) for start, length in BLACKOUT_PULSES)
+# Leave space for the hand on the lamp, the open mic and the windows.
+AT_LAMP = 9.35
+AFTER_LINK = 2.68
+REVEAL = 2.12
 
 
 def times(opened: int = OPEN + SYNC - 1) -> tuple[float, ...]:

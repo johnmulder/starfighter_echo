@@ -8,6 +8,7 @@ from random import Random
 import pygame as pg
 
 from . import cockpit, fleet
+from .blackout import Crossing
 from .controls import Settings
 from .convoy import CONVOY
 from .escort_art import backdrop, kestrel
@@ -647,8 +648,14 @@ class Cinema:
         rewinds: int = 0,
         sample: pg.mixer.Sound | None = None,
         times: tuple[float, ...] | None = None,
+        crossing: Crossing | None = None,
     ) -> None:
         times = times or TIMES[clip]
+        if clip == "both":
+            from . import both_sides
+
+            both_sides.draw(self, elapsed, times, crossing, sample)
+            return
         if clip in BRIDGE_START and elapsed >= times[BRIDGE_START[clip]]:
             from . import bridge
 

@@ -8,6 +8,7 @@ import pygame as pg
 from . import arena, chair, challenges, console, dawn, dawn_view, fleet, review, route, school
 from .academy import PAGES
 from .analysis import draw_analysis, flight_evidence
+from .blackout import AT_LAMP
 from .campaign import (
     DEADLINES,
     MISSIONS,
@@ -295,6 +296,7 @@ class Interface:
             rewinds=story.rewinds,
             sample=a.audio.voices.get(story.spoken) if story.spoken else None,
             times=None if story.lead else story.times,
+            crossing=story.crossing,
         )
         if not a.settings.reduced and story.duration - story.elapsed < 0.48:
             c.shade(round(255 * (1 - (story.duration - story.elapsed) / 0.48)))
@@ -302,6 +304,9 @@ class Interface:
         c.box(0, 0, 1280, 64, DARK)
         c.stripes(57, 32, ORANGE, h=12)
         c.mono(f"{index + 1:02}   /   {CHAPTERS[clip].upper()}", 95, 32, WHITE, 15, tracking=2)
+        if story.crossing:
+            source = "SAMPLE FLIGHT" if story.crossing.example else "FLIGHT RECORDER"
+            c.mono(source, 640, 32, DIM, 14, "center", 2)
         skip = self.key("pause")
         self.skip_x = 1103 - max(0, len(skip) - 3) * 9
         c.key(skip, self.skip_x, 32, "Skip scene")
@@ -323,6 +328,17 @@ class Interface:
                     else "YOU  /  ECHO PILOT"
                 )
             c.img(art(speaker.lower()), 132, 621)
+        if story.crossing:
+            if story.beat < 4:
+                role = "MARIGOLD  /  CABIN INTERCOM" if story.beat == 3 else "MARIGOLD  /  BRIDGE"
+            elif story.beat == 4:
+                role = "ECHO 07  /  COCKPIT"
+            if story.spoken is None:
+                message = ""
+                if story.beat == 3:
+                    role = "MARIGOLD  /  BOW LAMP"
+                if story.beat == 4:
+                    c.mono("[ RADIO SILENCE ]", 236, 617, DIM, 15, tracking=2)
         c.box(53, 549, 4, 144, color)
         c.text(speaker, 236, 564, 23, color, "display", tracking=2)
         c.mono(role, 343, 565, DIM, 14, tracking=1)
@@ -331,6 +347,7 @@ class Interface:
             (clip in ("home", "burn", "docking") and story.beat == 3)
             or (clip == "intro" and story.beat == 0)
             or (clip == "blackout" and 2 <= story.beat < 4)
+            or (clip == "both" and AT_LAMP <= story.elapsed < story.times[5])
         ):
             for i, (at, length) in enumerate(SIGNALS[clip]):
                 lit = a.settings.reduced or story.elapsed >= at
@@ -346,17 +363,18 @@ class Interface:
         for i in range(5):
             h = 4 + i * 3
             c.box(1175 + 8 * i, 575 - h, 4, h, color if i < level else LINE)
+        previous = self.key("left")
+        next_key = self.key("fire")
+        x_start = 937 - (max(0, len(previous) - 4) + len(next_key) - 1) * 9
+        step = min(76, (x_start - 256) // len(story.lines))
         for i, (start, end) in enumerate(zip(story.times, story.times[1:])):
-            x = 236 + 76 * i
-            c.box(x, 685, 70, 3, LINE)
+            x = 236 + step * i
+            c.box(x, 685, step - 6, 3, LINE)
             progress = max(0.0, min(1.0, (story.elapsed - start) / (end - start)))
             if a.settings.reduced:
                 progress = float(i <= story.beat)
             if progress:
-                c.box(x, 685, 70 * progress, 3, color)
-        previous = self.key("left")
-        next_key = self.key("fire")
-        x_start = 937 - (max(0, len(previous) - 4) + len(next_key) - 1) * 9
+                c.box(x, 685, (step - 6) * progress, 3, color)
         x_end = c.key(previous, x_start, 685, "Previous")
         self.previous = pg.Rect(px(x_start - 12, 659), px(x_end - x_start, 52))
         c.key(next_key, x_end, 685, "Next" if story.beat + 1 < len(story.lines) else "Continue")
@@ -371,6 +389,7 @@ class Interface:
             "echo": 6.6,
             "home": 22.2,
             "blackout": 21.8,
+            "both": 8.4,
             "recorder": 2.0,
             "fracture": 1.35,
             "lastlight": 2.75,
@@ -395,7 +414,8 @@ class Interface:
             TEAL,
             15,
         )
-        c.mono(f"{TIMES[clip][-1]:.0f} s", 1200, 527, WHITE, 15, "right")
+        duration = "31–32 s" if clip == "both" else f"{TIMES[clip][-1]:.0f} s"
+        c.mono(duration, 1200, 527, WHITE, 15, "right")
         self.footer(True)
 
     def legend(self, x: int, y: int, compact: bool = False) -> None:

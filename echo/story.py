@@ -151,7 +151,13 @@ CUES = {
     ),
     "home": ((0.12, "destroy", 640, 0.7),),
     "blackout": ((5.7, "fade", 460, 0.75), (14.6, "relay", 820, 0.7)),
-    "both": ((2.45, "lock", 288, 0.58), (4.4, "fade", 610, 0.62), (6.68, "ui", 685, 0.34)),
+    # One pass of the cabin ambience falls quiet just before the radio returns.
+    "both": (
+        (0.01, "cabin", 640, 0.55),
+        (4.22, "lock", 288, 0.58),
+        (4.65, "fade", 610, 0.62),
+        (6.68, "ui", 685, 0.34),
+    ),
     "graveyard": ((5.3, "ui", 720, 0.55), (14.6, "unlock", 640, 0.46)),
     "recorder": ((3.48, "fade", 570, 0.6), (6.5, "lock", 804, 0.58)),
     "fracture": ((10.0, "lock", 425, 0.8), (11.5, "sweep", 410, 0.45)),
@@ -188,10 +194,10 @@ class Story:
     @property
     def spoken(self) -> tuple[str, str] | None:
         if self.crossing and (
-            9.35 <= self.elapsed < self.times[4]
+            blackout.AT_LAMP <= self.elapsed < self.times[4]
             or 15.18 <= self.elapsed < self.times[5]
-            or self.times[5] + 2.68 <= self.elapsed < self.times[6]
-            or self.times[7] + 2.12 <= self.elapsed < self.times[8]
+            or self.times[5] + blackout.AFTER_LINK <= self.elapsed < self.times[6]
+            or self.times[7] + blackout.REVEAL <= self.elapsed < self.times[8]
             or self.elapsed >= self.times[8] + 2.28
         ):
             return None
@@ -291,11 +297,10 @@ class Story:
 
     def _play(self, audio: Audio) -> None:
         audio.stop()
-        if (
-            not self.crossing
-            and self.scene_time >= 0
-            and self.beat < BRIDGE_START.get(self.clip, len(self.lines))
-        ):
+        if self.crossing:
+            # A line seek lands exactly on Kit's first flash or Mara's reply.
+            self._effects(self.scene_time - 1e-6, self.scene_time, audio)
+        elif self.scene_time >= 0 and self.beat < BRIDGE_START.get(self.clip, len(self.lines)):
             audio.score(self.clip, self.scene_time)
         audio.say(self.spoken)
 
@@ -310,15 +315,21 @@ class Story:
         if previous < 0 <= now:
             audio.score(self.clip, now)
         audio.say(self.spoken)
-        if self.crossing and previous < self.times[5] <= now:
-            audio.cue("unlock", 640, 0.32)
+        self._effects(previous, now, audio)
+        return False
+
+    def _effects(self, previous: float, now: float, audio: Audio) -> None:
         for at, name, x, gain in CUES[self.clip]:
             if previous < at <= now:
                 audio.cue(name, x, gain)
         for at, length in SIGNALS.get(self.clip, ()):
             if previous < at <= now:
                 audio.cue("ui" if length < 1 else "relay", 720, 0.65)
-        return False
+        if self.crossing:
+            if previous < self.times[5] <= now:
+                audio.cue("unlock", 640, 0.32)
+            if previous < self.times[5] + blackout.AFTER_LINK <= now:
+                audio.cue("cabin", 640, 0.35)
 
     def step(self, direction: int, audio: Audio) -> bool:
         self.elapsed = self.times[max(0, self.beat + direction)]
