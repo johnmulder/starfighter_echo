@@ -246,6 +246,7 @@ ESCORT = Mission(
     "Kestrel docked",
 )
 ROUTES = (*MISSIONS, ESCORT)
+MEMORY_SCENES = {1: "both", 2: "recorder", CONVOY: "docking"}
 
 
 def budget(mission: int, difficulty: int) -> int | None:
@@ -286,10 +287,10 @@ class Progress:
             clips.append("echo")
         if self.cleared:
             clips.append("home")
-        for m in MISSIONS[1 : self.current + 1]:
-            if m.clip == "fracture":
-                clips.append("recorder")
+        for index, m in enumerate(MISSIONS[1 : self.current + 1], 1):
             clips.append(m.clip)
+            if index < self.cleared and index in MEMORY_SCENES:
+                clips.append(MEMORY_SCENES[index])
             if m.clip == "fracture" and self.answered:
                 clips.append("nine")
         if self.endings:
@@ -297,7 +298,7 @@ class Progress:
             clips.extend(ending for ending in ENDINGS if ending in self.endings)
             clips.append("convoy")
         if self.rescue:
-            clips.append("docking")
+            clips.append(MEMORY_SCENES[CONVOY])
         return tuple(clips)
 
     @classmethod

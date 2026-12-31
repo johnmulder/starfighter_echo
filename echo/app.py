@@ -5,10 +5,10 @@ from tempfile import TemporaryDirectory
 
 import pygame as pg
 
-from . import chair, challenges, compare, dawn, hangar
+from . import blackout, chair, challenges, compare, dawn, hangar
 from .academy import PAGES, Academy
 from .analysis import Coach
-from .campaign import ENDINGS, ESCORT, MISSIONS, ROUTES, Progress, best_file, budget
+from .campaign import ENDINGS, ESCORT, MEMORY_SCENES, MISSIONS, ROUTES, Progress, best_file, budget
 from .controls import ACTIONS, KEYS, LEVELS, PAD, SPEEDS, Controls, Settings, focus_aim
 from .convoy import CONVOY, Convoy
 from .diagnostics import Diagnostics
@@ -49,6 +49,8 @@ OPTIONS = (
 )
 ASSIST_MENU = ("Flight speed", "Aim assist", "Adaptive pace", "High contrast", "Back")
 CLIPS = {name: clip for clip, name in CHAPTERS.items()}
+MEMORY_MISSIONS = {clip: mission for mission, clip in MEMORY_SCENES.items()}
+MEMORY_MISSIONS.update(dict.fromkeys(ENDINGS, len(MISSIONS) - 1))
 MISSION_NAMES = tuple(m.name for m in ROUTES)
 TRANSITION = {"won": 0.75, "lost": 0.48}
 
@@ -385,9 +387,10 @@ class App:
             self.award = None
             self.unlocked = ""
             before = self.pilot.unlocked
+            if self.mission in MEMORY_SCENES:
+                self.save_memory(MEMORY_SCENES[self.mission])
             if self.mission == CONVOY:
                 self.progress.rescue = self.progress.endings[-1]
-                self.save_memory("docking")
                 self.save_progress()
             elif not self.settings.assisted:
                 if (
@@ -411,8 +414,6 @@ class App:
                     compare.remember(self.best_path, self.best, alternate)
                 except OSError:
                     self.problem = "Could not save the alternate replay."
-            if self.mission == 2:
-                self.save_memory("recorder")
             self.goto("won")
         else:
             if self.game.outcome in ("beam", "hit", "strike", "convoy"):
@@ -441,12 +442,10 @@ class App:
             self.page_time = 1
         if self.page == "won" and self.mission == len(MISSIONS) - 1:
             self.goto("choice")
-        elif self.page == "won" and self.mission == CONVOY and self.settings.story:
-            self.start_story("docking", "won")
+        elif self.page == "won" and self.mission in MEMORY_SCENES and self.settings.story:
+            self.start_story(MEMORY_SCENES[self.mission], "won")
         elif self.page == "won" and self.mission == 0 and self.settings.story:
             self.start_story("home", "won")
-        elif self.page == "won" and self.mission == 2 and self.settings.story:
-            self.start_story("recorder", "won")
         elif (
             self.page == "lost"
             and self.settings.story
@@ -463,6 +462,32 @@ class App:
             except OSError:
                 self.problem = "Could not save this flight to Story scenes."
 
+    def memory_flight(self, clip: str) -> Game | None:
+        """Prefer the latest clear. Older pilots may only have a personal best."""
+        mission = MEMORY_MISSIONS[clip]
+        folders = [self.folder]
+        if clip == "both":
+            folders.append(self.folder / "assisted")
+            if self.settings.assisted:
+                folders.reverse()
+        levels = dict.fromkeys((self.settings.difficulty, 1, 0, 2))
+        candidates: list[tuple[Path, int | None]] = [(self.folder / f"memory-{clip}.gz", None)]
+        candidates.extend(
+            (best_file(folder, mission, level), level) for folder in folders for level in levels
+        )
+        for path, level in candidates:
+            result = Replay.load_clear(path)
+            if not result:
+                continue
+            replay, flight = result
+            if replay.elite or replay.mission != mission:
+                continue
+            if level is not None and replay.difficulty != level:
+                continue
+            if clip != "both" or blackout.usable(flight):
+                return flight
+        return None
+
     def start_story(self, clip: str, destination: str) -> None:
         if destination != "chapters":
             self.seen.add(clip)
@@ -474,16 +499,8 @@ class App:
             replay = self.best or Replay.load(ASSETS / "story" / "approach.gz")
             if replay:
                 flight = Playback(replay).seek(replay.duration)
-        if destination == "chapters" and (clip in ("recorder", "docking") or clip in ENDINGS):
-            result = Replay.load_clear(self.folder / f"memory-{clip}.gz")
-            mission = {"recorder": 2, "docking": CONVOY}.get(clip, 4)
-            if not result or result[0].elite or result[0].mission != mission:
-                for level in dict.fromkeys((self.settings.difficulty, 1, 0, 2)):
-                    result = Replay.load_clear(best_file(self.folder, mission, level))
-                    if result and not result[0].elite and result[0].mission == mission:
-                        break
-            if result and not result[0].elite and result[0].mission == mission:
-                flight = result[1]
+        if destination == "chapters" and clip in MEMORY_MISSIONS:
+            flight = self.memory_flight(clip)
         prologue = destination == "play" and self._shock_remaining > 0
         progress = self.progress
         choice = progress.endings[-1] if progress.endings else ""

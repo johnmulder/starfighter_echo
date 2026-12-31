@@ -60,8 +60,8 @@ def fly(app: App, mission: int, *, silent: bool = False) -> None:
                 tap(app, pg.K_ESCAPE)
     assert app.game.outcome == "won"
     app.advance(0.8)
-    if mission in (0, 2) and app.settings.story:
-        assert app.page == "story" and app.story.clip == ("home" if mission == 0 else "recorder")
+    if mission in (0, 1, 2) and app.settings.story:
+        assert app.page == "story" and app.story.clip == ("home", "both", "recorder")[mission]
         assert app.story.tracks[1:] == app.game.echoes
         tap(app, pg.K_ESCAPE)
     assert app.page == ("choice" if mission == 4 else "won")
