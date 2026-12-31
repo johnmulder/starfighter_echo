@@ -44,6 +44,10 @@ The three lessons protect pilots from damage and save completion in
 `settings.json`. Practice uses normal combat rules. Training leaves campaign
 progress, story choices, rewinds and best flights unchanged.
 
+On a campaign retry screen, press **Right** when [Practice this moment](TACTICS.md#practice-this-moment)
+appears to rehearse a specific mistake from the flight. These exercises
+leave guest reports unchanged.
+
 On a campaign or simulator retry screen, **R** starts a slow replay.
 **X** opens Flight analysis with the final frame, cause, firing history,
 hits and best relay overlap. Press **R** there to preview the selected

@@ -144,6 +144,8 @@ Earn bronze for a clear, silver for meeting one extra goal and gold for both. Pr
 
 ## Replay and tactical planning
 
+**Practice this moment.** When this shortcut appears on a campaign retry screen, press **Right**. The game pauses a copy of your flight just before a maneuver you can change. Choose **Speed** or **Guidance** to adjust the exercise, then **Start practice**. Press **R** to try again from the same spot. Press **Esc** on the result or choose **Return to retry** from pause to get back to the original flight and highlighted choice. [How practice picks a moment](TACTICS.md#practice-this-moment).
+
 **Try a different dodge.** Press **R** after a loss to watch the last three seconds at half speed. Press **X** for the timeline, step back through events with **Left**, then press **R** to take control. Your original result and retry selection stay intact.
 
 After a campaign win, choose **Review flight**. Press **R** on simulator or challenge results to review that flight. Survival replays cover the final sector. Replays are silent and start paused with **Reduced motion**.

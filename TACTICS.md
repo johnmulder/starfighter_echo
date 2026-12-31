@@ -5,6 +5,42 @@ same bindings as flight. To practice without a saved clear, open **Flight
 Academy → Watch demonstration**. Press **Up** on either pass to see its
 timeline, then **R** to take control.
 
+## Practice this moment
+
+Press **Right** on a campaign retry screen when **Practice this moment**
+appears. Check the goal and the gold marker on the frozen preview. The
+marker shows the event to practice. The start and end times use the
+flight clock. You can practice even with no campaign rewinds left.
+
+| What happened | What to try |
+| --- | --- |
+| An enemy hit you | Take control up to three seconds before the hit. Dodge and survive to the time shown. |
+| The long light passed in Blackout | Get back to the left of the line and cross right at 14 s. |
+| A link window closed | Cover the other wing. In The Graveyard, match the first recording or fire down the middle if both echoes are ready. |
+| You ended an empty first recording | Fire under the left relay through its opening at 16 s. Practice can run past the end of your old recording. |
+| Time ran out with the armor open | Beat your previous damage to the core. If the link came too late, try opening earlier when the formation allows it. |
+| Kestrel was lost | Protect the lane of the first hull hit, before later waves pile up. |
+
+The exercise can start before an earlier missed opportunity, even if
+another hazard ended the flight. A useful recording can be worth saving
+immediately. When there is no exercise, use **R** for the replay and
+take control at any point yourself.
+
+- **Speed** starts at half the original pace. Use **Left / Right** or
+  **Z** to cycle through full, half and quarter pace. The percentage
+  includes assists. Half of a 60% flight runs at 30%.
+- **Guidance** starts with your Adaptive hints setting. Turning it off
+  keeps the goal and danger warnings. Speed and guidance changes last
+  only for this visit. Aim assist and Auto fire still work.
+- **Z** selects **Start practice**. **R** during flight restarts from
+  the same checkpoint. **Esc** pauses. Choose **Return to retry** or
+  press **Esc** on the briefing or result to leave.
+
+The [exercise](PRACTICE_THE_MISTAKE.md) runs on a copy of your flight.
+There is no credit for a practice win, even if you destroy the core.
+Leaving restores the same retry selection. Only a real retry can save
+an echo, spend a rewind or change a record.
+
 ## Replay and timeline
 
 - **Instant replay** starts up to three seconds before a loss, timeout or
