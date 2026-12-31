@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 
 from . import compare
 from .campaign import best_file
+from .controls import focus_aim
 from .convoy import LIFETIME, Convoy
 from .formation import Formation
+from .moments import Moment
 from .replay import Playback, Replay
 from .sim import HZ, Game
 from .survival import Survival
@@ -26,12 +28,17 @@ ROWS = (514, 550, 586)
 
 
 class Tactics:
-    def __init__(self, app: "App", pb: Playback, *, instant: bool = False):
+    def __init__(
+        self, app: "App", pb: Playback, *, instant: bool = False, moment: Moment | None = None
+    ):
         self.app = app
         self.pb = pb
         self.origin = app.page
         self.selection = app.selection
-        self.speed = int(instant)
+        self.moment = moment
+        self.passed = False
+        self.guidance = app.settings.hints
+        self.speed = int(instant or moment is not None)
         self.instant = instant
         self.start = max(0, pb.replay.duration - 3 * HZ) if instant else 0
         self.tick = self.start
@@ -52,7 +59,14 @@ class Tactics:
         app.playing = not app.settings.reduced
         app.audio.stop()
         app.scene.reset()
-        if self.origin == "analysis":
+        if moment:
+            self.tick = moment.start
+            pb.seek(self.tick)
+            self.branch = pb.fork()
+            app.playing = False
+            app.controls.held.clear()
+            app.goto("moment_ready")
+        elif self.origin == "analysis":
             self.paths = Formation(
                 app.analysis_echoes,
                 app.game.mission,
@@ -78,8 +92,20 @@ class Tactics:
     def timeline(self) -> Timeline:
         return Timeline(self.pb)
 
+    @property
+    def percent(self) -> int:
+        return int(self.app.flight_speed * SPEEDS[self.speed]) if self.moment else 100
+
     def options(self) -> tuple[str, ...]:
         page = self.app.page
+        if self.moment and page != "takeover":
+            return (
+                *(("Resume",) if page == "take_pause" else ()),
+                "Start practice" if page == "moment_ready" else "Retry moment",
+                f"Speed  ·  {self.percent}%",
+                "Guidance  ·  " + ("On" if self.guidance else "Off"),
+                "Return to retry",
+            )
         if page == "timeline":
             trial = isinstance(self.pb.game, Trial)
             won = self.pb.replay.outcome == "won"
@@ -132,14 +158,21 @@ class Tactics:
         if a.page == "takeover":
             assert self.branch
             g = self.branch
-            a.accumulator += dt * HZ
+            a.accumulator += dt * HZ * self.percent / 100
             controls = a.controls.flight()._replace(rewind=False)
-            while a.accumulator >= 1:
+            aim = self.moment is not None and a.settings.aim
+            while a.accumulator >= 1 - 1e-9:
                 a.accumulator -= 1
-                g.step(controls)
+                g.step(focus_aim(g, controls) if aim else controls)
                 a.scene.update(g)
                 a.audio.step(g)
-                if g.outcome != "flying":
+                if self.moment:
+                    if (passed := self.moment.evaluate(g)) is not None:
+                        self.passed = passed
+                        a.audio.stop()
+                        a.goto("take_result")
+                        break
+                elif g.outcome != "flying":
                     if g.outcome == "won" and not isinstance(g, Trial):
                         # A v1 encounter can share v2 physics. Preserve the exact source version.
                         a.remember_practice(
@@ -178,7 +211,10 @@ class Tactics:
         if not self.branch:
             self.take_page, self.take_selection = a.page, a.selection
         a.playing = False
-        self.branch = self.pb.fork()
+        if a.page != "moment_ready":
+            self.branch = self.pb.fork()
+        assert self.branch
+        self.passed = False
         self.message = ""
         a.scene.reset()
         a.audio.practice(self.branch)
@@ -190,6 +226,10 @@ class Tactics:
         a.scene.reset()
         self.branch = None
         self.message = ""
+        if self.moment:
+            a.controls.held.clear()
+            self.close()
+            return
         a.goto(self.take_page, self.take_selection)
 
     def compare_clears(self) -> None:
@@ -289,15 +329,23 @@ class Tactics:
             elif action == "rewind":
                 self.takeover()
             return
-        if page in ("timeline", "take_pause", "take_result"):
+        if page in ("timeline", "moment_ready", "take_pause", "take_result"):
             if action in ("up", "down"):
                 a.selection = (a.selection + delta) % len(self.options())
-            elif action == "fire":
+            elif action == "fire" or (self.moment and action in ("left", "right")):
                 choice = self.options()[a.selection]
-                if choice == "Resume":
+                if choice.startswith("Speed"):
+                    self.speed = (self.speed + delta) % len(SPEEDS)
+                elif choice.startswith("Guidance"):
+                    self.guidance = not self.guidance
+                elif action != "fire":
+                    return
+                elif choice == "Resume":
+                    if self.moment:
+                        a.controls.held.clear()
                     a.audio.pause(False)
                     a.goto("takeover")
-                elif choice == "Return to replay":
+                elif choice in ("Return to replay", "Return to retry"):
                     self.leave_practice()
                 elif choice == "Compare clears":
                     self.compare_clears()
@@ -306,12 +354,13 @@ class Tactics:
                     self.scrub(self.duration - 3 * HZ)
                     a.playing = not a.settings.reduced
                     a.goto("review")
+                elif choice in ("Start practice", "Retry moment"):
+                    a.controls.held.clear()
+                    self.takeover()
                 elif choice in ("Take control", "Retry takeover"):
                     self.takeover()
                 elif choice == "Squadron paths":
                     self.plot()
-                elif choice.startswith("Speed"):
-                    self.speed = (self.speed + 1) % len(SPEEDS)
                 else:
                     self.toggle()
             elif page == "timeline":

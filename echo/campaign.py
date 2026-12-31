@@ -410,6 +410,24 @@ def _center_aim(g: Game, key: Callable[[str], str]) -> str:
     return f"{aim}Tap {toward} to line up with the {target}."
 
 
+def danger_hint(g: Game) -> str:
+    """Keep immediate warnings available even in a practice flight without coaching."""
+    if g.beam and not g.beam.active:
+        direction = "right" if g.beam.target[0] < 640 else "left"
+        return f"Beam locked! Move {direction} of the dashed line."
+    if g.hunter and hypot(g.pilot.x - g.hunter.x, g.pilot.y - g.hunter.y) < g.hunter.radius + 48:
+        return "Release Focus. Leave the marked circle!"
+    if g.mission == 4 and g.mirror_lanes:
+        if any(abs(x - g.pilot.x) < 65 for x in g.mirror_lanes):
+            return "Red shots on your lane! Release Focus and dodge."
+        return "Keep clear of the red firing lanes."
+    if g.flank_danger:
+        if abs(g.pilot.x - CORE[0]) >= 50:
+            return "Flankers locked! Release Focus and cross."
+        return "Flankers locked! Release Focus and tap UP to dodge."
+    return ""
+
+
 def plan_hint(
     g: Game,
     *,
@@ -429,19 +447,8 @@ def plan_hint(
     middle = abs(offset) < 50
     if last and not g.opened and not wing:
         return "No link possible. Pause and choose Restart sortie."
-    if g.beam and not g.beam.active:
-        direction = "right" if g.beam.target[0] < 640 else "left"
-        return f"Beam locked! Move {direction} of the dashed line."
-    if g.hunter and hypot(g.pilot.x - g.hunter.x, g.pilot.y - g.hunter.y) < g.hunter.radius + 48:
-        return "Release Focus. Leave the marked circle!"
-    if g.mission == 4 and g.mirror_lanes:
-        if any(abs(x - g.pilot.x) < 65 for x in g.mirror_lanes):
-            return "Red shots on your lane! Release Focus and dodge."
-        return "Keep clear of the red firing lanes."
-    if g.flank_danger:
-        if not middle:
-            return "Flankers locked! Release Focus and cross."
-        return "Flankers locked! Release Focus and tap UP to dodge."
+    if warning := danger_hint(g):
+        return warning
     if g.opened:
         if (
             g.mission == 3

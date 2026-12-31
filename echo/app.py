@@ -16,6 +16,7 @@ from .dialogue import SCRIPT
 from .elite import Elite
 from .elite_deck import EliteDeck
 from .graphics import ASSETS, Canvas, S
+from .moments import Moment, diagnose
 from .pilot import Award, Pilot
 from .radio import Radio
 from .replay import Playback, Replay
@@ -92,6 +93,7 @@ class App:
         self.story = Story()
         self.radio = Radio()
         self.coach = Coach()
+        self.moment: Moment | None = None
         self.analysis_choice = ""
         self.decision_selection = 0
         self.analysis_echoes: tuple[Track, ...] = ()
@@ -306,6 +308,7 @@ class App:
             self.audio.pause(False)
 
     def launch(self, echoes: tuple[Track, ...] = ()) -> None:
+        self.moment = None
         practice = self.academy.practice
         if practice:
             self.mission = self.academy.encounter
@@ -420,6 +423,7 @@ class App:
             if self.mission != CONVOY and self.game.outcome in ("beam", "hit", "strike"):
                 self.progress.deaths += 1
                 self.save_progress()
+            self.moment = diagnose(self.game)
             self.goto("lost")
             if self.settings.story and self.radio.loss[1]:
                 if self.game.outcome == "timeout":
@@ -817,6 +821,9 @@ class App:
             return
         if self.page in ("elite", "elite_result") and self.elite.handle(action):
             return
+        if self.page == "lost" and action == "right" and self.moment:
+            self.open_replay(Replay.capture(self.game), moment=self.moment)
+            return
         if action == "rewind" and self.page in ("lost", "analysis", "results", "practice_clear"):
             self.open_replay(Replay.capture(self.game), instant=self.game.outcome != "won")
             return
@@ -1153,9 +1160,11 @@ class App:
         prior = next((old for old in wins if compare.compatible(new, old)), None)
         wins[:] = [new, prior] if prior else [new]
 
-    def open_replay(self, replay: Replay, *, instant: bool = False) -> None:
+    def open_replay(
+        self, replay: Replay, *, instant: bool = False, moment: Moment | None = None
+    ) -> None:
         self.playback = Playback(replay)
-        self.tactics = Tactics(self, self.playback, instant=instant)
+        self.tactics = Tactics(self, self.playback, instant=instant, moment=moment)
 
     def draw(self) -> pg.Surface:
         self.buttons.clear()

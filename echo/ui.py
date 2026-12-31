@@ -16,6 +16,7 @@ from .campaign import (
     TIMEOUTS,
     budget,
     coverage,
+    danger_hint,
     interval,
     next_plan,
     plan_hint,
@@ -668,6 +669,8 @@ class Interface:
             and any(abs(lane.x_at(g.pilot.y) - g.pilot.x) < 24 for lane in g.barrage)
         ):
             return "Wing guns! Move between the dashed lines."
+        if (practice := self.a.tactics) and practice.moment:
+            return danger_hint(g) or (practice.moment.cue if practice.guidance else "")
         return plan_hint(
             g,
             last=self.a.tactics is None and self.a.rewinds_left == 0,
@@ -679,6 +682,18 @@ class Interface:
             speed=self.a.flight_speed,
             key=self.key,
         )
+
+    def moment_status(self) -> str:
+        practice = self.a.tactics
+        assert practice and practice.moment
+        return f"PRACTICE  /  {practice.percent}%  /  END {practice.moment.end / HZ:.2f} s"
+
+    def moment_controls(self, g: Game) -> None:
+        c = self.c
+        end = c.key(self.key("rewind"), 23, 695, "Retry moment")
+        end = c.key(self.key("pause"), end, 695, "Pause")
+        if cue := self.hint(g):
+            c.text(cue, end, 695, 18, GOLD, max_w=898 - end)
 
     def hud(self, g: Game) -> None:
         c = self.c
@@ -695,6 +710,8 @@ class Interface:
         if isinstance(g, Elite):
             tag = "TAKEOVER  /  UNSCORED" if practice else f"ELITE {g.mission + 1:02}"
             status = f"{tag}  /  {g.phase.upper()}"
+        elif practice and practice.moment:
+            status = self.moment_status()
         elif practice:
             status = f"TAKEOVER  /  {MISSIONS[g.mission].name.upper()}  /  UNSCORED"
         elif ch.mode == challenges.DAILY:
@@ -720,7 +737,8 @@ class Interface:
             status += "  /  JAMMED"
         color = GOLD if g.jammed or self.a.rewinds_left in (0, 1) else TEAL
         c.text(status, 239, 20, 12, color, "mono", tracking=1, max_w=456)
-        c.text(self.hint(g), 239, 42, 18, GOLD if g.beam or g.mirror_lanes else WHITE, max_w=456)
+        hint = practice.moment.goal if practice and practice.moment else self.hint(g)
+        c.text(hint, 239, 42, 18, GOLD if g.beam or g.mirror_lanes else WHITE, max_w=456)
         for i in range(3):
             x = 720 + i * 184
             tr = g.echoes[i] if i < len(g.echoes) else None
@@ -752,7 +770,9 @@ class Interface:
         # During a transmission, reserve the entire left and center for captions.
         # Even long remapped key names cannot push the text off the display.
         end = 23.0
-        if practice:
+        if practice and practice.moment:
+            self.moment_controls(g)
+        elif practice:
             end = c.key(self.key("rewind"), 23, 695, "Retry from takeover")
             end = c.key(self.key("pause"), end, 695, "Pause / leave")
         elif ch.mode:
@@ -956,9 +976,24 @@ class Interface:
             else:
                 c.mono("KIT  /  FLIGHT LOG", 88, y - 17, TEAL, 13)
             c.text(message, 88, min(y + 6, 609), 18, WHITE, max_w=540)
-        self.footer()
-        end = c.key(self.key("focus"), 713, 664, "Flight analysis")
-        c.key(self.key("rewind"), end, 664, "Slow replay")
+        if a.moment:
+            c.line((44, 631), (1236, 631), LINE)
+            review.key_row(
+                self,
+                [
+                    ("up down", "Navigate"),
+                    ("fire", "Select"),
+                    ("right", "Practice this moment"),
+                    ("focus", "Flight analysis"),
+                    ("rewind", "Slow replay"),
+                ],
+                664,
+                accent="right",
+            )
+        else:
+            self.footer()
+            end = c.key(self.key("focus"), 713, 664, "Flight analysis")
+            c.key(self.key("rewind"), end, 664, "Slow replay")
 
     def debrief(self) -> None:
         a, c = self.a, self.c

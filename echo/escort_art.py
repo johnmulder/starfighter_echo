@@ -163,12 +163,16 @@ def draw_convoy(ui: "Interface", g: Convoy) -> None:
     c.mono("ELAPSED", 259, 21, TEAL, 14, tracking=2)
     c.text(f"{g.tick / HZ:05.2f} s", 258, 46, 25, WHITE, "display")
     status = "TAKEOVER  /  UNSCORED" if a.tactics else f"THE CONVOY  /  FLIGHT {a.flight_no:02}"
-    if a.settings.assisted and not a.tactics:
+    if a.tactics and a.tactics.moment:
+        status = ui.moment_status()
+    elif a.settings.assisted and not a.tactics:
         status = f"FLIGHT {a.flight_no:02}  /  ASSIST {a.flight_speed}%"
     if not g.difficulty:
         status += f"  /  SHIELD {g.shields}"
     c.text(status, 395, 21, 13, TEAL, "mono", tracking=1, max_w=313)
-    if g.last_hit and g.tick - g.last_hit[0] < HZ:
+    if a.tactics and a.tactics.moment:
+        hint = a.tactics.moment.goal
+    elif g.last_hit and g.tick - g.last_hit[0] < HZ:
         hint = f"Hull hit from the {SIDES[g.last_hit[1]].lower()}."
     elif slot := next(
         (i for i, tr in enumerate(g.echoes, 1) if 0 < tr.duration - g.tick < 2 * HZ), None
@@ -196,7 +200,9 @@ def draw_convoy(ui: "Interface", g: Convoy) -> None:
         c.mono(label, x + 155, 22, color, 14, "right")
     c.shade(218, DARK, 0, 671, 1280, 49)
     call = a.radio.message(g) if a.settings.story and not a.tactics else None
-    if a.tactics:
+    if a.tactics and a.tactics.moment:
+        ui.moment_controls(g)
+    elif a.tactics:
         end = c.key(ui.key("rewind"), 23, 695, "Retry from takeover")
         c.key(ui.key("pause"), end, 695, "Pause / leave")
     elif call:

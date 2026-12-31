@@ -42,18 +42,23 @@ def _clock(t: Tactics) -> str:
     return f"{t.tick / HZ:06.3f}  /  {t.duration / HZ:06.3f} s"
 
 
-def _keys(ui: "Interface", keys: list[tuple[str, str]]) -> None:
+def key_row(
+    ui: "Interface", keys: list[tuple[str, str]], y: int = 692, *, accent: str = ""
+) -> None:
     # Constrain each label to its column even for wide user-defined bindings.
     c = ui.c
-    w = 1200 / len(keys)
-    for i, (actions, hint) in enumerate(keys):
+    x = 44.0
+    width = (1110 if accent else 1200) / len(keys)
+    for actions, hint in keys:
         name = " / ".join(ui.key(k) for k in actions.split())
-        x = 44 + i * w
+        w = width + (90 if actions == accent else 0)
         size = min(max(len(name) * 8 + 15, 26), w * 0.55)
-        c.box(x, 680, size, 24, (24, 43, 59))
-        c.box(x, 680, size, 24, (94, 121, 141), 0.7)
-        c.text(name, x + size / 2, 692, 13, WHITE, "mono", "center", max_w=size - 6)
-        c.text(hint, x + size + 9, 692, 17, WHITE, max_w=w - size - 21)
+        color = TEAL if actions == accent else WHITE
+        c.box(x, y - 12, size, 24, (24, 43, 59))
+        c.box(x, y - 12, size, 24, (94, 121, 141), 0.7)
+        c.text(name, x + size / 2, y, 13, WHITE, "mono", "center", max_w=size - 6)
+        c.text(hint, x + size + 9, y, 17, color, max_w=w - size - 21)
+        x += w
 
 
 def _transport(ui: "Interface", t: Tactics) -> None:
@@ -79,7 +84,14 @@ def _transport(ui: "Interface", t: Tactics) -> None:
     else:
         keys.append(("focus", "Speed  " + SPEED_LABELS[t.speed]))
     keys.append(("pause", "Back"))
-    _keys(ui, keys)
+    key_row(ui, keys)
+
+
+def _mark_loss(c: Canvas, g: Game) -> None:
+    x, y = g.ship if isinstance(g, Convoy) and not g.hull else (g.pilot.x, g.pilot.y)
+    for i in range(4):
+        c.arc(x, y, 44, i / 4 + 0.04, 0.17, GOLD, 4)
+    c.diamond(x, y, 13, WHITE, 2)
 
 
 def _field(ui: "Interface", t: Tactics, *, detail: bool = False) -> None:
@@ -89,10 +101,7 @@ def _field(ui: "Interface", t: Tactics, *, detail: bool = False) -> None:
     a.scene.flight(g, solo=-1 if detail else a.solo, reference=None if detail else reference)
     ended = g.outcome not in ("won", "flying")
     if ended and (detail or a.solo in (-1, 0)):
-        x, y = g.ship if isinstance(g, Convoy) and not g.hull else (g.pilot.x, g.pilot.y)
-        for i in range(4):
-            c.arc(x, y, 44, i / 4 + 0.04, 0.17, GOLD, 4)
-        c.diamond(x, y, 13, WHITE, 2)
+        _mark_loss(c, g)
     if detail:
         return
     c.shade(235, DARK, 0, 0, 1280, 62)
@@ -231,7 +240,7 @@ def _timeline(ui: "Interface", t: Tactics) -> None:
         hint = "Jump between events or click a marker below."
     c.text(t.message or hint, 784, 439, 18, GOLD if t.message else DIM, max_w=449)
     _events(c, t)
-    _keys(
+    key_row(
         ui,
         [
             ("left right", "Jump event"),
@@ -240,6 +249,62 @@ def _timeline(ui: "Interface", t: Tactics) -> None:
             ("rewind", "Take control"),
             ("pause", "Replay"),
         ],
+    )
+
+
+def _moment(ui: "Interface", t: Tactics, g: Game) -> None:
+    """Show the live checkpoint, the original event and this exercise's time limit."""
+    a, c, m = ui.a, ui.c, t.moment
+    assert m
+    label = "CHECKPOINT" if a.page == "moment_ready" else "PRACTICE"
+    if not t.passed and g.outcome not in ("won", "flying"):
+        _mark_loss(c, g)
+        label = _loss(g).upper()
+    field = pg.transform.smoothscale(c.screen, px(576, 324))
+    c.shade(226)
+    if a.page == "moment_ready":
+        title = "PRACTICE THIS MOMENT"
+    elif a.page == "take_pause":
+        title = "PRACTICE PAUSED"
+    else:
+        title = "GOAL MET" if t.passed else "TRY AGAIN"
+    c.heading(f"{_mission(g)}   /   UNSCORED", title, 86, 65)
+    marker = "RELAYS OPEN" if m.at > a.game.tick else "ORIGINAL FLIGHT"
+    c.mono(f"{marker}   /   {m.at / HZ:.2f} s", 1193, 65, GOLD, 15, "right")
+    c.text(m.title.upper(), 1193, 112, 27, WHITE, "display", "right", max_w=455)
+    c.line((86, 160), (1194, 160), LINE)
+    c.mono("GOAL", 87, 197, TEAL, 16, tracking=2)
+    c.text(m.goal, 180, 197, 24, WHITE, max_w=1012)
+    if t.guidance:
+        c.mono("TIP", 87, 231, GOLD, 16, tracking=2)
+        c.text(m.cue, 180, 231, 21, WHITE, max_w=1012)
+
+    ui.menu(80, 300, 464, 58)
+    c.text("Your original flight and echoes are unchanged.", 88, 601, 19, DIM, max_w=456)
+    c.img(field, 905, 429)
+    c.box(617, 267, 576, 324, LINE, 1)
+    c.box(618, 268, 574, 28, _PANEL)
+    c.mono(label, 632, 282, TEAL, 14)
+    c.mono(f"{g.tick / HZ:05.2f} s", 1178, 282, WHITE, 15, "right")
+    # The gold diamond stays at the original event as the new attempt advances.
+    scale = 576 / (m.end - m.start)
+    now = (g.tick - m.start) * scale
+    c.box(617, 589, 576, 3, LINE)
+    c.box(617, 589, now, 3, TEAL)
+    c.diamond(617 + scale * (m.at - m.start), 591, 6, GOLD)
+    c.line((617 + now, 582), (617 + now, 598), WHITE, 2)
+    c.mono(f"START  {m.start / HZ:.2f} s", 617, 611, DIM, 13)
+    c.mono(f"END  {m.end / HZ:.2f} s", 1193, 611, DIM, 13, "right")
+    c.line((44, 636), (1236, 636), LINE)
+    key_row(
+        ui,
+        [
+            ("up down", "Navigate"),
+            ("left right", "Adjust"),
+            ("fire", "Select"),
+            ("pause", "Resume" if a.page == "take_pause" else "Return to retry"),
+        ],
+        672,
     )
 
 
@@ -259,6 +324,9 @@ def _practice(ui: "Interface", t: Tactics, g: Game) -> None:
             c.key(ui.key("pause"), x, 695, "Pause / leave")
         else:
             ui.hud(g)
+        return
+    if t.moment:
+        _moment(ui, t, g)
         return
     c.shade(230 if isinstance(g, Trial) else 210)
     won = g.outcome in ("won", "sector")
