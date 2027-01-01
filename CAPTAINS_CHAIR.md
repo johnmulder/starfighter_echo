@@ -8,12 +8,12 @@ launch**. Use the order countdown on the panel to time each action.
 
 ### Signal your own flight
 
-With a matching campaign win, the watch starts in **Your flight**.
+With a matching campaign win, the first four watches start in **Your flight**.
 Check the recorded difficulty and flying time above the briefing.
 Use **Left / Right** on the watch list to switch to **Standard** or back.
 Standard uses a scripted crossing and works on a fresh profile.
 
-The bridge looks for your last campaign victory, then a compatible
+For these watches the bridge looks for your last campaign victory, then a compatible
 personal best. Assisted wins count. The recordings for Split Gate,
 Blackout, The Convoy and Fracture live in `memory-home.gz`, `memory-both.gz`,
 `memory-docking.gz` and `memory-fracture.gz`, respectively.
@@ -111,12 +111,51 @@ retries start directly on the bridge.
 
 See the [design and verification plan](BEFORE_YOU_ASK.md).
 
+### Last Light — The Weight of Memory
+
+Finish Fracture on the bridge to unlock the fifth watch. A four-watch
+save opens here. Use **Left / Right** to cycle through the endings you
+earned in Campaign, newest first, and **Standard**. Standard uses a
+demonstration with return fire and ends with Mara and Sol in private.
+
+1. **Watch for the red banner.** The Beacon scans Kit’s echoes at
+   4 seconds and every 8 seconds after that. If it found shots to
+   copy, **Close shutters** appears two seconds before the first one.
+   Tap **X** during that warning. The shutters cover every burst in
+   the scan and reopen automatically. A missed warning ends the watch.
+   A quiet scan needs no input, even if other guns are still firing.
+2. **Hand over the helm.** At 28 seconds choose **From engineering**
+   for Comms or **Beside me** for Emergency. Between 30 and 36 seconds,
+   confirm with **Z** while the chosen circuit has more than 38% or
+   34% respectively. Keep watching for return fire until the Beacon falls.
+3. **Leave a line for Kit.** Confirm the final Comms order before time
+   runs out. Stay on the result screen to hear Mara and Sol. With an
+   earned ending, the scene continues with Kit. **Destroy** and
+   **Share** each have a different reunion. The bridge can revisit
+   either without changing which ending the campaign remembers.
+
+**Your flight** uses the verified victory saved for that ending in
+`memory-burn.gz` or `memory-keep.gz`. Assisted wins count. **Sample
+flight** means the matching recording is unavailable. You still get
+the earned conversation. A personal best cannot establish which choice
+followed it. Win Last Light again and choose that ending to replace
+the recording.
+
+The last successful assignment for each earned ending goes into
+`bridge.json`, even if you earned more stars on another run. On **The
+Dawn Run**, visit Sol in the galley to hear about the assignment for
+your latest campaign ending. Standard and failed attempts leave both
+memories untouched. Keep a backup if you plan to switch back to an
+older build. Earlier builds cannot read a five-watch save.
+
+See the [episode plan and checks](WEIGHT_OF_MEMORY.md).
+
 ### Scores, retries and settings
 
 The extra Split Gate and Kestrel signals change the closing dialogue.
 They cost no charge and have no effect on stars. Blackout still needs
-all three flashes. Fracture requires one plot. Both flight options
-share a best rating per watch.
+all three flashes. Fracture requires one plot. Last Light requires
+every shutter warning. All flight options share a best rating per watch.
 
 A clear earns one star. Complete every order for two. To earn three,
 also finish with at least 35% on every circuit. Three missed routine

@@ -129,7 +129,7 @@ In **Settings**, turn off **Story scenes** to skip automatic scenes and radio di
 
 ## The Captain’s Chair
 
-Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer Sol works beside you on the bridge. Start with **Split Gate**, signal Kit through **Blackout**, then bring **Kestrel** home. Completing Kestrel unlocks a flashback to **Fracture**. Each watch lasts one minute of ship time. You can start on a fresh profile or return to a completed watch.
+Choose **The Captain’s Chair** on the title screen to play as Mara. Start with **Split Gate**, signal Kit through **Blackout**, then bring **Kestrel** home. Complete the **Fracture** flashback to unlock **Last Light**. Each watch lasts one minute of ship time. You can start on a fresh profile or return to a completed watch.
 
 **Signal your own flight.** After a campaign win in Split Gate, Blackout, The Convoy or Fracture, look for **Your flight** on the corresponding watch. You’ll see your fighter, echoes and the attacks you faced through Marigold’s windows. Use **Left / Right** on the list to switch between the recording and **Standard**. Press **Z** to start.
 
@@ -142,6 +142,8 @@ Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer S
 In Kestrel, confirm the approach and the catch when the moving diamond is between the brackets. Sending Sol to the winch widens both windows. See the [bridge guide and implementation plan](CAPTAINS_CHAIR.md) for timing, scores and retries. The watches leave Kit’s campaign and flight records alone.
 
 **Fracture — Before You Ask.** Press **X** during one of the first three charging rings to plot a safe course. When Sol asks what Kit should hear, choose Mara’s mic or the galley and confirm the matching order. Mara’s [private conversation with Sol](CAPTAINS_CHAIR.md#fracture--before-you-ask) depends on whether Kit answered her question on this pass. To revisit an unlocked **Nine** with an older save, choose **Standard** with **Story scenes** on.
+
+**Last Light — The Weight of Memory.** On the watch list, use **Left / Right** to select an earned campaign ending or **Standard**. Tap **X** once when **Close shutters** appears. A quiet scan needs no action. At 28 seconds, decide where Sol will take the helm. Complete the [handover](CAPTAINS_CHAIR.md#last-light--the-weight-of-memory) and stay for the conversation. Standard stops before Kit decides. To hear Sol’s recollection on **The Dawn Run**, finish the watch for your latest campaign ending and visit the galley.
 
 ## Echo Trials
 
@@ -232,7 +234,7 @@ with the saved copy.
 | File | Contents |
 | --- | --- |
 | `campaign.json` | Mission progress, story choices and campaign history |
-| `bridge.json` | Best star rating for each completed watch in The Captain’s Chair |
+| `bridge.json` | Best stars for each watch and Sol’s latest successful Last Light assignment per ending |
 | `settings.json` | Controls, difficulty, accessibility, audio and lesson completion |
 | `pilot.json` | Grades, medals, records, equipped finish and ghost preference |
 | `*.gz` | Campaign bests, alternate clears, dated Daily bests, story memories and archived recordings |

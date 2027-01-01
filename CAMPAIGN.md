@@ -93,12 +93,14 @@ off. Kit sleeps through the crossing, as Mara wrote in her log.
 
 ## The Captain’s Chair
 
-[Mara’s three playable watches](CAPTAINS_CHAIR.md) follow the same
+[Mara’s five playable watches](CAPTAINS_CHAIR.md) follow the same
 crossing from the ferry. Kestrel is the rescue between The Graveyard
 and Fracture. Sol and Mara hear each other over the ship’s intercom
-during Blackout. The lamp operates on Kit’s signal schedule. These
-watches have independent progress and do not unlock Kit’s missions,
-gallery scenes or endings.
+during Blackout. The lamp operates on Kit’s signal schedule. Fracture
+follows the Hunter’s locks. In Last Light, the Beacon returns fire
+on the same scans as in the selected flight. Sol’s assignment carries
+into The Dawn Run for that ending. Bridge progress unlocks no campaign
+missions, gallery scenes or endings.
 
 ## Historical verification
 

@@ -8,8 +8,11 @@ window seat and catch up with Mara on the bridge. A mailboat loses its guide
 in the glare of sunrise. Help it dock, read the letter it brings, and give
 Kit a chance to sleep for the journey.
 
-The Convoy remains a flashback. The Dawn Run follows the latest ending,
-even if the player rescued Kestrel under a different one.
+The Convoy remains a flashback. The Dawn Run follows the latest campaign
+ending, even if the player rescued Kestrel or last played a bridge watch
+under a different one. If Sol took the helm in [Last Light](WEIGHT_OF_MEMORY.md)
+for this ending, she tells Kit about it in the galley. Her story depends
+on where she steered from. The rescue still follows Kit’s choice.
 
 ## Implementation order and acceptance criteria
 
@@ -54,7 +57,7 @@ the illustration and the moment when Kit reads the names.
 The [cast](DAWN_ART.md) has six poses each. The game samples voice levels
 12 times per second to choose among three mouth shapes. Listeners have
 their own reaction shots. Reduced motion holds a still expression. The
-37 recorded lines and cabin ambience play offline.
+43 recorded lines and cabin ambience play offline.
 
 ## Campaign scenes
 
