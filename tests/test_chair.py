@@ -85,7 +85,7 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
                 a.draw()
                 a.advance(REPLY_AFTER.get(line, LINE_TIME))
         assert a.chair.transmission() is None
-        if index != 2:
+        if index + 1 < len(WATCHES):
             press(a, "fire")
     press(a, "pause")
     press(a, "pause")
@@ -94,7 +94,7 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bridge.json", "campaign.json"]
     b = App(tmp_path)
     choose(b, TITLE)
-    assert b.chair.bests == [3, 3, 3] and b.selection == 2
+    assert b.chair.bests == [3, 3, 3, 3] and b.selection == 3
 
 
 def test_bridge_decision_only_pauses_mixer_channels(tmp_path: Path) -> None:
@@ -165,7 +165,7 @@ def test_retry_pausing_locked_routes_and_guest(tmp_path: Path) -> None:
 
 def test_bad_records_and_save_error_are_local(tmp_path: Path) -> None:
     path = tmp_path / "bridge.json"
-    for invalid in ("{", "null", "[true]", "[4]", "[3,1,1,3]"):
+    for invalid in ("{", "null", "[true]", "[4]", "[3,1,1,3,2]"):
         path.write_text(invalid)
         assert not records(path)
     a = App(tmp_path)
@@ -174,7 +174,7 @@ def test_bad_records_and_save_error_are_local(tmp_path: Path) -> None:
     a.chair.path = path / "unwritable"
     run(a, 0, 30)
     assert a.chair.bests == [3] and "bridge" in a.problem
-    assert path.read_text() == "[3,1,1,3]"
+    assert path.read_text() == "[3,1,1,3,2]"
 
 
 def test_docking_panel_tracks_power_and_alignment(tmp_path: Path) -> None:
@@ -215,6 +215,7 @@ def test_crew_recordings_and_intercom_timing(tmp_path: Path) -> None:
             heard.add(stem)
         for choice, path in enumerate(WATCHES[i].paths):
             heard.update(debrief(i, choice))
+            heard.update(debrief(i, choice, nine=True))
             heard.update((path.command, path.reply))
     assert debrief(1, 0) == ("sol_watch_dog",)
     assert debrief(1, 1) == ("mara_chair_note",)

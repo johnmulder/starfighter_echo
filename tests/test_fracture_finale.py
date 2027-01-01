@@ -54,7 +54,7 @@ def test_sol_listens_from_the_first_line_and_mara_reacts_to_nine(nine: bool, cho
     flight = campaign_clear(3)
     with patch.object(watch_finale, "actor", wraps=actor) as cast:
         for at, who in ((0.5, "MARA"), (3.5, "SOL"), (15.5, "SOL")):
-            stem = "mara_watch_mic" if who == "MARA" else "sol_watch_helm"
+            stem = "mara_before_wrong" if who == "MARA" else "sol_before_nine"
             sample = pg.mixer.Sound(ASSETS / "voices" / f"{stem}.flac")
             draw(camera, flight, choice, at, who, 0.5, sample, nine=nine)
             sol, mara = cast.call_args_list

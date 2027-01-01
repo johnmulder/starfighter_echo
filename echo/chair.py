@@ -8,7 +8,7 @@ from .convoy import Convoy
 from .dialogue import SCRIPT
 from .replay import Playback, Replay
 from .sim import HZ, Game
-from .watch import DECISION, WATCHES, Watch
+from .watch import DECISION, FRACTURE, LOCKS, WATCHES, Watch
 
 if TYPE_CHECKING:
     from .app import App
@@ -32,10 +32,30 @@ TRANSMISSIONS = (
         (7, 11, "mara_cv_inbound"),
         (54, 58, "mara_cv_dock"),
     ),
+    ((0, 3, "sol_before_plot"),),
 )
 LINE_TIME = 4.5
 # A short breath before a reply, independent of the mixer and voice setting.
 REPLY_AFTER = {
+    "mara_before_mic": 2.74,
+    "mara_before_galley": 2.60,
+    "mara_before_wrong": 3.29,
+    "mara_before_asking": 2.39,
+    "mara_before_times": 3.48,
+    "mara_before_count": 3.11,
+    "mara_before_outside": 3.39,
+    "mara_before_nothing": 2.59,
+    "mara_before_half": 3.03,
+    "sol_before_plot": 2.84,
+    "sol_before_open": 2.62,
+    "sol_before_toast": 3.35,
+    "sol_before_nine": 2.20,
+    "sol_before_know": 2.82,
+    "sol_before_aboard": 2.81,
+    "sol_before_too": 1.52,
+    "sol_before_stay": 2.73,
+    "sol_before_breath": 2.85,
+    "sol_before_piece": 2.57,
     "mara_chair_listen": 3.95,
     "mara_chair_inside": 3.45,
     "mara_chair_phone": 3.75,
@@ -61,18 +81,33 @@ REPLY_AFTER = {
 }
 
 
-def debrief(index: int, choice: int) -> tuple[str, ...]:
+def debrief(index: int, choice: int, *, nine: bool = False) -> tuple[str, ...]:
     if index == 0:
         return ("sol_safe", "mara_chair_seat")
     if index == 1:
         return ("sol_watch_dog",) if choice == 0 else ("mara_chair_note",)
+    if index == FRACTURE:
+        private = (
+            (
+                "mara_before_wrong",
+                "sol_before_nine",
+                "mara_before_asking",
+                "mara_before_times",
+                "sol_before_know",
+            )
+            if nine
+            else ("mara_before_count", "sol_before_aboard", "mara_before_outside", "sol_before_too")
+        )
+        if choice:
+            return (*private, "sol_before_piece", "mara_before_half")
+        return (*private, "sol_before_stay", "mara_before_nothing", "sol_before_breath")
     return ("sol_dock", "mara_chair_home")
 
 
 def closing_lines(g: Watch) -> tuple[str, ...]:
     """Carry Mara's response into the conversation without changing Sol's assignment."""
-    ending = debrief(g.index, g.choice)
-    if not g.flight:
+    ending = debrief(g.index, g.choice, nine=g.nine)
+    if not g.flight or g.index == FRACTURE:
         return ending
     if isinstance(g.flight, Convoy):
         reply: tuple[str, ...]
@@ -111,7 +146,7 @@ class Chair:
         self.path = app.folder / "bridge.json"
         self.bests = records(self.path)
         self.game = Watch(min(len(self.bests), len(WATCHES) - 1))
-        self.flights: dict[int, Game | None] = {}
+        self.flights: dict[int, tuple[Game, bool] | None] = {}
         self.standard: set[int] = set()
         self.cursor: Playback | None = None
         self.reply_at = 0
@@ -124,19 +159,24 @@ class Chair:
         self.cursor = None
         self.app.goto("chair", self.game.index if index is None else index)
 
-    def recording(self, index: int) -> Game | None:
+    def recording(self, index: int) -> tuple[Game, bool] | None:
         """Validate once per watch on each visit, including a missing recording."""
         if index not in self.flights:
-            self.flights[index] = self.app.watch_flight(index)
+            self.flights[index] = self.app.watch_recording(index)
         return self.flights[index]
 
     def launch(self, index: int) -> None:
-        flight = None if index in self.standard else self.recording(index)
-        self.game = Watch(index, flight)
+        saved = None if index in self.standard else self.recording(index)
+        nine = index == FRACTURE and (saved[1] if saved else self.app.progress.answered)
+        self.game = Watch(index, saved[0] if saved else None, nine=nine)
+        flight = self.game.flight
         self.cursor = Playback(Replay.from_game(flight)) if flight else None
         self.reply_at = 0
         self.rearm = False
-        self.start_watch()
+        if nine and self.app.settings.story and self.app.page == "chair":
+            self.app.start_story("nine", "watch")
+        else:
+            self.start_watch()
 
     def start_watch(self) -> None:
         """Start the bridge clock after any opening conversation."""
@@ -147,11 +187,12 @@ class Chair:
         """The portrait and caption share the voice cut even when sound is off."""
         elapsed = self.app.page_time
         if self.app.settings.story and self.game.stars:
+            start = 0.0
             for name in closing_lines(self.game):
-                duration = REPLY_AFTER.get(name, LINE_TIME)
-                if elapsed < duration:
-                    return name, elapsed
-                elapsed -= duration
+                end = start + REPLY_AFTER.get(name, LINE_TIME)
+                if elapsed < end:
+                    return name, elapsed - start
+                start = end
         return None, 0.0
 
     def transmission(self) -> tuple[str, str] | None:
@@ -305,6 +346,8 @@ class Chair:
                 return
             if g.missed != missed:
                 a.audio.cue("hit", 640, 0.65)
+            elif g.index == FRACTURE and g.tick in LOCKS and not g.answered:
+                a.audio.cue("lock", 640, 0.65)
             elif g.response and g.tick == g.response.start:
                 a.audio.cue("ui", 640, 0.7)
             elif g.flight and g.index == 1 and g.tick == g.contact:

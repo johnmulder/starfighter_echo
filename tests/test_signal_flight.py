@@ -114,7 +114,7 @@ def test_switching_sources_unlocks_and_cache_lifetime(tmp_path: Path) -> None:
     Replay.from_game(campaign_clear(0)).save(path)
     a = App(tmp_path)
     choose(a, TITLE)
-    with patch.object(a, "watch_flight", wraps=a.watch_flight) as read:
+    with patch.object(a, "watch_recording", wraps=a.watch_recording) as read:
         press(a, "down")
         press(a, "right")
         a.draw()

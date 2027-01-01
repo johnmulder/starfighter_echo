@@ -185,7 +185,7 @@ def draw(
         if fracture:
             # Hold Mara's unease through the question. Let Sol soften first.
             mood = WORRIED if close else REST
-            if not still and start >= (12 if nine else 9):
+            if not still and start >= (12 if nine else 10):
                 mood = SMILE if choice == 1 or who == "SOL" else REST
         c.poly(
             [(640 + side * u, v) for u, v in ((640, 80), (254, 80), (313, 354), (640, 354))], DARK

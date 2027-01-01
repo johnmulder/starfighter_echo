@@ -10,8 +10,19 @@ from .cinema import art
 from .convoy import Convoy
 from .dialogue import SCRIPT
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas
-from .sim import BLACKOUT_PULSES, HZ, LIMIT, Game
-from .watch import CONTACT, DECISION, LAMP_START, SYSTEMS, TOLERANCE, WATCHES, Watch
+from .sim import BLACKOUT_PULSES, HUNTER_WINDUP, HZ, LIMIT, Game
+from .watch import (
+    CONTACT,
+    DECISION,
+    FRACTURE,
+    LAMP_START,
+    LOCKS,
+    SYSTEMS,
+    TOLERANCE,
+    WATCHES,
+    Watch,
+    standard_fracture,
+)
 
 if TYPE_CHECKING:
     from .ui import Interface
@@ -26,10 +37,16 @@ def draw(ui: "Interface") -> None:
     board = a.page == "chair"
     index = a.selection if board else g.index
     t = 9 - 3 * cos(a.page_time / 3) if board else g.tick / HZ
-    saved = a.chair.recording(index) if board and index <= len(a.chair.bests) else None
+    recording = a.chair.recording(index) if board and index <= len(a.chair.bests) else None
+    saved = recording[0] if recording else None
     safe = a.page == "watch_result" and bool(g.stars)
     if saved and index not in a.chair.standard:
         watch_finale.draw(ui.cinema, saved, -1, t, None, 0, None)
+    elif board and index == FRACTURE:
+        if index <= len(a.chair.bests):
+            watch_finale.draw(ui.cinema, standard_fracture(), -1, t, None, 0, None)
+        else:
+            ui.cinema.background(0)
     elif safe and g.flight:
         stem, elapsed = a.chair.result_line()
         line = SCRIPT[stem] if stem else None
@@ -41,6 +58,7 @@ def draw(ui: "Interface") -> None:
             line[0] if line else None,
             elapsed,
             a.audio.voices.get(line) if line else None,
+            nine=g.nine,
         )
     else:
         chair_view.draw(
@@ -52,16 +70,17 @@ def draw(ui: "Interface") -> None:
             docked=g.docked and not board,
             safe=safe,
             flight=a.chair.cursor.game if a.chair.cursor and not board else None,
+            plotted=g.answered_at,
         )
     c.box(0, 0, 1280, 80, DARK)
     c.box(0, 354, 1280, 366, DARK)
     c.line((0, 354), (1280, 354), LINE)
     if board:
-        _list(ui, saved)
+        _list(ui, saved, bool(recording and recording[1]))
         return
 
     c.stripes(57, 40, ORANGE)
-    source = "YOUR FLIGHT" if g.flight else "MARIGOLD"
+    source = "YOUR FLIGHT" if g.recorded else "MARIGOLD"
     c.mono(f"{source}   /   WATCH  0{index + 1}", 90, 24, TEAL, 14, tracking=2)
     c.text(g.spec.title.upper(), 88, 53, 27, WHITE, "display")
     aboard = "74 ABOARD   +   12 OUT" if index == 2 and not g.docked else "86 ABOARD"
@@ -84,7 +103,7 @@ def _ratings(c: Canvas, x: int, y: int, rating: int) -> None:
         c.diamond(x + n * 22, y, 7, GOLD if n < rating else LINE, 0 if n < rating else 2)
 
 
-def _list(ui: "Interface", saved: Game | None) -> None:
+def _list(ui: "Interface", saved: Game | None, nine: bool) -> None:
     a, c = ui.a, ui.c
     bests = a.chair.bests
     s = WATCHES[a.selection]
@@ -92,15 +111,17 @@ def _list(ui: "Interface", saved: Game | None) -> None:
     c.box(60, 175, 4, 144, GOLD)
     c.stripes(57, 40, ORANGE)
     c.text(TITLE.upper(), 90, 40, 33, WHITE, "display")
-    c.mono("MARA   /   CAPTAIN OF MARIGOLD", 890, 40, GOLD, 14, "right", 2)
-    c.mono(f"{len(bests)} / 3   COMPLETE", 1212, 40, TEAL, 16, "right")
+    fracture = a.selection == FRACTURE
+    caption = "FLASHBACK   /   BEFORE YOU ASK" if fracture else "MARA   /   CAPTAIN OF MARIGOLD"
+    c.mono(caption, 890, 40, GOLD, 14, "right", 2)
+    c.mono(f"{len(bests)} / {len(WATCHES)}   COMPLETE", 1212, 40, TEAL, 16, "right")
     c.mono("CHOOSE A WATCH", 82, 394, DIM, 14, tracking=2)
-    ui.menu(78, 451, 328, 57)
+    ui.menu(78, 440, 328, 50)
     for i in range(len(WATCHES)):
         if i <= len(bests):
-            _ratings(c, 432, 451 + 57 * i, bests[i] if i < len(bests) else 0)
+            _ratings(c, 432, 440 + 50 * i, bests[i] if i < len(bests) else 0)
         else:
-            c.mono("LOCKED", 421, 451 + 57 * i, DIM, 14)
+            c.mono("LOCKED", 421, 440 + 50 * i, DIM, 14)
     if a.selection > len(bests):
         c.text(f"Finish {WATCHES[a.selection - 1].title} to take this watch.", 532, 489, 24)
     else:
@@ -116,7 +137,7 @@ def _list(ui: "Interface", saved: Game | None) -> None:
             c.mono("STANDARD    /    60 SECONDS", 535, 394, TEAL, 14, tracking=2)
         c.text(s.objective, 534, 433, 24, WHITE, max_w=666)
         advice = s.advice
-        if linked:
+        if linked and not fracture:
             advice = (
                 "When the armor opens, flash the lamp to mark the gap.",
                 "Tap twice. Hold the third light through your recorded crossing.",
@@ -125,7 +146,9 @@ def _list(ui: "Interface", saved: Game | None) -> None:
         c.text(advice, 535, 469, 19, GOLD, max_w=670)
         x = c.key(ui.key("left") + " / " + ui.key("right"), 535, 518, "Route power")
         x = c.key(ui.key("fire"), x, 518, "Issue order")
-        if a.selection == 1 or linked:
+        if fracture:
+            c.key(ui.key("focus"), x, 518, "Plot strike")
+        elif a.selection == 1 or linked:
             c.key(ui.key("focus"), x, 518, "Bow lamp" if a.selection == 1 else "Signal")
         c.text(
             "Keep every circuit above zero. Losing all three safety bars ends the watch.",
@@ -135,11 +158,22 @@ def _list(ui: "Interface", saved: Game | None) -> None:
             DIM,
             max_w=673,
         )
-        route = ("Split Gate", "Blackout", "The Convoy")[a.selection]
+        route = ("Split Gate", "Blackout", "The Convoy", "Fracture")[a.selection]
         detail = f"Clear {route} in the campaign to signal your own flight."
-        if saved:
+        if fracture:
+            if not a.progress.answered:
+                detail = (
+                    "In campaign Fracture, let Mara finish her question and retry to unlock Nine."
+                )
+            elif not a.settings.story:
+                detail = "Turn on Story scenes to hear the crew."
+            elif linked and not nine:
+                detail = "Kit didn’t answer on this pass. Switch to Standard to revisit Nine."
+            else:
+                detail = "Opens with Nine. A retry takes you straight back to the bridge."
+        elif saved:
             detail = (
-                "Signals outside Blackout are optional. Your campaign flight stays intact."
+                "Only the Blackout lamp and Fracture plot are required. Kit’s flight stays intact."
                 if linked
                 else "Standard watches use a scripted flight. Switch to fly with your recording."
             )
@@ -184,7 +218,7 @@ def _summary(ui: "Interface", g: Watch) -> None:
     if paused:
         title, detail = "WATCH PAUSED", g.spec.advice
     elif g.stars:
-        title = ("GATE CLEAR", "RADIO RESTORED", "KESTREL DOCKED")[g.index]
+        title = ("GATE CLEAR", "RADIO RESTORED", "KESTREL DOCKED", "COURSE CLEAR")[g.index]
         assert g.assignment
         detail = g.assignment.result
         _ratings(c, 431, 404, g.stars)
@@ -216,7 +250,10 @@ def _summary(ui: "Interface", g: Watch) -> None:
         )
     elif g.stars:
         if g.flight:
-            if g.response:
+            if g.index == FRACTURE:
+                assert g.answered_at is not None
+                detail = f"Strike plotted at {g.answered_at / HZ:.2f} s"
+            elif g.response:
                 if g.answered_at is not None:
                     detail = f"{g.response.reply} at {g.answered_at / HZ:.2f} s"
                 else:
@@ -229,6 +266,8 @@ def _summary(ui: "Interface", g: Watch) -> None:
             c.text("Earn two stars with no misses. For three, also finish with", 508, 495, 18, DIM)
             c.text("at least 35% on every circuit.", 508, 524, 18, DIM)
         if line := a.chair.transmission():
+            if g.index == FRACTURE:
+                c.mono("PRIVATE   /   BRIDGE", 508, 547, DIM, 13, tracking=2)
             c.mono(line[0], 508, 582, TEAL if line[0] == "SOL" else GOLD, 15)
             c.text(line[1], 577, 582, 20, WHITE, max_w=620)
     _menu_footer(ui, "Resume" if paused else "Watch list")
@@ -249,7 +288,10 @@ def _live(ui: "Interface", g: Watch) -> None:
         c.text(line[1].replace("\n", " "), 237, 383, 20, WHITE, max_w=824)
     else:
         c.mono("OBJECTIVE", 56, 383, DIM, 14, tracking=2)
-        c.text(g.spec.objective, 237, 383, 20, WHITE)
+        objective = g.spec.objective
+        if g.index == FRACTURE and g.answered:
+            objective = "Strike plotted. Keep the ferry clear and bring Kit home."
+        c.text(objective, 237, 383, 20, WHITE)
     c.line((54, 410), (1226, 410), LINE)
     if g.signal:
         _lamp(ui, g)
@@ -286,6 +328,8 @@ def _live(ui: "Interface", g: Watch) -> None:
     x = c.key(ui.key("fire"), x, 671, "Issue order")
     if g.index == 1:
         x = c.key(ui.key("focus"), x, 671, "Bow lamp")
+    elif g.index == FRACTURE:
+        x = c.key(ui.key("focus"), x, 671, "Plot strike")
     elif g.response:
         x = c.key(ui.key("focus"), x, 671, "Signal")
     c.key(ui.key("pause"), x, 671, "Pause")
@@ -298,6 +342,22 @@ def _recorder(ui: "Interface", g: Watch, flight: Game) -> None:
     c = ui.c
     color = TEAL
     cue = g.response
+    if (at := g.next_lock) is not None:
+        attempt = LOCKS.index(at) + 1
+        charging = g.tick >= at
+        color = GOLD if charging else WHITE
+        label = (
+            ui.key("focus") + "   PLOT NOW"
+            if charging
+            else f"RING IN {ceil((at - g.tick) * 10 / HZ) / 10:.1f} s"
+        )
+        c.shade(235, DARK, 200, 85, 332, 34)
+        c.box(200, 85, 4, 34, color)
+        c.text(label, 216, 102, 17, color, "mono", tracking=1, max_w=207)
+        c.mono(f"{attempt} / 3", 513, 102, color, 16, "right", 2)
+        if charging:
+            c.box(200, 119, 332 * (at + HUNTER_WINDUP - g.tick) / HUNTER_WINDUP, 3, GOLD)
+        return
     if cue and cue.start - 2 * HZ <= g.tick < cue.end + HZ:
         if g.answered:
             label = cue.reply
@@ -315,6 +375,8 @@ def _recorder(ui: "Interface", g: Watch, flight: Game) -> None:
         label = "Catch armed" if not g.next_order else f"Hull   {live.hull} / {live.max_hull}"
     elif g.tick >= flight.tick:
         label = f"Clear   {flight.tick / HZ:.2f} s"
+    elif g.index == FRACTURE:
+        label = "Strike plotted"
     elif g.crossing and g.tick >= g.crossing:
         label = "Kit crossed" if g.jammed else "Contact restored"
     else:
