@@ -20,9 +20,11 @@ def _finish(
     c: Canvas, x: int, y: int, w: int, h: int, *colors: Color, across: bool = False
 ) -> None:
     """Shade metal or enamel from a narrow strip of sampled colours."""
-    strip = pg.Surface((1, len(colors)))
+    # Smooth scaling samples two neighbors on each expanded axis, even
+    # along the constant edge. A single row could crash the Windows build.
+    strip = pg.Surface((2, len(colors)))
     for i, color in enumerate(colors):
-        strip.set_at((0, i), color)
+        strip.fill(color, (0, i, 2, 1))
     if across:
         strip = pg.transform.rotate(strip, 90)
     c.screen.blit(pg.transform.smoothscale(strip, px(w, h)), px(x, y))

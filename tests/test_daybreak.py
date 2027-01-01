@@ -3,7 +3,7 @@
 import pygame as pg
 import pytest
 
-from echo.daybreak import MINT, draw
+from echo.daybreak import MINT, _finish, draw
 from echo.graphics import ORANGE, TEAL, Canvas, px
 
 pytestmark = pytest.mark.usefixtures("desktop")
@@ -12,6 +12,27 @@ pytestmark = pytest.mark.usefixtures("desktop")
 def _view(c: Canvas) -> bytes:
     area = c.screen.subsurface(pg.Rect(px(180, 90), px(920, 260)))
     return pg.image.tobytes(pg.transform.smoothscale(area, (230, 65)), "RGB")
+
+
+@pytest.mark.parametrize("across", [True, False])
+def test_gradient_has_neighbors_along_both_scaled_axes(
+    monkeypatch: pytest.MonkeyPatch, across: bool
+) -> None:
+    smoothscale = pg.transform.smoothscale
+
+    def scale(strip: pg.Surface, size: tuple[int, int]) -> pg.Surface:
+        # Reject an unsafe strip before the native filter can read past its edge.
+        assert min(strip.get_size()) >= 2
+        return smoothscale(strip, size)
+
+    monkeypatch.setattr(pg.transform, "smoothscale", scale)
+    c = Canvas()
+    _finish(c, 0, 0, 77, 48, ORANGE, TEAL, MINT, across=across)
+    assert c.screen.get_at((0, 0))[:3] == ORANGE
+    x, y = px(38, 24)
+    middle = c.screen.get_at((x, y))
+    assert middle == c.screen.get_at((x, 0) if across else (0, y))
+    assert middle != c.screen.get_at((0, y) if across else (x, 0))
 
 
 @pytest.mark.parametrize("room", ("galley", "window", "bridge"))
