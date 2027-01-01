@@ -28,6 +28,10 @@ GALLEY = (
     "kit_dawn_bottle",
     "sol_dawn_fresh",
 )
+HANDOVER = (
+    ("sol_dawn_hands", "kit_dawn_now", "sol_dawn_coffee"),
+    ("sol_dawn_seat", "kit_dawn_before", "sol_dawn_coat"),
+)
 GLARE = (
     "sol_dawn_glare",
     "kit_dawn_glare",
@@ -55,7 +59,10 @@ class Dawn:
     def __init__(self, app: "App"):
         self.app = app
         self.source = app.page
-        self.shared = app.progress.endings[-1:] == ["keep"]
+        ending = app.progress.endings[-1] if app.progress.endings else ""
+        self.shared = ending == "keep"
+        helm = app.chair.helm.get(ending)
+        self.handover = HANDOVER[helm] if helm is not None else ()
         self.passage = Passage(self.shared)
         self.phase = "deck"
         self.room = ROOMS[0]
@@ -140,7 +147,8 @@ class Dawn:
     def _visit(self) -> None:
         if self.room == "galley":
             self.met_sol = True
-            self.talk(GALLEY + (() if self.drawing else ("sol_dawn_nell",)), "deck")
+            invitation = () if self.drawing else ("sol_dawn_nell",)
+            self.talk(GALLEY + self.handover + invitation, "deck")
         elif self.room == "window":
             self._enter("card")
         elif self.app.settings.story:

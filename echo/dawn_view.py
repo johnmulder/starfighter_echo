@@ -56,6 +56,8 @@ def _stage(ui: "Interface") -> None:
         "mara_dawn_twice": "KIT",
         "mara_dawn_sleep": "KIT",
         "sol_dawn_fresh": "KIT",
+        "sol_dawn_coat": "KIT",
+        "sol_dawn_coffee": "KIT",
     }.get(cue)
     close = reaction or (speaker if word in ("once", "first", "wake", "lesson", "cup") else "")
     if word in ("passenger", "race"):
@@ -65,6 +67,8 @@ def _stage(ui: "Interface") -> None:
         c.shade(82)
         if word == "sleep":
             mood = BLINK
+        if cue in ("sol_dawn_coat", "sol_dawn_coffee"):
+            mood = SMILE if still or t > 0.68 else REST
         if word in ("signed", "fresh"):
             mood = SMILE if still or t > 2.25 else REST
         if close == "KIT":
