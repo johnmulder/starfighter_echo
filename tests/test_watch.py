@@ -43,17 +43,33 @@ SWITCHES: tuple[dict[float, int | tuple[int, int]], ...] = (
         51: NAV,
         55: EMERGENCY,
     },
+    {
+        7: COMMS,
+        14: EMERGENCY,
+        22: NAV,
+        29: (COMMS, EMERGENCY),
+        34: (EMERGENCY, COMMS),
+        37: NAV,
+        43: EMERGENCY,
+        49: COMMS,
+    },
 )
 CONFIRM = (
     (3, 11, 19, 32, 40, 46, 53),
     (2, 7, 19, 25, 32, 39, 44, 50, 56),
     (2.5, 7, 14, 19, 25, 32, 37, 44, 49, 53, 57),
+    (2, 11, 19, 32, 40, 46, 53),
 )
 
 
 def command(game: Watch, choice: int) -> str | None:
     """One command at the current ship tick. The caller handles the decision menu."""
     seconds = game.tick / HZ
+    if game.index == 3:
+        if seconds == 8.5:
+            return "focus"
+        if seconds == 8.6:
+            return "release"
     if game.index == 1:
         if seconds in (12.5, 13.2, 14):
             return "focus"
@@ -69,7 +85,7 @@ def command(game: Watch, choice: int) -> str | None:
     return "right" if dest == (game.selected + 1) % 3 else "left"
 
 
-def play(index: int, choice: int = 0, *, until: int = LIMIT, skip: tuple[int, ...] = ()) -> Watch:
+def play(index: int, choice: int = 0, *, until: int = LIMIT, skip: tuple[float, ...] = ()) -> Watch:
     game = Watch(index)
     held = False
     for _ in range(until):
@@ -82,8 +98,9 @@ def play(index: int, choice: int = 0, *, until: int = LIMIT, skip: tuple[int, ..
             game.selected = (game.selected + (1 if action == "right" else -1)) % 3
         elif action == "fire" and game.tick / HZ not in skip:
             assert game.issue()
-        elif action == "focus":
-            assert game.flash() and game.lamp
+        elif action == "focus" and game.tick / HZ not in skip:
+            assert game.flash()
+            assert game.answered if index == 3 else game.lamp
             held = True
         elif action == "release":
             held = False

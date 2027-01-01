@@ -1,10 +1,25 @@
 """Marigold's bridge clock, generator, orders and crew decisions."""
 
+from functools import cache
 from typing import NamedTuple
 
 from .blackout import crossing_tick
 from .convoy import LIFETIME, SIDES, WAVES, Convoy
-from .sim import BLACKOUT_PULSES, CROSS_START, HZ, LIMIT, OPEN, SYNC, Game
+from .sim import (
+    BLACKOUT_PULSES,
+    CROSS_START,
+    HUNTER_PERIOD,
+    HUNTER_START,
+    HUNTER_WINDUP,
+    HZ,
+    LIMIT,
+    NODE_LOCK,
+    OPEN,
+    SYNC,
+    Game,
+    Input,
+)
+from .training import CROSSING, prepared
 
 NAV, COMMS, EMERGENCY = range(3)
 SYSTEMS = ("Navigation", "Comms", "Emergency")
@@ -13,6 +28,22 @@ DECISION = 28 * HZ
 LAMP_START = 10 * HZ
 CONTACT = OPEN + SYNC
 TOLERANCE = HZ // 3
+FRACTURE = 3
+# Plot before the relays open. Later strikes still appear on the glass.
+LOCKS = (HUNTER_START, NODE_LOCK, NODE_LOCK + HUNTER_PERIOD)
+
+
+@cache
+def standard_fracture() -> Game:
+    """Run the training formation through a real, repeatable Hunter victory."""
+    flight = Game(prepared(3, 1), mission=3)
+    while flight.outcome == "flying":
+        t = flight.tick
+        right = 2 * HZ <= t < 2 * HZ + CROSSING
+        left = 19 * HZ <= t < 19 * HZ + CROSSING
+        flight.step(Input(dx=int(right) - int(left), fire=True, focus=not (left or right)))
+    assert flight.outcome == "won"
+    return flight
 
 
 class Order(NamedTuple):
@@ -139,6 +170,36 @@ WATCHES = (
             Order(56, 60, EMERGENCY, 32, "Catch the launch", True, True),
         ),
     ),
+    Station(
+        "Fracture",
+        "Plot one Hunter strike to steer Marigold clear.",
+        "Tap during a charging ring. You have three chances.",
+        "Kit’s gone quiet. What should he hear on the way home?",
+        (
+            Assignment(
+                "Leave my mic open",
+                Order(30, 36, COMMS, 38, "Open a private channel", True),
+                "mara_before_mic",
+                "sol_before_open",
+                "Sol kept the line open between you and Kit.",
+            ),
+            Assignment(
+                "Let him hear the galley",
+                Order(30, 36, EMERGENCY, 34, "Power the galley intercom", True),
+                "mara_before_galley",
+                "sol_before_toast",
+                "Sol patched the breakfast rush through to Kit.",
+            ),
+        ),
+        (
+            Order(1, 8, NAV, 22, "Chart the debris field"),
+            Order(9, 15, COMMS, 26, "Isolate Kit’s live signal"),
+            Order(17, 24, EMERGENCY, 30, "Secure the cabin deck"),
+            Order(37, 43, NAV, 24, "Steer clear of the strike"),
+            Order(44, 50, EMERGENCY, 28, "Release the cabin locks"),
+            Order(52, 60, COMMS, 30, "Send Kit the rendezvous", True),
+        ),
+    ),
 )
 
 
@@ -172,9 +233,13 @@ def response(flight: Game) -> Response | None:
 class Watch:
     """One attempt. Charge is stored in 120ths of a percent to avoid drift."""
 
-    def __init__(self, index: int, flight: Game | None = None):
+    def __init__(self, index: int, flight: Game | None = None, *, nine: bool = False):
         self.index = index
         self.spec = WATCHES[index]
+        self.recorded = flight is not None
+        self.nine = nine
+        if index == FRACTURE and not flight:
+            flight = standard_fracture()
         self.flight = flight
         self.response = response(flight) if flight else None
         self.answered_at: int | None = None
@@ -235,6 +300,13 @@ class Watch:
     @property
     def answered(self) -> bool:
         return self.answered_at is not None
+
+    @property
+    def next_lock(self) -> int | None:
+        """The pending or charging ring. The instant of impact is already too late."""
+        if self.index != FRACTURE or self.answered:
+            return None
+        return next((t for t in LOCKS if self.tick < t + HUNTER_WINDUP), None)
 
     @property
     def can_respond(self) -> bool:
@@ -318,9 +390,13 @@ class Watch:
         return False
 
     def flash(self) -> bool:
-        """Key down triggers a short pulse or closes the switch for the long one."""
+        """Route the Focus key to the plotter or the bow lamp."""
         if self.status != "running":
             return False
+        if (lock := self.next_lock) is not None and self.tick >= lock:
+            self.answered_at = self.tick
+            self.note("Strike plotted")
+            return True
         if self.response and self.can_respond:
             self.answered_at = self.tick
             self.lit_until = self.tick + HZ // 2
@@ -363,6 +439,9 @@ class Watch:
         if self.status != "running":
             return
         self.tick += 1
+        if self.index == FRACTURE and self.tick == LOCKS[-1] + HUNTER_WINDUP and not self.answered:
+            self.fail("No strike plotted", "Tap while one of the first three rings is charging.")
+            return
         if self.signal:
             self._light(held)
             if self.status == "lost":
