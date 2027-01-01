@@ -12,7 +12,7 @@ from .convoy import DIVE, LANES, STAGING_Y, WAVES, Convoy, route
 from .escort_art import MINT, backdrop, kestrel
 from .fleet import ease
 from .graphics import DARK, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, px, sprite, tint
-from .scene import ghost, node
+from .scene import CRIMSON, ghost, node, reflection
 from .sim import (
     CORE,
     CROSS_START,
@@ -291,6 +291,42 @@ def _rescue(camera: Cinema, flight: Convoy, tick: int, choice: int, docked: bool
         c.box(x - 7 * flight.max_hull + 14 * i, y + 34, 11, 5, color if i < flight.hull else LINE)
 
 
+def _beacon(camera: Cinema, flight: Game, tick: int) -> None:
+    """Follow the red copies and the lanes that still threaten Kit after each burst."""
+    c = camera.c
+    contrast = camera.settings.contrast
+    still = camera.settings.reduced
+    last = -100.0
+    for lane in sorted(flight.mirror_lanes):
+        # Converging shots share a guide. Keep both sides of a spreading volley.
+        if lane - last < 14:
+            continue
+        last = lane
+        x, _ = _project(lane, 0)
+        for top in range(185, 282, 16):
+            c.line((x, top), (x, top + 8), DARK, 5)
+            c.line((x, top), (x, top + 8), WHITE if contrast else CRIMSON, 2)
+        c.poly([(x - 8, 292), (x, 303), (x + 8, 292)], WHITE if contrast else CRIMSON)
+    for enemy in flight.reflections:
+        if still:
+            # Hold the same recorded pose as the corresponding echo below.
+            p = flight.echoes[enemy.owner - 1].poses[tick - 1]
+            x, y = _project(1280 - p.x, 115 + (640 - p.y) * 0.47)
+            bank = -p.bank
+        else:
+            x, y = _project(enemy.x, enemy.y)
+            bank = enemy.bank
+        c.disc(x, y, 26, DARK)
+        c.arc(x, y, 24, 0, 1, WHITE if contrast else (126, 32, 49))
+        if enemy.charge:
+            c.arc(x, y, 24, 0, 1 if still else enemy.charge, CRIMSON, 4)
+            if not still and camera.settings.flashes:
+                heat = enemy.charge**3 * camera.settings.flashes / 10
+                c.glow(x, y + 20, 54, tint((231, 48, 38), heat))
+        c.img(pg.transform.smoothscale_by(reflection(3 - round(3 * bank)), 0.8), x, y)
+        c.stripes(x - 3 * enemy.owner, y - 8, WHITE if contrast else CRIMSON, enemy.owner, 9)
+
+
 def _fire(camera: Cinema, flight: Game) -> None:
     c = camera.c
     escort = isinstance(flight, Convoy)
@@ -307,6 +343,13 @@ def _fire(camera: Cinema, flight: Game) -> None:
         c.line((x, y), (x - 0.012 * shot.vx, y + 7), ECHO[shot.owner], 1.5)
     for shot in flight.bullets:
         x, y = _project(shot.x, shot.y, escort)
+        if shot.owner < -1:
+            c.disc(x, y, 8 if camera.settings.contrast else 6, DARK)
+            if camera.settings.contrast:
+                c.disc(x, y, 7, WHITE)
+            c.diamond(x, y, 6, CRIMSON)
+            c.disc(x, y, 2, WHITE)
+            continue
         if camera.settings.contrast:
             c.disc(x, y, 6, WHITE)
         c.disc(x, y, 4, ORANGE)
@@ -427,6 +470,16 @@ def _recorded(
             lock = last - (last - HUNTER_START) % HUNTER_PERIOD
             pose = lock + HUNTER_WINDUP if tick >= lock + HUNTER_WINDUP else lock
             tick = max(1, pose, OPEN if tick >= OPEN else 0, flight.opened or 0)
+        elif flight.mission == 4:
+            # Reframe at each warning and scan, even across the eight-second rollover.
+            warning = tick - (flight.copy_age + HZ) % (8 * HZ)
+            scan = warning + HZ
+            tick = max(
+                1,
+                scan if tick >= scan else warning,
+                OPEN if tick >= OPEN else 0,
+                flight.opened or 0,
+            )
         else:
             crossing = crossing_tick(flight) if flight.crossed else 0
             keyframes = (1, 4 * HZ, CROSS_START, crossing or 0, OPEN)
@@ -435,11 +488,27 @@ def _recorded(
         _rescue(camera, flight, tick, choice, docked)
     else:
         _battle(camera, flight, 0 if still else t)
+        if flight.mission == 4:
+            _beacon(camera, flight, tick)
     if not still:
         _fire(camera, flight)
     _formation(camera, flight, tick)
     if flight.mission == 3:
         _hunter(camera, flight, plotted)
+
+
+def _shutters(c: Canvas) -> None:
+    """Close the cabin ports beyond the bridge pillars. Keep the lookout clear."""
+    for side in (-1, 1):
+        for i in range(10):
+            y = 80 + i * 24
+            edge = 640 + (490 + 9 * i) * side
+            far = 640 + 640 * side
+            c.line((edge, y + 14), (far, y), STEEL, 24)
+            c.line((edge, y + 3), (far, y - 11), EDGE, 2)
+            c.line((edge, y + 23), (far, y + 9), DARK, 5)
+            x = 640 + side * (542 + 9 * i)
+            c.line((x, y + 10), (x + side * 18, y + 8), MINT, 5)
 
 
 def draw(
@@ -453,6 +522,7 @@ def draw(
     safe: bool = False,
     flight: Game | None = None,
     plotted: int | None = None,
+    guarded: bool = False,
 ) -> None:
     """Render Marigold's view at ship time t in seconds, independent of display rate."""
     c = camera.c
@@ -487,4 +557,6 @@ def draw(
             _approach(camera, t, choice, docked)
         else:
             _crossing(camera, index, t, choice)
+    if guarded:
+        _shutters(c)
     _glass(c, lamp, 0 if camera.settings.reduced else camera.settings.flashes, safe)
