@@ -7,6 +7,7 @@ from .blackout import crossing_tick
 from .convoy import LIFETIME, SIDES, WAVES, Convoy
 from .sim import (
     BLACKOUT_PULSES,
+    COPY_LENGTH,
     CROSS_START,
     HUNTER_PERIOD,
     HUNTER_START,
@@ -19,6 +20,7 @@ from .sim import (
     Game,
     Input,
     hunter_target,
+    mirror_bursts,
 )
 from .training import CROSSING, prepared
 
@@ -30,6 +32,8 @@ LAMP_START = 10 * HZ
 CONTACT = OPEN + SYNC
 TOLERANCE = HZ // 3
 FRACTURE = 3
+LAST_LIGHT = 4
+WARNING = 2 * HZ
 # Plot before the relays open. Later strikes still appear on the glass.
 LOCKS = (HUNTER_START, NODE_LOCK, NODE_LOCK + HUNTER_PERIOD)
 
@@ -45,6 +49,43 @@ def standard_fracture() -> Game:
         flight.step(Input(dx=int(right) - int(left), fire=True, focus=not (left or right)))
     assert flight.outcome == "won"
     return flight
+
+
+@cache
+def standard_light() -> Game:
+    """Wait out both volleys before crossing to the starboard relay."""
+    flight = Game(prepared(4, 1), mission=4)
+    while flight.outcome == "flying":
+        t = flight.tick
+        right = 14 * HZ <= t < 14 * HZ + CROSSING
+        left = flight.opened is not None and flight.opened <= t < flight.opened + CROSSING
+        flight.step(Input(dx=int(right) - int(left), fire=True, focus=not (left or right)))
+    assert flight.outcome == "won"
+    return flight
+
+
+class Scan(NamedTuple):
+    """All copies in one scan share a single cabin shutter cycle."""
+
+    start: int
+    first_shot: int | None
+
+    @property
+    def warning(self) -> int:
+        return (self.first_shot or self.start) - WARNING
+
+    @property
+    def end(self) -> int:
+        return self.start + COPY_LENGTH + HZ
+
+
+def beacon_scans(flight: Game) -> tuple[Scan, ...]:
+    """Only volleys reached during the actual clear can threaten Marigold."""
+    bursts = sorted(t for track in flight.echoes for t in mirror_bursts(track) if t <= flight.tick)
+    return tuple(
+        Scan(start, next((t for t in bursts if start <= t < start + COPY_LENGTH), None))
+        for start in range(4 * HZ, flight.tick + 1, 8 * HZ)
+    )
 
 
 class Order(NamedTuple):
@@ -201,6 +242,36 @@ WATCHES = (
             Order(52, 60, COMMS, 30, "Send Kit the rendezvous", True),
         ),
     ),
+    Station(
+        "Last Light",
+        "Shield the cabin from the Beacon’s return fire.",
+        "Tap once on each red warning. Quiet scans need no action.",
+        "You’ll need both hands free. Where should Sol take the helm?",
+        (
+            Assignment(
+                "From engineering",
+                Order(30, 36, COMMS, 38, "Transfer helm control", True),
+                "mara_weight_remote",
+                "sol_weight_helm",
+                "Sol steered from engineering and stayed on the line.",
+            ),
+            Assignment(
+                "Beside me",
+                Order(30, 36, EMERGENCY, 34, "Power the second station", True),
+                "mara_weight_beside",
+                "sol_weight_coat",
+                "Sol took the seat beside you and brought Marigold through.",
+            ),
+        ),
+        (
+            Order(0, 8, NAV, 22, "Turn the cabin away from the Beacon"),
+            Order(8, 15, COMMS, 24, "Warn the passenger deck"),
+            Order(16, 24, EMERGENCY, 30, "Check the cabin seals"),
+            Order(37, 43, NAV, 24, "Set the homeward course"),
+            Order(44, 50, EMERGENCY, 28, "Restore the aisle lights"),
+            Order(52, 60, COMMS, 30, "Give Kit a private channel", True),
+        ),
+    ),
 )
 
 
@@ -234,13 +305,22 @@ def response(flight: Game) -> Response | None:
 class Watch:
     """One attempt. Charge is stored in 120ths of a percent to avoid drift."""
 
-    def __init__(self, index: int, flight: Game | None = None, *, nine: bool = False):
+    def __init__(
+        self, index: int, flight: Game | None = None, *, nine: bool = False, ending: str = ""
+    ):
         self.index = index
         self.spec = WATCHES[index]
         self.recorded = flight is not None
         self.nine = nine
+        self.ending = ending
         if index == FRACTURE and not flight:
             flight = standard_fracture()
+        self.scans: tuple[Scan, ...] = ()
+        if index == LAST_LIGHT:
+            flight = flight or standard_light()
+            self.scans = beacon_scans(flight)
+        self.guarded_until = 0
+        self.blocked = 0
         self.flight = flight
         self.response = response(flight) if flight else None
         self.answered_at: int | None = None
@@ -302,6 +382,14 @@ class Watch:
     @property
     def answered(self) -> bool:
         return self.answered_at is not None
+
+    @property
+    def scan(self) -> Scan | None:
+        return next((s for s in self.scans if s.warning <= self.tick < s.end), None)
+
+    @property
+    def guarded(self) -> bool:
+        return self.tick < self.guarded_until
 
     @property
     def next_lock(self) -> int | None:
@@ -392,9 +480,17 @@ class Watch:
         return False
 
     def flash(self) -> bool:
-        """Route the Focus key to the plotter or the bow lamp."""
+        """Operate the shutters, plotter or bow lamp on this watch."""
         if self.status != "running":
             return False
+        if self.index == LAST_LIGHT:
+            scan = self.scan
+            if not scan or not scan.first_shot or self.guarded or self.tick >= scan.first_shot:
+                return False
+            self.guarded_until = scan.end
+            self.blocked += 1
+            self.note("Shutters closed")
+            return True
         if (lock := self.next_lock) is not None and self.tick >= lock:
             # The ring stays where the Hunter first saw the echo, even if
             # it crosses the field or disappears before Mara presses the key.
@@ -452,6 +548,12 @@ class Watch:
         if self.status != "running":
             return
         self.tick += 1
+        if self.scans and not self.guarded and any(s.first_shot == self.tick for s in self.scans):
+            self.fail(
+                "Cabin exposed to return fire",
+                "Close the shutters during each red warning, before the first shot.",
+            )
+            return
         if self.index == FRACTURE and self.tick == LOCKS[-1] + HUNTER_WINDUP and not self.answered:
             self.fail("No strike plotted", "Tap while one of the first three rings is charging.")
             return

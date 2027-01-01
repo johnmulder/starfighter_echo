@@ -3,7 +3,7 @@
 import pytest
 
 from echo.sim import BLACKOUT_PULSES, HZ, LIMIT
-from echo.watch import COMMS, DECISION, EMERGENCY, NAV, TOLERANCE, WATCHES, Watch
+from echo.watch import COMMS, DECISION, EMERGENCY, LAST_LIGHT, NAV, TOLERANCE, WATCHES, Watch
 
 # Ship seconds. Top up the idle circuit between the decision and the next order.
 # A pair gives the destinations for the two different assignments.
@@ -53,18 +53,34 @@ SWITCHES: tuple[dict[float, int | tuple[int, int]], ...] = (
         43: EMERGENCY,
         49: COMMS,
     },
+    {
+        7: COMMS,
+        14: EMERGENCY,
+        22: NAV,
+        29: (COMMS, EMERGENCY),
+        34: (EMERGENCY, COMMS),
+        37: NAV,
+        43: EMERGENCY,
+        49: COMMS,
+    },
 )
 CONFIRM = (
     (3, 11, 19, 32, 40, 46, 53),
     (2, 7, 19, 25, 32, 39, 44, 50, 56),
     (2.5, 7, 14, 19, 25, 32, 37, 44, 49, 53, 57),
     (2, 11, 19, 32, 40, 46, 53),
+    (1, 9, 17, 32, 40, 46, 53),
 )
 
 
 def command(game: Watch, choice: int) -> str | None:
     """One command at the current ship tick. The caller handles the decision menu."""
     seconds = game.tick / HZ
+    if game.index == LAST_LIGHT and game.scan and game.scan.first_shot:
+        if seconds == game.scan.start / HZ - 1:
+            return "focus"
+        if game.tick == game.scan.start - HZ // 2:
+            return "release"
     if game.index == 3:
         if seconds == 8.5:
             return "focus"
@@ -100,7 +116,10 @@ def play(index: int, choice: int = 0, *, until: int = LIMIT, skip: tuple[float, 
             assert game.issue()
         elif action == "focus" and game.tick / HZ not in skip:
             assert game.flash()
-            assert game.answered if index == 3 else game.lamp
+            if index == LAST_LIGHT:
+                assert game.guarded
+            else:
+                assert game.answered if index == 3 else game.lamp
             held = True
         elif action == "release":
             held = False
