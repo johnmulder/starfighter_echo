@@ -251,7 +251,7 @@ class Interface:
         elif a.options()[a.selection] == "Echo Trials":
             c.mono("12 TACTICAL PUZZLES   /   UNLIMITED RETRIES", 1204, 664, TEAL, 14, "right")
         elif a.options()[a.selection] == chair.TITLE:
-            c.mono("PLAY AS MARA   /   THREE BRIDGE WATCHES", 1204, 664, GOLD, 14, "right")
+            c.mono("PLAY AS MARA   /   FIVE BRIDGE WATCHES", 1204, 664, GOLD, 14, "right")
         elif a.options()[a.selection] == dawn.TITLE:
             c.mono("EPILOGUE   /   BOARD MARIGOLD", 1204, 664, GOLD, 14, "right")
         elif a.best:

@@ -246,7 +246,7 @@ WATCHES = (
         "Last Light",
         "Shield the cabin from the Beacon’s return fire.",
         "Tap once on each red warning. Quiet scans need no action.",
-        "You’ll need both hands free. Where should Sol take the helm?",
+        "If Kit needs you, where should Sol take the helm?",
         (
             Assignment(
                 "From engineering",

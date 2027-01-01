@@ -94,6 +94,8 @@ def test_own_flight_and_private_conversation(
         a.advance(REPLY_AFTER[stem])
     assert a.chair.transmission() is None
     a.draw()
+    assert a.options()[0] == "Next watch"
+    press(a, "down")
     press(a, "fire")
     assert a.page == "watch" and a.chair.game.flight is g.flight
     assert a.chair.game.nine == nine and not a.chair.game.answered and not a.chair.game.tick

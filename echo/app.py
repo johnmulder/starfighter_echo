@@ -707,6 +707,8 @@ class App:
         return tuple(echoes)
 
     def advance(self, dt: float) -> None:
+        if self.page == "watch_result" and self.chair.result_paused:
+            return
         if self.page == "story" and self.story.paused:
             return
         if self.page == "dawn" and (self.dawn.paused or self.dawn.rearm):
@@ -788,6 +790,9 @@ class App:
         if self.page == "story" and e.type in (pg.WINDOWFOCUSLOST, pg.WINDOWFOCUSGAINED):
             self.story.paused = e.type == pg.WINDOWFOCUSLOST
             self.audio.pause(self.story.paused, scene_time=self.story.scene_time)
+        if self.page == "watch_result" and e.type in (pg.WINDOWFOCUSLOST, pg.WINDOWFOCUSGAINED):
+            self.chair.result_paused = e.type == pg.WINDOWFOCUSLOST
+            self.audio.pause(self.chair.result_paused)
         if e.type in (pg.WINDOWFOCUSLOST, pg.JOYDEVICEREMOVED):
             if self.tactics:
                 self.tactics.interrupt()

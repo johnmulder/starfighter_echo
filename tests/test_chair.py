@@ -8,7 +8,16 @@ import pytest
 
 from echo.app import App
 from echo.campaign import Progress
-from echo.chair import LINE_TIME, REPLY_AFTER, TITLE, TRANSMISSIONS, debrief, records
+from echo.chair import (
+    LINE_TIME,
+    REPLY_AFTER,
+    REUNIONS,
+    TITLE,
+    TRANSMISSIONS,
+    closing_lines,
+    debrief,
+    records,
+)
 from echo.controls import ACTIONS
 from echo.dialogue import BRIDGE_LINES, SCRIPT
 from echo.sim import HZ, LIMIT
@@ -80,7 +89,7 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
         assert g.tick == LIMIT and g.docked == (index == 2)
         assert a.chair.bests == [3] * (index + 1)
         if a.settings.story:
-            for line in debrief(index, choice):
+            for line in closing_lines(g):
                 assert a.chair.transmission() == SCRIPT[line]
                 a.draw()
                 a.advance(REPLY_AFTER.get(line, LINE_TIME))
@@ -94,7 +103,7 @@ def test_keyboard_route_and_reload(tmp_path: Path, fps: int, choice: int) -> Non
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bridge.json", "campaign.json"]
     b = App(tmp_path)
     choose(b, TITLE)
-    assert b.chair.bests == [3, 3, 3, 3] and b.selection == 3
+    assert b.chair.bests == [3] * len(WATCHES) and b.selection == 4
 
 
 def test_bridge_decision_only_pauses_mixer_channels(tmp_path: Path) -> None:
@@ -165,7 +174,7 @@ def test_retry_pausing_locked_routes_and_guest(tmp_path: Path) -> None:
 
 def test_bad_records_and_save_error_are_local(tmp_path: Path) -> None:
     path = tmp_path / "bridge.json"
-    for invalid in ("{", "null", "[true]", "[4]", "[3,1,1,3,2]"):
+    for invalid in ("{", "null", "[true]", "[4]", "[3,1,1,3,2,1]"):
         path.write_text(invalid)
         assert not records(path)
     a = App(tmp_path)
@@ -174,7 +183,7 @@ def test_bad_records_and_save_error_are_local(tmp_path: Path) -> None:
     a.chair.path = path / "unwritable"
     run(a, 0, 30)
     assert a.chair.bests == [3] and "bridge" in a.problem
-    assert path.read_text() == "[3,1,1,3,2]"
+    assert path.read_text() == "[3,1,1,3,2,1]"
 
 
 def test_docking_panel_tracks_power_and_alignment(tmp_path: Path) -> None:
@@ -222,6 +231,8 @@ def test_crew_recordings_and_intercom_timing(tmp_path: Path) -> None:
     for stem, duration in REPLY_AFTER.items():
         gap = duration - a.audio.voices[SCRIPT[stem]].get_length()
         assert 0.2 < gap < 0.5, stem
+    for reunion in REUNIONS.values():
+        heard.update(reunion)
     assert set(BRIDGE_LINES) <= heard
     choose(a, TITLE)
     press(a, "fire")

@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .campaign import ENDINGS
 from .convoy import Convoy
 from .dialogue import SCRIPT
 from .replay import Playback, Replay
 from .sim import HZ, Game
-from .watch import DECISION, FRACTURE, LOCKS, WATCHES, Watch
+from .watch import DECISION, FRACTURE, LAST_LIGHT, LOCKS, WATCHES, Watch
 
 if TYPE_CHECKING:
     from .app import App
@@ -33,10 +34,43 @@ TRANSMISSIONS = (
         (54, 58, "mara_cv_dock"),
     ),
     ((0, 3, "sol_before_plot"),),
+    ((0, 3, "sol_weight_shutters"),),
 )
+REUNIONS: dict[str, tuple[str, ...]] = {
+    "burn": ("kit_weight_gone", "mara_weight_find", "kit_weight_alright", "mara_weight_dream"),
+    "keep": (
+        "mara_weight_seat",
+        "kit_weight_off",
+        "mara_weight_stay",
+        "kit_weight_over",
+        "mara_weight_pillow",
+    ),
+}
 LINE_TIME = 4.5
 # A short breath before a reply, independent of the mixer and voice setting.
 REPLY_AFTER = {
+    "mara_weight_remote": 2.84,
+    "mara_weight_beside": 2.52,
+    "mara_weight_habit": 2.11,
+    "mara_weight_yes": 1.51,
+    "mara_weight_bunk": 3.88,
+    "mara_weight_having": 4.12,
+    "mara_weight_find": 3.36,
+    "mara_weight_dream": 3.51,
+    "mara_weight_seat": 4.13,
+    "mara_weight_stay": 2.77,
+    "mara_weight_pillow": 1.88,
+    "sol_weight_shutters": 2.73,
+    "sol_weight_helm": 3.01,
+    "sol_weight_coat": 2.83,
+    "sol_weight_steer": 2.73,
+    "sol_weight_wheel": 2.50,
+    "sol_weight_link": 3.59,
+    "sol_weight_night": 1.62,
+    "kit_weight_gone": 4.03,
+    "kit_weight_alright": 1.42,
+    "kit_weight_off": 1.86,
+    "kit_weight_over": 1.72,
     "mara_before_mic": 2.74,
     "mara_before_galley": 2.60,
     "mara_before_wrong": 3.29,
@@ -101,12 +135,24 @@ def debrief(index: int, choice: int, *, nine: bool = False) -> tuple[str, ...]:
         if choice:
             return (*private, "sol_before_piece", "mara_before_half")
         return (*private, "sol_before_stay", "mara_before_nothing", "sol_before_breath")
+    if index == LAST_LIGHT:
+        return (
+            "sol_weight_wheel" if choice else "sol_weight_steer",
+            "mara_weight_habit",
+            "sol_weight_link",
+            "mara_weight_yes",
+            "mara_weight_bunk",
+            "sol_weight_night",
+            "mara_weight_having",
+        )
     return ("sol_dock", "mara_chair_home")
 
 
 def closing_lines(g: Watch) -> tuple[str, ...]:
     """Carry Mara's response into the conversation without changing Sol's assignment."""
     ending = debrief(g.index, g.choice, nine=g.nine)
+    if g.index == LAST_LIGHT:
+        return ending + REUNIONS.get(g.ending, ())
     if not g.flight or g.index == FRACTURE:
         return ending
     if isinstance(g.flight, Convoy):
@@ -125,30 +171,45 @@ def closing_lines(g: Watch) -> tuple[str, ...]:
     return ("kit_signal_letgo", "mara_signal_hand", *ending)
 
 
-def records(path: Path) -> list[int]:
-    """One star rating per cleared watch, always in route order."""
+def bridge_profile(path: Path) -> tuple[list[int], dict[str, int]]:
+    """Keep old star lists and ignore damaged handovers independently of ratings."""
     try:
-        ratings = json.loads(path.read_text())
+        data = json.loads(path.read_text())
+        ratings = data.get("stars") if isinstance(data, dict) else data
         if (
             isinstance(ratings, list)
             and len(ratings) <= len(WATCHES)
             and all(type(r) is int and 1 <= r <= 3 for r in ratings)
         ):
-            return ratings
+            relief = data.get("helm") if isinstance(data, dict) else None
+            if len(ratings) == len(WATCHES) and isinstance(relief, dict):
+                return ratings, {
+                    k: v
+                    for k, v in relief.items()
+                    if k in ENDINGS and type(v) is int and v in (0, 1)
+                }
+            return ratings, {}
     except (OSError, ValueError, RecursionError):
         pass
-    return []
+    return [], {}
+
+
+def records(path: Path) -> list[int]:
+    """One star rating per cleared watch, always in route order."""
+    return bridge_profile(path)[0]
 
 
 class Chair:
     def __init__(self, app: "App"):
         self.app = app
         self.path = app.folder / "bridge.json"
-        self.bests = records(self.path)
+        self.bests, self.helm = bridge_profile(self.path)
         self.game = Watch(min(len(self.bests), len(WATCHES) - 1))
-        self.flights: dict[int, tuple[Game, bool] | None] = {}
+        self.flights: dict[int | str, tuple[Game, bool] | None] = {}
+        self.branch = ""
         self.standard: set[int] = set()
         self.cursor: Playback | None = None
+        self.result_paused = False
         self.reply_at = 0
         self.rearm = False
 
@@ -156,11 +217,24 @@ class Chair:
         self.app.audio.stop()
         if self.app.page == "title":
             self.flights.clear()
+            self.branch = self.branches[0]
         self.cursor = None
         self.app.goto("chair", self.game.index if index is None else index)
 
+    @property
+    def branches(self) -> tuple[str, ...]:
+        """Newest earned choice first. Standard always stops before the decision."""
+        return (*reversed(self.app.progress.endings), "")
+
     def recording(self, index: int) -> tuple[Game, bool] | None:
         """Validate once per watch on each visit, including a missing recording."""
+        if index == LAST_LIGHT:
+            if not self.branch:
+                return None
+            if self.branch not in self.flights:
+                flight = self.app.ending_flight(self.branch)
+                self.flights[self.branch] = (flight, False) if flight else None
+            return self.flights[self.branch]
         if index not in self.flights:
             self.flights[index] = self.app.watch_recording(index)
         return self.flights[index]
@@ -168,7 +242,8 @@ class Chair:
     def launch(self, index: int) -> None:
         saved = None if index in self.standard else self.recording(index)
         nine = index == FRACTURE and (saved[1] if saved else self.app.progress.answered)
-        self.game = Watch(index, saved[0] if saved else None, nine=nine)
+        branch = self.branch if index == LAST_LIGHT else ""
+        self.game = Watch(index, saved[0] if saved else None, nine=nine, ending=branch)
         flight = self.game.flight
         self.cursor = Playback(Replay.from_game(flight)) if flight else None
         self.reply_at = 0
@@ -194,6 +269,19 @@ class Chair:
                     return name, elapsed - start
                 start = end
         return None, 0.0
+
+    def result_scene(self) -> tuple[str, float]:
+        """Start the drive animation on the first line of the siblings' exchange."""
+        g = self.game
+        elapsed = self.app.page_time
+        if g.ending and self.app.settings.story:
+            # Accumulate in the same order as result_line to cut on the same frame.
+            cut = 0.0
+            for name in debrief(g.index, g.choice):
+                cut += REPLY_AFTER[name]
+            if elapsed >= cut:
+                return g.ending, elapsed - cut
+        return "", elapsed
 
     def transmission(self) -> tuple[str, str] | None:
         a, g = self.app, self.game
@@ -243,6 +331,7 @@ class Chair:
 
     def _finish(self) -> None:
         a, g = self.app, self.game
+        self.result_paused = False
         a.audio.stop()
         a.goto("watch_result")
         a.audio.cue("won" if g.stars else "fade", 640, 0.7)
@@ -251,10 +340,13 @@ class Chair:
         if g.index == len(self.bests):
             self.bests.append(0)
         self.bests[g.index] = max(self.bests[g.index], g.stars)
+        if g.ending:
+            self.helm[g.ending] = g.choice
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.bests))
+            data = {"stars": self.bests, "helm": self.helm} if self.helm else self.bests
+            tmp.write_text(json.dumps(data))
             tmp.replace(self.path)
         except OSError:
             a.problem = "Could not save bridge progress."
@@ -273,7 +365,12 @@ class Chair:
         a, g = self.app, self.game
         if a.page == "chair" and action in ("left", "right"):
             index = a.selection
-            if index <= len(self.bests) and self.recording(index):
+            if index == LAST_LIGHT and index <= len(self.bests) and self.app.progress.endings:
+                options = self.branches
+                step = 1 if action == "right" else -1
+                self.branch = options[(options.index(self.branch) + step) % len(options)]
+                a.audio.ui()
+            elif index <= len(self.bests) and self.recording(index):
                 self.standard.symmetric_difference_update((index,))
                 a.audio.ui()
             return True
@@ -348,6 +445,8 @@ class Chair:
                 a.audio.cue("hit", 640, 0.65)
             elif g.index == FRACTURE and g.tick in LOCKS and not g.answered:
                 a.audio.cue("lock", 640, 0.65)
+            elif g.scans and (scan := g.scan) and scan.first_shot and g.tick == scan.warning:
+                a.audio.cue("lock", 640, 0.7)
             elif g.response and g.tick == g.response.start:
                 a.audio.cue("ui", 640, 0.7)
             elif g.flight and g.index == 1 and g.tick == g.contact:
