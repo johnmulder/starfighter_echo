@@ -1,6 +1,6 @@
 """Witness the same safe passage through the glass from both ends of a call."""
 
-from math import cos, radians, sin
+from math import cos, radians, sin, tau
 
 import pygame as pg
 
@@ -9,6 +9,7 @@ from .acting import REST, SMILE, WORRIED, actor
 from .cinema import Cinema, art, resized
 from .convoy import Convoy
 from .escort_art import MINT, backdrop
+from .films import _trail
 from .fleet import ease, fragment
 from .graphics import DARK, DIM, GOLD, LINE, TEAL, WHITE, Canvas, px, sprite, tint
 from .sim import HZ, Game
@@ -104,12 +105,68 @@ def _fracture(camera: Cinema, choice: int, t: float) -> None:
         c.disc(x, y, 4, color)
 
 
-def _passage(camera: Cinema, flight: Game, choice: int, t: float) -> None:
+def _release(c: Canvas, t: float) -> None:
+    """The two rings have broken. Each pair of shards has its own spin."""
+    x, y = 644 - 15 * t, 248 + 8 * t
+    heat = 1 - ease(t / 4)
+    # Dissolve even the dark silhouettes into the sunlit clouds.
+    horizon = c.screen.subsurface(pg.Rect(px(378, 80), px(516, 274))).copy()
+    c.glow(x, y, 118, tint((234, 107, 24), heat))
+    for i in range(8):
+        a = i * tau / 8 + 1
+        d = 6 + (24 + i % 3 * 9) * t
+        u, v = x + d * cos(a), y + d * sin(a) * 0.68
+        spin = a + t * (1 if i % 2 else -1)
+        for r, shade in ((25, WHITE), (16, TEAL)):
+            c.arc(u, v, r, spin / tau + 0.19, 0.12, shade, 2)
+        fragment(c, u, v, spin, 7, heat)
+    horizon.set_alpha(round(255 * (1 - heat)))
+    c.screen.blit(horizon, px(378, 80))
+
+
+def _last_light(camera: Cinema, choice: int, ending: str, t: float) -> None:
+    """Listen in eclipse, then cut to the siblings on the sunlit side."""
+    c = camera.c
+    if ending:
+        camera.background(0.31 * t, dawn=True)
+        c.screen.scroll(*px(0, -142))
+        c.shade(95, DARK, 0, 80, 1280, 274)
+    else:
+        sky(c, 4, t)
+        c.screen.scroll(*px(0, -173))
+        camera.wreckage(t * 0.18)
+    # Let the fighter settle into formation while Mara gives Sol the helm.
+    u = 1.0 if ending else ease(t / 15)
+    x, y = 457 + 33 * u + 9 * sin(t * 0.36), 199 + 22 * u + 6 * sin(t * 0.41)
+    fx, fy = 750 - 12 * u, 175 - 17 * u + 4 * cos(t * 0.45)
+    if ending == "burn" and t < 4:
+        _release(c, t)
+    camera.ferry(fx, fy, 0.44, t)
+    camera.dart(x, y, 0.35, 5 + 2 * sin(t * 0.6), t, power=0.65)
+    if ending == "keep":
+        # A flight travels out along Kit's thread. A second one comes back.
+        a = x + 29, y - 15
+        b = fx + 19, fy - 4
+        _trail(c, a, b, 59, TEAL, 2 * t)
+        _trail(c, b, a, -59, GOLD, 2 * t)
+        for point, color in ((a, TEAL), (b, GOLD)):
+            c.glow(*point, 54, color)
+            c.disc(*point, 4, WHITE)
+    elif choice >= 0 and not ending:
+        c.glow(fx + 120, fy - 37, 39, TEAL if choice == 0 else GOLD)
+
+
+def _passage(camera: Cinema, flight: Game, choice: int, t: float, ending: str) -> None:
     c = camera.c
     if isinstance(flight, Convoy):
         _bay(c, flight, choice, t)
         return
-    if flight.mission == 3:
+    if flight.mission == 4:
+        _last_light(camera, choice, ending, t)
+        detail = {"burn": "DRIVE DESTROYED", "keep": "DRIVE SHARED"}.get(
+            ending, f"BEACON DOWN   /   {flight.tick / HZ:.2f} s"
+        )
+    elif flight.mission == 3:
         _fracture(camera, choice, t)
         node = "HIT" if flight.node_down else "INTACT"
         detail = f"NODE {node}  /  CLEAR {flight.tick / HZ:.2f} s"
@@ -158,27 +215,35 @@ def draw(
     sample: pg.mixer.Sound | None,
     *,
     nine: bool = False,
+    ending: str = "",
 ) -> None:
-    """Follow the voices, then leave the central picture on the result screen."""
+    """Reset elapsed at the cut from Sol to Kit. Hold the wide shot after the last line."""
     c = camera.c
     still = camera.settings.reduced
     fracture = flight.mission == 3
-    duration = 22.0 if fracture else 15.0
-    t = 6.0 if still else min(elapsed, duration)
-    _passage(camera, flight, choice, t)
+    last = flight.mission == 4
+    duration = 22.0 if fracture or (last and not ending) else 15.0
+    t = min(elapsed, duration)
+    if still:
+        t = 0.7 if ending == "burn" else 6.0
+    _passage(camera, flight, choice, t, ending)
     if speaker is None:
         return
     # The radio exchange ends after 4.6–5.9 seconds, depending on Mara's signal.
     # Cut to Sol on the next line, never in the middle of Kit's reply.
     start = elapsed - line_time
     watch = 2 if isinstance(flight, Convoy) else flight.mission
-    left = "SOL" if watch in (2, FRACTURE) or start >= 4.5 else "KIT"
-    channel = WATCHES[watch].paths[choice].order.circuit == COMMS
+    if last:
+        left = "KIT" if ending else "SOL"
+        channel = choice == 0 if not ending else ending == "keep"
+    else:
+        left = "SOL" if watch in (2, FRACTURE) or start >= 4.5 else "KIT"
+        channel = WATCHES[watch].paths[choice].order.circuit == COMMS
     waiting = isinstance(flight, Convoy) and flight.missed and start < 5
     panel = c.screen.subsurface(pg.Rect(px(0, 80), px(380, 274)))
     for side, who in ((-1, left), (1, "MARA")):
         x = 640 + side * (443 + 6 * sin(t / 2))
-        close = fracture and nine and who == "MARA"
+        close = ((fracture and nine) or last) and who == "MARA"
         size = 526 if close else 486
         y = -8 if who == "KIT" or close else 10
         mood = WORRIED if waiting else SMILE
@@ -187,6 +252,16 @@ def draw(
             mood = WORRIED if close else REST
             if not still and start >= (12 if nine else 10):
                 mood = SMILE if choice == 1 or who == "SOL" else REST
+        elif last:
+            # Hold a reaction through the speaker's line. Let Mara relax on the answer.
+            mood = REST
+            if not still:
+                if (ending and start < 6) or (who == "MARA" and start < 8):
+                    mood = WORRIED
+                elif (ending == "keep" and start >= 9 and who == "MARA") or (
+                    who == "SOL" and start >= 15
+                ):
+                    mood = SMILE
         c.poly(
             [(640 + side * u, v) for u, v in ((640, 80), (254, 80), (313, 354), (640, 354))], DARK
         )
@@ -206,7 +281,8 @@ def draw(
             reduced=still,
         )
         if who == "MARA":
-            bridge.headset(c, x - size * 0.2, y + size * 0.414, size, 0)
+            lift = float(last and not ending and choice == 1)
+            bridge.headset(c, x - size * 0.2, y + size * 0.414, size, lift)
         if who == "SOL":
             panel.blit(pg.transform.flip(panel, True, False), (0, 0))
         _panel(c, side, channel, t)
