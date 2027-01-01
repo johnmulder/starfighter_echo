@@ -6,6 +6,26 @@ Select a watch with **Up / Down** and start with **Z**. The clock in
 the upper right counts **down**. Times in this guide count **from
 launch**. Use the order countdown on the panel to time each action.
 
+### Signal your own flight
+
+With a matching campaign win, the watch starts in **Your flight**.
+Check the recorded difficulty and flying time above the briefing.
+Use **Left / Right** on the watch list to switch to **Standard** or back.
+Standard uses a scripted crossing and works on a fresh profile.
+
+The bridge looks for your last campaign victory, then a compatible
+personal best. Assisted wins count. The recordings for Split Gate,
+Blackout and The Convoy live in `memory-home.gz`, `memory-both.gz` and
+`memory-docking.gz`. The Convoy supplies Kestrel’s escort. If a recording
+is missing or incompatible, win that mission again to replace it.
+
+Kit flies the route you recorded, down to the moment combat ends.
+Mara still has a full minute of work. The two clocks pause together.
+Retry starts the same flight from the beginning. Nothing on the bridge
+can change a campaign result.
+
+### First watch
+
 1. Start Split Gate with Navigation selected. When the evacuation order
    appears, press **Z**. The order costs 20 percentage points.
 2. Leave Navigation charging for a moment. Then tap **Right** to route
@@ -21,6 +41,9 @@ launch**. Use the order countdown on the panel to time each action.
    have to pay for and confirm the new critical order. Listen for Sol’s
    reply once the work is done.
 
+On a recorded Split Gate watch, the lamp prompt counts down to the
+moment the relays link. Tap **X** on **Mark the gap** to flash Kit.
+
 ### Blackout
 
 The jammer blocks external calls at 4 seconds. Sol can still talk on
@@ -31,8 +54,15 @@ reads **Signal sent**. Release between taps.
 
 The three marks correspond to Kit’s 12.5, 13.25 and 14 second signals.
 Ship time runs at one third speed from 10 to 16.5 seconds. Each mark
-accepts a press up to one real second early or late. If switching
-windows interrupts the long flash, resume and hold **X** again.
+accepts a press up to one real second early or late, with one exception.
+On **Your flight**, start the long light in its band **before** the
+diamond marked **KIT**. Keep holding to the end of the bar, which depends
+on the recorded difficulty. If switching windows interrupts the long
+flash, resume and hold **X** again.
+
+The radio returns when your relays actually linked. If the jammer is
+still active at the decision, you can queue passenger calls. Sol waits
+for contact and your order before connecting the first caller.
 
 ### Kestrel
 
@@ -46,7 +76,16 @@ the center bracket. Each order gives you more than one chance.
 | Winch | 38% Emergency | 1.1 s |
 | Comms with the families | 26% Comms | 0.68 s |
 
+If your escort took damage, tap **X** on **Warn deck** before the
+first impact. On a clean run, **Flash thanks** follows the last
+three-lane wave. On either recording the catch arms the clamps and
+Kestrel docks when the clock reaches zero.
+
 ### Scores, retries and settings
+
+The extra Split Gate and Kestrel signals change the closing dialogue.
+They cost no charge and have no effect on stars. Blackout still needs
+all three flashes. Both flight options share a best rating per watch.
 
 A clear earns one star. Complete every order for two. To earn three,
 also finish with at least 35% on every circuit. Three missed routine
@@ -128,7 +167,10 @@ and branch coverage, run Ruff, strict mypy and the full suite, then
 build, sign-check and smoke-test the Apple Silicon app. Push to GitHub
 and inspect the Actions logs on the pushed revision.
 
-## Verification of the bridge update
+## Verification of the original watches
+
+See [Signal your own flight](SIGNAL_YOUR_OWN_FLIGHT.md) for the recorded
+watches and their acceptance checks.
 
 The 27 focused tests exercise the [simulation](tests/test_watch.py),
 [animated view](tests/test_chair_view.py) and [keyboard and audio

@@ -1,6 +1,6 @@
 [project]
 name = "starfighter-echo"
-version = "1.0.0b6"
+version = "1.0.0b7"
 requires-python = ">=3.13"
 dependencies = ["pygame-ce==2.5.9"]
 

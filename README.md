@@ -131,9 +131,12 @@ In **Settings**, turn off **Story scenes** to skip automatic scenes and radio di
 
 Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer Sol works beside you on the bridge. Start with **Split Gate**, signal Kit through **Blackout**, then bring **Kestrel** home. Each watch lasts one minute of ship time. You can start on a fresh profile or return to a completed watch.
 
+**Signal your own flight.** After a campaign win in Split Gate, Blackout or The Convoy, look for **Your flight** on the corresponding watch. You’ll see your fighter, echoes and the attacks you faced through Marigold’s windows. Use **Left / Right** on the list to switch between the recording and **Standard**. Press **Z** to start.
+
 - **Left / Right** route power. One circuit charges while the others drain. Keep all three above zero.
 - **Z** issues the displayed order. Select its circuit and charge it above the listed cost before the deadline. Missing three routine orders or one critical order ends the watch.
-- **X** operates the bow lamp in Blackout. Tap on each short mark, then hold through the long mark until you see **Signal sent**.
+- **X** operates the bow lamp. In Blackout, tap on each short mark, then hold on the third before Kit crosses. Keep holding until you see **Signal sent**.
+- On a recorded Split Gate or Kestrel watch, tap **X** when prompted to mark the gap, warn the deck or flash thanks. These optional signals change what the crew says afterward. You can still earn all three stars if you miss one.
 - **Up / Down** and **Z** choose Sol’s assignment while the clock is stopped. **Esc** pauses during a watch.
 
 In Kestrel, confirm the approach and the catch when the moving diamond is between the brackets. Sending Sol to the winch widens both windows. See the [bridge guide and implementation plan](CAPTAINS_CHAIR.md) for timing, scores and retries. The watches leave Kit’s campaign and flight records alone.

@@ -61,3 +61,25 @@ from the end of slow time and from the crew’s internal intercom.
 
 Use Beta 7 to distinguish these changes from the Beta 6 cinematic build.
 Keep human sessions deferred and earlier study materials intact.
+
+## Automated verification
+
+The [keyboard tests](tests/test_signal_flight.py) fly eight combinations
+of recorded events and signals at 30, 60 or 120 frames per second. Each
+finishes with three stars and the original flight intact. A separate
+Blackout victory reconnects at 35.07 seconds. With calls queued, Sol
+waits for the link. With the reserve selected, her intercom reply plays
+through the same event. Switching windows during the long flash freezes
+both clocks until the player takes the switch back.
+
+The [recording checks](tests/test_watch_source.py) cover old saves,
+assisted play, damaged files and guest isolation. The [lamp and response
+tests](tests/test_watch_signals.py) check the last valid tick. The
+[window](tests/test_bridge_flight_view.py) and [debrief](tests/test_watch_finale.py)
+tests compare rendered frames and verify the real launch hull, radio
+time and speaker changes. The focused suite exercised every statement
+and branch in `chair`, `watch`, `chair_view`, `console` and `watch_finale`.
+
+For manual checks, see the [bridge guide](CAPTAINS_CHAIR.md). Whether
+players notice the optional signal while routing power remains a
+question for a future human session.

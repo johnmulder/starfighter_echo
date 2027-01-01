@@ -58,16 +58,16 @@ their own reaction shots. Reduced motion holds a still expression. The
 
 ## Campaign scenes
 
-Twelve chapters cut to Kit in the cockpit. *Blackout* follows Sol and
-Mara on the bridge during the power transfer. In *What Mara wants*, the
-camera stays on Mara as Kit answers. All 14 gallery previews hold still
-with reduced motion.
+*Blackout* follows Sol and Mara on the bridge during the power transfer.
+In *What Mara wants*, the camera stays on Mara as Kit answers. All
+gallery previews hold still with reduced motion.
 
 | Campaign scene | Performance |
 | --- | --- |
 | Last ferry, Afterimage | Meet Kit behind the visor. After his first death, catch him checking that he’s still alive. |
 | Porch light | Kit listens to Mara, reaches for the switch and answers with the wing light. Cut outside on the first flash. |
 | Blackout | Sol throws the switch during Mara’s pause. Cabin power drops as the bow lights up. |
+| From both sides | Watch Kit cross in Mara’s light, then see the passengers’ windows come alive. |
 | The Graveyard, Fracture, Last Light | Cut between Kit’s reactions and the flight demonstrations. |
 | Stolen coordinates | Follow Kit’s response to the recording, then show Mara recognizing the scratches on his ship. |
 | Nine | Mara raises her mic after calling Sol. The indicator follows the boom. |
