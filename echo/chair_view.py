@@ -1,16 +1,19 @@
 """Marigold's forward glass, between the captain's readouts and power console."""
 
 from functools import lru_cache
-from math import cos, sin
+from math import atan2, cos, degrees, sin
 
 import pygame as pg
 
 from . import fleet
+from .blackout import crossing_tick
 from .cinema import Cinema, art, resized
+from .convoy import DIVE, LANES, STAGING_Y, WAVES, Convoy, route
 from .escort_art import MINT, backdrop, kestrel
 from .fleet import ease
-from .graphics import DARK, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, px, tint
-from .sim import CROSS_START, HZ, OPEN, SYNC
+from .graphics import DARK, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, px, sprite, tint
+from .scene import ghost
+from .sim import CORE, CROSS_START, CROSS_X, HZ, LIMIT, OPEN, RELAYS, SYNC, TURRET, Game, Point
 from .skies import sky
 
 STEEL = (36, 52, 71)
@@ -65,16 +68,17 @@ def _glass(c: Canvas, lamp: bool, flare: int, safe: bool) -> None:
         c.box(625 + 11 * i, 339, 8, 4, TEAL if safe or lamp else LINE)
 
 
-@lru_cache(maxsize=4)
-def _carrier(index: int, linked: bool) -> pg.Surface:
+@lru_cache(maxsize=12)
+def _carrier(index: int, linked: bool, turret: bool = True, scale: float = 0.46) -> pg.Surface:
     """Project the same articulated hulls as Kit's view at a greater distance."""
     plane = Canvas()
     plane.screen = pg.Surface(px(1280, 300), pg.SRCALPHA)
     fleet.hull(plane, index, 0, 130, link=float(linked))
     for sign, part in ((-1, "door_l"), (1, "door_r")):
         plane.img(fleet.armor(index, part), 640 + sign * (75 if linked else 26), 130)
-    plane.img(fleet.armor(index, "turret"), 640, 220)
-    return pg.transform.smoothscale_by(plane.screen, 0.46)
+    if turret:
+        plane.img(fleet.armor(index, "turret"), 640, 220)
+    return pg.transform.smoothscale_by(plane.screen, scale)
 
 
 def _crossing(camera: Cinema, index: int, t: float, choice: int) -> None:
@@ -153,24 +157,191 @@ def _approach(camera: Cinema, t: float, choice: int, docked: bool) -> None:
         c.img(resized(art("kestrel"), scale / 6.4), x, y)
     else:
         kestrel(c, x, y, scale, t)
+    _winch(c, x + 53 * scale, y - 19 * scale, choice, final, docked)
+    camera.dart(287 + 31 * sin(0.64 * t), 207 + 41 * sin(0.33 * t), 0.36, 3 + 2 * sin(t), t)
+
+
+def _winch(
+    c: Canvas, ax: float, ay: float, choice: int, final: float, docked: bool, mount: float = 160
+) -> None:
     if choice == 0 or final or docked:
         # The starboard clamp locks around the launch after the engines cut.
-        ax, ay = x + 53 * scale, y - 19 * scale
         if choice == 0:
-            c.line((ax, ay), (1094, 160), GOLD, 2)
+            c.line((ax, ay), (1094, mount), GOLD, 2)
             c.disc(ax, ay, 6, GOLD)
         head = ax + 17 if docked else 1094 - 41 * final
-        c.line((head, 160), (1165, 160), DARK, 20)
-        c.line((head, 160), (1165, 160), EDGE, 7)
+        c.line((head, mount), (1165, mount), DARK, 20)
+        c.line((head, mount), (1165, mount), EDGE, 7)
         for side in (-1, 1):
             dy = 23 if docked else 38
-            tip = (head - 10, 160 + side * dy)
-            c.line((head, 160), tip, STEEL, 12)
-            c.line(tip, (head - 39, 160 + side * dy), EDGE, 7)
-            c.disc(head - 37, 160 + side * dy, 4, MINT if docked else GOLD)
-        c.disc(head, 160, 13, STEEL)
-        c.disc(head, 160, 8, MINT if docked else GOLD, 2)
-    camera.dart(287 + 31 * sin(0.64 * t), 207 + 41 * sin(0.33 * t), 0.36, 3 + 2 * sin(t), t)
+            tip = (head - 10, mount + side * dy)
+            c.line((head, mount), tip, STEEL, 12)
+            c.line(tip, (head - 39, mount + side * dy), EDGE, 7)
+            c.disc(head - 37, mount + side * dy, 4, MINT if docked else GOLD)
+        c.disc(head, mount, 13, STEEL)
+        c.disc(head, mount, 8, MINT if docked else GOLD, 2)
+
+
+def _project(x: float, y: float, escort: bool = False) -> Point:
+    # Match the carrier's geometry, then foreshorten the approach to the glass.
+    u = 640 + (x - 640) * 0.6
+    if escort:
+        return u, 201 + (y - 400) * (0.27 if y < 400 else 0.36)
+    return u, 142 + (min(y, TURRET[1]) - CORE[1]) * 0.6 + max(0, y - TURRET[1]) * 0.21
+
+
+def _battle(camera: Cinema, flight: Game, t: float) -> None:
+    c = camera.c
+    x, y = _project(*CORE)
+    linked = flight.opened is not None
+    c.img(_carrier(flight.mission, linked, bool(flight.turret_hp), 0.6), x, y + 12)
+    if linked:
+        c.glow(x, y, 68, (198, 76, 19))
+        c.disc(x, y, 13, ORANGE)
+        c.disc(x, y, 7, WHITE)
+    for (a, b), lit in zip(RELAYS, flight.lit):
+        u, v = _project(a, b)
+        color = TEAL if lit else GOLD if flight.tick >= OPEN else ORANGE
+        c.glow(u, v, 48, tint(color, 0.6))
+        c.diamond(u, v, 10, color, 0 if lit else 2)
+        if flight.jammed:
+            phase = (0.68 * t) % 1
+            c.arc(u, v, 20 + 77 * phase, 0, 1, tint(TEAL, 0.64 - 0.48 * phase), 1.5)
+    if flight.turret_hp:
+        c.glow(*_project(*TURRET), 40, (195, 51, 9))
+    if flight.jammed and flight.tick >= CROSS_START:
+        color = TEAL if flight.crossed else GOLD
+        for height in range(322, 642, 64):
+            u, v = _project(CROSS_X, height)
+            c.line((u, v), (u, v + 7), color, 2)
+    if beam := flight.beam:
+        start = _project(*TURRET)
+        target = _project(*(beam.end if camera.settings.reduced and beam.active else beam.target))
+        c.line(start, target, ORANGE, 8 if beam.active else 2)
+        if beam.active:
+            c.line(start, target, WHITE, 3)
+        else:
+            c.line(start, _project(*beam.end), (147, 59, 30), 2)
+
+
+def _wake(camera: Cinema, flight: Game, t: float) -> None:
+    """Only the wreckage keeps moving once the pilot's recording ends."""
+    if t < 12:
+        hull = _carrier(flight.mission, True, bool(flight.turret_hp), 0.6)
+        width = hull.width // 2
+        for side in (-1, 1):
+            half = hull.subsurface(width if side > 0 else 0, 0, width, hull.height)
+            part = pg.transform.rotozoom(half, -side * 7 * t, 1 + t / 24)
+            x = 640 + side * (192 + 52 * t)
+            camera.c.img(part, x, 154 + (4 + side) * t * t)
+    if not camera.settings.reduced and t < 3:
+        camera.breakup(t, 142)
+    for j, (angle, speed, delay) in enumerate(camera.fragments[:88]):
+        age = t - delay
+        if age < 0:
+            continue
+        reach = speed * age / (age + 4)
+        x = 640 + cos(angle) * reach * 1.7 - age * 9
+        y = 142 + sin(angle) * reach * 0.42 + age * 2
+        fleet.fragment(camera.c, x, y, angle + age / 6, 3 + j % 16, 0.88)
+
+
+def _rescue(camera: Cinema, flight: Convoy, tick: int, choice: int, docked: bool) -> None:
+    c = camera.c
+    x, y = _project(*(route(tick) if camera.settings.reduced else flight.ship), True)
+    for raider in flight.raiders:
+        diving = raider.due - flight.tick <= DIVE
+        dest = (x, y) if camera.settings.reduced else _project(*route(raider.due), True)
+        pos: Point = (
+            (LANES[raider.lane], STAGING_Y) if camera.settings.reduced else (raider.x, raider.y)
+        )
+        a, b = _project(*pos, True)
+        angle = degrees(atan2(dest[0] - a, dest[1] - b)) if diving else 0
+        c.line((a, b), dest, ORANGE if diving else (126, 65, 52), 2)
+        c.glow(a, b, 43, (161, 39, 9))
+        c.img(pg.transform.rotozoom(sprite("salvager"), angle, 0.65), a, b)
+        c.arc(a, b, 20, 0, 1, GOLD if diving else ORANGE, 2)
+    if docked:
+        c.img(resized(art("kestrel"), 1 / 6.4), x, y)
+    else:
+        kestrel(c, x, y, 1, tick / HZ)
+    _winch(c, x + 53, y - 19, choice, ease((tick / HZ - 54) / 6), docked, 173)
+    hurt = flight.last_hit and flight.tick - flight.last_hit[0] < HZ
+    if hurt:
+        c.arc(x, y, 56, 0, 1, ORANGE, 3)
+    color = ORANGE if hurt else MINT
+    for i in range(flight.max_hull):
+        c.box(x - 7 * flight.max_hull + 14 * i, y + 34, 11, 5, color if i < flight.hull else LINE)
+
+
+def _fire(camera: Cinema, flight: Game) -> None:
+    c = camera.c
+    escort = isinstance(flight, Convoy)
+    for warning in flight.barrage:
+        c.line(_project(*warning.muzzle), _project(*warning.end), (159, 66, 33))
+    for f in flight.fighters:
+        x, y = _project(f.x, f.y, escort)
+        c.glow(x, y - 6, 21, (147, 50, 9))
+        c.img(pg.transform.smoothscale_by(sprite(f.kind), 0.5), x, y)
+        if f.lock:
+            c.line((x, y), _project(*f.lock, escort), (193, 77, 40))
+    for shot in flight.shots:
+        x, y = _project(shot.x, shot.y, escort)
+        c.line((x, y), (x - 0.012 * shot.vx, y + 7), ECHO[shot.owner], 1.5)
+    for shot in flight.bullets:
+        x, y = _project(shot.x, shot.y, escort)
+        if camera.settings.contrast:
+            c.disc(x, y, 6, WHITE)
+        c.disc(x, y, 4, ORANGE)
+        c.disc(x, y, 2, WHITE)
+
+
+def _formation(camera: Cinema, flight: Game, tick: int) -> None:
+    c = camera.c
+    tracks = (flight.track, *flight.echoes)
+    for slot in reversed(range(len(tracks))):
+        track = tracks[slot]
+        if slot and not 0 < flight.tick < track.duration:
+            continue
+        pose = track.poses[tick - 1] if tick else flight.pilot
+        x, y = _project(pose.x, pose.y, isinstance(flight, Convoy))
+        bank = 3 + round(3 * pose.bank)
+        color = ECHO[slot] if slot else TEAL
+        c.glow(x, y + 17, 34, tint(color, 0.65))
+        ship = ghost(bank, slot) if slot else sprite(f"pilot{bank}")
+        icon = pg.transform.smoothscale_by(ship, 0.8)
+        c.img(icon, x, y)
+        if slot:
+            c.img(icon, x, y)
+            c.stripes(x - slot * 3, y + 11, color, slot, 7)
+        else:
+            c.diamond(x, y, 7, DARK)
+            c.diamond(x, y, 4, WHITE)
+
+
+def _recorded(camera: Cinema, flight: Game, t: float, choice: int, docked: bool) -> None:
+    still = camera.settings.reduced
+    if not isinstance(flight, Convoy) and flight.outcome == "won":
+        _wake(camera, flight, 4.5 if still else t - flight.tick / HZ)
+        return
+    # Hold the latest key pose between events. A short echo still expires on its own tick.
+    tick = flight.tick
+    if still and tick:
+        if isinstance(flight, Convoy):
+            tick = WAVES[flight.wave - 1][0] if flight.wave else 1
+            if docked:
+                tick = LIMIT
+        else:
+            crossing = crossing_tick(flight) if flight.crossed else 0
+            keyframes = (1, 4 * HZ, CROSS_START, crossing or 0, OPEN)
+            tick = flight.opened or max(k for k in keyframes if k <= tick)
+    if isinstance(flight, Convoy):
+        _rescue(camera, flight, tick, choice, docked)
+    else:
+        _battle(camera, flight, 0 if still else t)
+    if not still:
+        _fire(camera, flight)
+    _formation(camera, flight, tick)
 
 
 def draw(
@@ -182,12 +353,13 @@ def draw(
     choice: int = -1,
     docked: bool = False,
     safe: bool = False,
+    flight: Game | None = None,
 ) -> None:
     """Render Marigold's view at ship time t in seconds, independent of display rate."""
     c = camera.c
     if camera.settings.reduced:
         # Change the still only when the external situation changes.
-        if index == 2 or safe:
+        if flight is not None or index == 2 or safe:
             t = 8.0
         elif t >= 26:
             t = 38.0
@@ -210,7 +382,9 @@ def draw(
         for x0, y0, depth in camera.stars:
             x = (x0 - 14 * depth * t) % 1440 - 80
             c.line((x, y0), (x + 4 * depth, y0 - depth), tint(WHITE, depth * 0.53))
-        if index == 2:
+        if flight is not None:
+            _recorded(camera, flight, t, choice, docked)
+        elif index == 2:
             _approach(camera, t, choice, docked)
         else:
             _crossing(camera, index, t, choice)
