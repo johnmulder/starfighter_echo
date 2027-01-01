@@ -469,8 +469,11 @@ class App:
             try:
                 self.latest.save(self.folder / f"memory-{name}.gz")
             except OSError:
-                destination = "the bridge" if name in ("home", "fracture") else "Story scenes"
-                self.problem = f"Could not save this flight to {destination}."
+                if name in ENDINGS:
+                    self.problem = "Could not save this flight for Story scenes and the bridge."
+                else:
+                    destination = "the bridge" if name in ("home", "fracture") else "Story scenes"
+                    self.problem = f"Could not save this flight to {destination}."
 
     def watch_flight(self, index: int) -> Game | None:
         """Return a verified campaign victory for Mara's selected watch."""
@@ -479,6 +482,10 @@ class App:
 
     def watch_recording(self, index: int) -> tuple[Game, bool] | None:
         """Return the recorded flight and whether Mara heard Nine on this pass."""
+        if index == 4:
+            if self.progress.endings and (flight := self.ending_flight(self.progress.endings[-1])):
+                return flight, False
+            return None
         mission = (0, 1, CONVOY, 3)[index]
         result = self._saved_clear(RECORDED_FLIGHTS[mission], mission, watch=True)
         if not result:
@@ -486,22 +493,31 @@ class App:
         replay, flight = result
         return flight, replay.after_nine and self.progress.answered
 
+    def ending_flight(self, ending: str) -> Game | None:
+        """Use only the last flight saved for this earned Last Light choice."""
+        if ending not in ENDINGS or ending not in self.progress.endings:
+            return None
+        result = self._saved_clear(ending, MEMORY_MISSIONS[ending], watch=True)
+        return result[1] if result else None
+
     def memory_flight(self, clip: str) -> Game | None:
         """Prefer the latest clear. Older pilots may only have a personal best."""
         result = self._saved_clear(clip, MEMORY_MISSIONS[clip], watch=False)
         return result[1] if result else None
 
     def _saved_clear(self, clip: str, mission: int, *, watch: bool) -> tuple[Replay, Game] | None:
-        folders = [self.folder]
-        if watch or clip == "both":
-            folders.append(self.folder / "assisted")
-            if self.settings.assisted:
-                folders.reverse()
-        levels = dict.fromkeys((self.settings.difficulty, 1, 0, 2))
         candidates: list[tuple[Path, int | None]] = [(self.folder / f"memory-{clip}.gz", None)]
-        candidates.extend(
-            (best_file(folder, mission, level), level) for folder in folders for level in levels
-        )
+        # A personal best predates the choice. It cannot identify Mara's watch.
+        if not (watch and clip in ENDINGS):
+            folders = [self.folder]
+            if watch or clip == "both":
+                folders.append(self.folder / "assisted")
+                if self.settings.assisted:
+                    folders.reverse()
+            levels = dict.fromkeys((self.settings.difficulty, 1, 0, 2))
+            candidates.extend(
+                (best_file(folder, mission, level), level) for folder in folders for level in levels
+            )
         for path, level in candidates:
             result = Replay.load_clear(path)
             if not result:
