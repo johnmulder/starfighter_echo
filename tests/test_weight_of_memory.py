@@ -80,8 +80,16 @@ def test_flown_ending_owns_its_own_film(
         assert scene == ("" if stem in private else ending)
         if stem == REUNIONS[ending][0]:
             assert elapsed == 0
+            a.draw()
             a.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+            # A queued click, key or controller press must not launch an unseen retry.
+            a.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=a.buttons[0][0].center, button=1))
+            assert a.page == "watch_result" and a.chair.game is g
+            a.event(pg.event.Event(pg.JOYBUTTONDOWN, instance_id=1, button=0))
+            assert a.page == "watch_result" and a.chair.game is g
+            a.event(pg.event.Event(pg.KEYDOWN, key=pg.K_j))
             a.advance(30)
+            assert a.page == "watch_result" and not a.controls.held
             assert a.chair.result_line() == (stem, 0)
             a.event(pg.event.Event(pg.WINDOWFOCUSGAINED))
         channel = pg.mixer.Channel(_VOICE)

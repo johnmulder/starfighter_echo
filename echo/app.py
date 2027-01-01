@@ -805,6 +805,11 @@ class App:
             elif self.page == "dawn":
                 self.dawn.pause()
             self.binding = False
+        if self.page == "watch_result" and self.chair.result_paused:
+            # Keep device bookkeeping current without accepting an unseen retry.
+            if e.type in (pg.WINDOWFOCUSLOST, pg.JOYDEVICEADDED, pg.JOYDEVICEREMOVED):
+                self.controls.event(e)
+            return
         code = self.controls.event(e)
         if e.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN) and not self.binding:
             self.pointer(e)
