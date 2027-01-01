@@ -22,7 +22,7 @@ from .radio import Radio
 from .replay import Playback, Replay
 from .reports import Report
 from .scene import Scene
-from .sim import HZ, Game, Track
+from .sim import HZ, SEED, Game, Track
 from .sound import Audio
 from .story import CHAPTERS, Story
 from .survival import Survival
@@ -51,6 +51,8 @@ ASSIST_MENU = ("Flight speed", "Aim assist", "Adaptive pace", "High contrast", "
 CLIPS = {name: clip for clip, name in CHAPTERS.items()}
 MEMORY_MISSIONS = {clip: mission for mission, clip in MEMORY_SCENES.items()}
 MEMORY_MISSIONS.update(dict.fromkeys(ENDINGS, len(MISSIONS) - 1))
+# Porch light keeps using the best in the gallery. Mara needs the latest clear.
+AFTER_FLIGHT = {0: "home", **MEMORY_SCENES}
 MISSION_NAMES = tuple(m.name for m in ROUTES)
 TRANSITION = {"won": 0.75, "lost": 0.48}
 
@@ -387,8 +389,8 @@ class App:
             self.award = None
             self.unlocked = ""
             before = self.pilot.unlocked
-            if self.mission in MEMORY_SCENES:
-                self.save_memory(MEMORY_SCENES[self.mission])
+            if self.mission in AFTER_FLIGHT:
+                self.save_memory(AFTER_FLIGHT[self.mission])
             if self.mission == CONVOY:
                 self.progress.rescue = self.progress.endings[-1]
                 self.save_progress()
@@ -442,10 +444,8 @@ class App:
             self.page_time = 1
         if self.page == "won" and self.mission == len(MISSIONS) - 1:
             self.goto("choice")
-        elif self.page == "won" and self.mission in MEMORY_SCENES and self.settings.story:
-            self.start_story(MEMORY_SCENES[self.mission], "won")
-        elif self.page == "won" and self.mission == 0 and self.settings.story:
-            self.start_story("home", "won")
+        elif self.page == "won" and self.mission in AFTER_FLIGHT and self.settings.story:
+            self.start_story(AFTER_FLIGHT[self.mission], "won")
         elif (
             self.page == "lost"
             and self.settings.story
@@ -460,13 +460,21 @@ class App:
             try:
                 self.latest.save(self.folder / f"memory-{name}.gz")
             except OSError:
-                self.problem = "Could not save this flight to Story scenes."
+                destination = "the bridge" if name == "home" else "Story scenes"
+                self.problem = f"Could not save this flight to {destination}."
+
+    def watch_flight(self, index: int) -> Game | None:
+        """Return a verified campaign victory for Mara's selected watch."""
+        mission = (0, 1, CONVOY)[index]
+        return self._saved_clear(AFTER_FLIGHT[mission], mission, watch=True)
 
     def memory_flight(self, clip: str) -> Game | None:
         """Prefer the latest clear. Older pilots may only have a personal best."""
-        mission = MEMORY_MISSIONS[clip]
+        return self._saved_clear(clip, MEMORY_MISSIONS[clip], watch=False)
+
+    def _saved_clear(self, clip: str, mission: int, *, watch: bool) -> Game | None:
         folders = [self.folder]
-        if clip == "both":
+        if watch or clip == "both":
             folders.append(self.folder / "assisted")
             if self.settings.assisted:
                 folders.reverse()
@@ -480,7 +488,7 @@ class App:
             if not result:
                 continue
             replay, flight = result
-            if replay.elite or replay.mission != mission:
+            if replay.elite or replay.mission != mission or (watch and replay.seed != SEED):
                 continue
             if level is not None and replay.difficulty != level:
                 continue
