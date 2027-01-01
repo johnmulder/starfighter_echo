@@ -1,7 +1,7 @@
 """Marigold's forward glass, between the captain's readouts and power console."""
 
 from functools import lru_cache
-from math import atan2, cos, degrees, sin
+from math import atan2, cos, degrees, sin, tau
 
 import pygame as pg
 
@@ -12,8 +12,25 @@ from .convoy import DIVE, LANES, STAGING_Y, WAVES, Convoy, route
 from .escort_art import MINT, backdrop, kestrel
 from .fleet import ease
 from .graphics import DARK, ECHO, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas, px, sprite, tint
-from .scene import ghost
-from .sim import CORE, CROSS_START, CROSS_X, HZ, LIMIT, OPEN, RELAYS, SYNC, TURRET, Game, Point
+from .scene import ghost, node
+from .sim import (
+    CORE,
+    CROSS_START,
+    CROSS_X,
+    HUNTER_PERIOD,
+    HUNTER_START,
+    HUNTER_WINDUP,
+    HZ,
+    LIMIT,
+    NODE,
+    NODE_LOCK,
+    OPEN,
+    RELAYS,
+    SYNC,
+    TURRET,
+    Game,
+    Point,
+)
 from .skies import sky
 
 STEEL = (36, 52, 71)
@@ -68,7 +85,7 @@ def _glass(c: Canvas, lamp: bool, flare: int, safe: bool) -> None:
         c.box(625 + 11 * i, 339, 8, 4, TEAL if safe or lamp else LINE)
 
 
-@lru_cache(maxsize=12)
+@lru_cache(maxsize=16)
 def _carrier(index: int, linked: bool, turret: bool = True, scale: float = 0.46) -> pg.Surface:
     """Project the same articulated hulls as Kit's view at a greater distance."""
     plane = Canvas()
@@ -319,7 +336,80 @@ def _formation(camera: Cinema, flight: Game, tick: int) -> None:
             c.diamond(x, y, 4, WHITE)
 
 
-def _recorded(camera: Cinema, flight: Game, t: float, choice: int, docked: bool) -> None:
+def _strike(camera: Cinema, x: float, y: float, r: float, age: int) -> None:
+    c = camera.c
+    c.line(_project(*CORE), (x, y), ORANGE, 7)
+    c.line(_project(*CORE), (x, y), WHITE, 2)
+    c.arc(x, y, r, 0, 1, WHITE, 3)
+    c.arc(x, y, r - 5, 0, 1, ORANGE, 5)
+    heat = 1 - age / (HZ / 3)
+    if not camera.settings.flashes or camera.settings.reduced or heat <= 0:
+        return
+    c.glow(x, y, 112, tint((254, 84, 16), heat * camera.settings.flashes / 10))
+    for i in range(12):
+        a = i * tau / 12
+        reach = r + (18 + 11 * (i % 3)) * (1 - heat)
+        end = reach + 24 * heat
+        c.line(
+            (x + cos(a) * reach, y + sin(a) * reach),
+            (x + cos(a) * end, y + sin(a) * end),
+            GOLD,
+            2,
+        )
+
+
+def _hunter(camera: Cinema, flight: Game, plotted: int | None) -> None:
+    """Keep the lock fixed on the glass even after the chosen echo has faded."""
+    c = camera.c
+    nx, ny = _project(*NODE)
+    color = TEAL if flight.node_down else GOLD
+    label = "NODE"
+    if flight.tick >= NODE_LOCK + HUNTER_WINDUP:
+        label = "NODE HIT" if flight.node_down else "NODE INTACT"
+    c.line((260, 139), (nx - 21, ny - 36), color, 2)
+    c.box(188, 125, 132, 28, DARK)
+    c.mono(label, 254, 139, color, 16, "center")
+    node(c, nx, ny, flight.node_down)
+
+    target = flight.hunter
+    if target is None:
+        return
+    x, y = _project(target.x, target.y)
+    r = target.radius * 0.6
+    age = (flight.tick - HUNTER_START) % HUNTER_PERIOD
+    lock = flight.tick - age
+    sent = plotted is not None and lock <= plotted <= flight.tick and plotted < lock + HUNTER_WINDUP
+    charge = target.charge
+    if camera.settings.reduced:
+        charge = int(charge * 4) / 4
+    c.arc(x, y, r, 0, 1, DARK, 9)
+    if target.active:
+        _strike(camera, x, y, r, age - HUNTER_WINDUP)
+    else:
+        c.arc(x, y, r, 0, 1, ORANGE, 3)
+        c.arc(x, y, r, 0, charge, GOLD, 5)
+    color = TEAL if sent else GOLD
+    for i in range(4):
+        c.arc(x, y, r + 7, i / 4 - 0.035, 0.07, color, 3)
+
+    # Put the echo ID on the side away from the node and keep the charge visible.
+    side = -1 if x < nx else 1
+    u, v = x + side * (r + 46), y - 5
+    c.line((x + side * (r + 7), v), (u, v), color, 2)
+    c.box(u - 30, v - 15, 60, 30, DARK)
+    c.mono(f"E{target.owner}", u - 10, v, WHITE, 16, "center")
+    # The bow lamp can cover the bottom of the ring on very low passes.
+    c.box(u - 30, v + 13, 60 * charge, 2, WHITE if target.active else GOLD)
+    if sent:
+        c.line((u + 4, v), (u + 10, v + 6), TEAL, 3)
+        c.line((u + 10, v + 6), (u + 20, v - 6), TEAL, 3)
+    else:
+        c.stripes(u + 6, v, ECHO[target.owner], target.owner, 9)
+
+
+def _recorded(
+    camera: Cinema, flight: Game, t: float, choice: int, docked: bool, plotted: int | None
+) -> None:
     still = camera.settings.reduced
     if not isinstance(flight, Convoy) and flight.outcome == "won":
         _wake(camera, flight, 4.5 if still else t - flight.tick / HZ)
@@ -331,6 +421,12 @@ def _recorded(camera: Cinema, flight: Game, t: float, choice: int, docked: bool)
             tick = WAVES[flight.wave - 1][0] if flight.wave else 1
             if docked:
                 tick = LIMIT
+        elif flight.mission == 3:
+            # A mark may outlive its echo. Freeze on each actual lock and impact.
+            last = min(tick, max((track.duration for track in flight.echoes), default=0))
+            lock = last - (last - HUNTER_START) % HUNTER_PERIOD
+            pose = lock + HUNTER_WINDUP if tick >= lock + HUNTER_WINDUP else lock
+            tick = max(1, pose, OPEN if tick >= OPEN else 0, flight.opened or 0)
         else:
             crossing = crossing_tick(flight) if flight.crossed else 0
             keyframes = (1, 4 * HZ, CROSS_START, crossing or 0, OPEN)
@@ -342,6 +438,8 @@ def _recorded(camera: Cinema, flight: Game, t: float, choice: int, docked: bool)
     if not still:
         _fire(camera, flight)
     _formation(camera, flight, tick)
+    if flight.mission == 3:
+        _hunter(camera, flight, plotted)
 
 
 def draw(
@@ -354,6 +452,7 @@ def draw(
     docked: bool = False,
     safe: bool = False,
     flight: Game | None = None,
+    plotted: int | None = None,
 ) -> None:
     """Render Marigold's view at ship time t in seconds, independent of display rate."""
     c = camera.c
@@ -383,7 +482,7 @@ def draw(
             x = (x0 - 14 * depth * t) % 1440 - 80
             c.line((x, y0), (x + 4 * depth, y0 - depth), tint(WHITE, depth * 0.53))
         if flight is not None:
-            _recorded(camera, flight, t, choice, docked)
+            _recorded(camera, flight, t, choice, docked, plotted)
         elif index == 2:
             _approach(camera, t, choice, docked)
         else:
