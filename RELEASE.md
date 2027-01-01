@@ -1,6 +1,6 @@
 # Starfighter Echo release plan
 
-## The Captain’s Chair — Signal Your Own Flight · v1.0.0-beta.7
+## Fracture — Before You Ask · v1.0.0-beta.8
 
 Prepare a **draft** GitHub prerelease. Keep the build offline, playable
 with a keyboard and compatible with existing saves. The public repository
@@ -103,7 +103,7 @@ need credentials and first-launch checks on separate laptops.
    corresponding CI artifacts with verified signed builds of that SHA.
 2. Capture stills on a temporary pilot with
    `uv run --no-sync python -m tools.capture_beta`. Review the six PNGs
-   in `dist/beta7/screenshots` and the one-minute trailer with sound.
+   in `dist/beta8/screenshots` and the one-minute trailer with sound.
    Its relay close-ups use half speed. Check the separate 53-second
    opening preview with and without sound. Keep both videos and the
    stills out of the [pilot session](PLAYTEST.md).

@@ -15,8 +15,9 @@ Standard uses a scripted crossing and works on a fresh profile.
 
 The bridge looks for your last campaign victory, then a compatible
 personal best. Assisted wins count. The recordings for Split Gate,
-Blackout and The Convoy live in `memory-home.gz`, `memory-both.gz` and
-`memory-docking.gz`. The Convoy supplies Kestrel’s escort. If a recording
+Blackout, The Convoy and Fracture live in `memory-home.gz`, `memory-both.gz`,
+`memory-docking.gz` and `memory-fracture.gz`, respectively.
+The Convoy supplies Kestrel’s escort. If a recording
 is missing or incompatible, win that mission again to replace it.
 
 Kit flies the route you recorded, down to the moment combat ends.
@@ -81,11 +82,41 @@ first impact. On a clean run, **Flash thanks** follows the last
 three-lane wave. On either recording the catch arms the clamps and
 Kestrel docks when the clock reaches zero.
 
+### Fracture — Before You Ask
+
+Finish Kestrel to unlock this flashback. Existing three-watch saves
+open here. In **Standard**, Kit flies an example victory against the
+same Hunter you face in the campaign.
+
+1. Watch the ring, even if the echo moves away. Press **X** once
+   when **Plot now** appears. The first three locks start at 3, 8 and
+   13 seconds after launch. Each gives you 1.5 seconds, ending just
+   before impact. One plot is enough. Missing all three ends the watch.
+2. Navigation plots a route past the debris on the opposite side of
+   the recorded mark. A node hit on the second strike is optional.
+   Kit’s flight determines whether the Hunter destroys the node.
+3. At 28 seconds, choose what Kit hears. For Mara’s mic, confirm the
+   private channel on Comms with more than 38% charge. For the galley,
+   power the intercom on Emergency with more than 34%. The critical
+   order runs from 30 to 36 seconds. Finish the crossing to hear Mara
+   and Sol speak privately.
+
+To unlock *Nine*, play campaign Fracture with **Story scenes** on.
+Let Mara finish asking about the signal and retry in the same sortie.
+If you win that next flight, **Your flight** opens with Kit’s answer.
+Another rewind leaves that memory with Kit alone. Older recordings
+without this information use the ordinary conversation. **Standard**
+can always revisit an unlocked *Nine*. **Esc** skips the scene and
+retries start directly on the bridge.
+
+See the [design and verification plan](BEFORE_YOU_ASK.md).
+
 ### Scores, retries and settings
 
 The extra Split Gate and Kestrel signals change the closing dialogue.
 They cost no charge and have no effect on stars. Blackout still needs
-all three flashes. Both flight options share a best rating per watch.
+all three flashes. Fracture requires one plot. Both flight options
+share a best rating per watch.
 
 A clear earns one star. Complete every order for two. To earn three,
 also finish with at least 35% on every circuit. Three missed routine
@@ -99,7 +130,7 @@ Auto fire has no effect on orders. **Voice** at zero keeps captions.
 Turning **Story scenes** off silences crew dialogue and hides its
 captions. **Reduced motion** keeps the essential timing guides moving.
 
-## Design and implementation plan
+## Original three-watch design and implementation plan
 
 Let the player take Mara’s seat on the Marigold. Kit flies outside the
 windows and Sol, the engineer, works beside Mara. The captain sees one

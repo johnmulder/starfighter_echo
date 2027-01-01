@@ -129,9 +129,9 @@ In **Settings**, turn off **Story scenes** to skip automatic scenes and radio di
 
 ## The Captain’s Chair
 
-Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer Sol works beside you on the bridge. Start with **Split Gate**, signal Kit through **Blackout**, then bring **Kestrel** home. Each watch lasts one minute of ship time. You can start on a fresh profile or return to a completed watch.
+Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer Sol works beside you on the bridge. Start with **Split Gate**, signal Kit through **Blackout**, then bring **Kestrel** home. Completing Kestrel unlocks a flashback to **Fracture**. Each watch lasts one minute of ship time. You can start on a fresh profile or return to a completed watch.
 
-**Signal your own flight.** After a campaign win in Split Gate, Blackout or The Convoy, look for **Your flight** on the corresponding watch. You’ll see your fighter, echoes and the attacks you faced through Marigold’s windows. Use **Left / Right** on the list to switch between the recording and **Standard**. Press **Z** to start.
+**Signal your own flight.** After a campaign win in Split Gate, Blackout, The Convoy or Fracture, look for **Your flight** on the corresponding watch. You’ll see your fighter, echoes and the attacks you faced through Marigold’s windows. Use **Left / Right** on the list to switch between the recording and **Standard**. Press **Z** to start.
 
 - **Left / Right** route power. One circuit charges while the others drain. Keep all three above zero.
 - **Z** issues the displayed order. Select its circuit and charge it above the listed cost before the deadline. Missing three routine orders or one critical order ends the watch.
@@ -140,6 +140,8 @@ Choose **The Captain’s Chair** on the title screen to play as Mara. Engineer S
 - **Up / Down** and **Z** choose Sol’s assignment while the clock is stopped. **Esc** pauses during a watch.
 
 In Kestrel, confirm the approach and the catch when the moving diamond is between the brackets. Sending Sol to the winch widens both windows. See the [bridge guide and implementation plan](CAPTAINS_CHAIR.md) for timing, scores and retries. The watches leave Kit’s campaign and flight records alone.
+
+**Fracture — Before You Ask.** Press **X** during one of the first three charging rings to plot a safe course. When Sol asks what Kit should hear, choose Mara’s mic or the galley and confirm the matching order. Mara’s [private conversation with Sol](CAPTAINS_CHAIR.md#fracture--before-you-ask) depends on whether Kit answered her question on this pass. To revisit an unlocked **Nine** with an older save, choose **Standard** with **Story scenes** on.
 
 ## Echo Trials
 

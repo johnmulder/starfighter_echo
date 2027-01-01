@@ -69,3 +69,23 @@ that answer from a later victory in the very same sortie.
   branch coverage and a standalone launch. Push to GitHub, inspect
   all four CI jobs and their logs, verify the archives and fix failures.
   Leave human testing and public release for later.
+
+## Verification of the playable watch
+
+The [keyboard routes](tests/test_before_you_ask.py) earned three stars
+on all four conversation paths. Each compared the pilot’s files before
+and after, excluding the updated bridge rating. The [memory tests](tests/test_fracture_memory.py)
+cover skipping the opening, rewinding again, replaying the gallery and
+returning to older saves.
+
+The [plotter tests](tests/test_fracture_watch.py) check the first and
+last valid tick of each window. Navigation selects starboard for a
+mark left of center and port otherwise. The [window tests](tests/test_hunter_glass.py)
+follow marks after the original echo fades. The [closing scene tests](tests/test_fracture_finale.py)
+exercise the expressions, speaking portraits and node readout.
+
+All 109 focused checks passed. Statement and branch coverage reached
+100% in the five bridge modules. The [bridge guide](CAPTAINS_CHAIR.md)
+explains how to reach either version of the watch. A later human session
+can check whether players spot the fixed ring and understand why Mara’s
+account changes after another rewind.

@@ -1,9 +1,9 @@
 # Starfighter Echo · host guide
 
 For the [Beta 2 and Beta 3 comparison](BETA2_STUDY.md), use the archived
-game, preview, handout and protocol for that study. This guide covers Beta 7.
+game, preview, handout and protocol for that study. This guide covers Beta 8.
 
-Keep two groups separate. Use build and handout **1.0.0-beta.7** for
+Keep two groups separate. Use build and handout **1.0.0-beta.8** for
 pilots. Exclude earlier participants and anyone who has seen a walkthrough
 from both first-time groups.
 
