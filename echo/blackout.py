@@ -31,7 +31,8 @@ def times(opened: int = OPEN + SYNC - 1) -> tuple[float, ...]:
     )
 
 
-def _crossing(flight: Game) -> int | None:
+def crossing_tick(flight: Game) -> int | None:
+    """First accepted rightward crossing, shared by the film and Mara's watch."""
     poses = flight.track.poses
     return next(
         (
@@ -55,7 +56,7 @@ def usable(flight: Game | None) -> bool:
         and flight.opened is not None
         and OPEN + SYNC - 1 <= flight.opened <= flight.track.duration
         and bool(flight.echoes)
-        and _crossing(flight) is not None
+        and crossing_tick(flight) is not None
     )
 
 
@@ -69,7 +70,7 @@ class Crossing:
 
     @classmethod
     def from_game(cls, flight: Game, *, example: bool = False) -> "Crossing":
-        tick = _crossing(flight)
+        tick = crossing_tick(flight)
         assert tick is not None and flight.opened is not None
         paths = tuple(tuple(track.poses) for track in (flight.track, *flight.echoes))
         return cls(paths, tick, flight.cross_end, flight.opened, example)

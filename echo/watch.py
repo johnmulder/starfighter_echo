@@ -2,7 +2,9 @@
 
 from typing import NamedTuple
 
-from .sim import BLACKOUT_PULSES, HZ, LIMIT, OPEN, SYNC
+from .blackout import crossing_tick
+from .convoy import LIFETIME, SIDES, WAVES, Convoy
+from .sim import BLACKOUT_PULSES, CROSS_START, HZ, LIMIT, OPEN, SYNC, Game
 
 NAV, COMMS, EMERGENCY = range(3)
 SYSTEMS = ("Navigation", "Comms", "Emergency")
@@ -140,17 +142,59 @@ WATCHES = (
 )
 
 
+class Response(NamedTuple):
+    """One optional bridge action during a campaign recording."""
+
+    start: int
+    end: int
+    prompt: str
+    reply: str
+
+
+def response(flight: Game) -> Response | None:
+    if isinstance(flight, Convoy):
+        if flight.missed:
+            hit, lane = flight.missed[0]
+            return Response(
+                hit - LIFETIME[flight.difficulty], hit, f"Warn deck · {SIDES[lane]}", "Deck warned"
+            )
+        last = max(at for at, lanes in WAVES if len(lanes) == 3)
+        safe = last + LIFETIME[flight.difficulty]
+        return Response(safe, safe + 3 * HZ, "Flash thanks", "Thanks sent")
+    if flight.mission == 0:
+        assert flight.opened is not None
+        return Response(
+            flight.opened, min(flight.opened + 3 * HZ, flight.tick), "Mark the gap", "Gap marked"
+        )
+    return None
+
+
 class Watch:
     """One attempt. Charge is stored in 120ths of a percent to avoid drift."""
 
-    def __init__(self, index: int):
+    def __init__(self, index: int, flight: Game | None = None):
         self.index = index
         self.spec = WATCHES[index]
+        self.flight = flight
+        self.response = response(flight) if flight else None
+        self.answered = False
+        self.contact = CONTACT
+        self.crossing: int | None = None
+        self.hold_end = sum(BLACKOUT_PULSES[-1])
+        if index == 1 and flight:
+            self.crossing = crossing_tick(flight)
+            assert self.crossing is not None and flight.opened is not None
+            self.hold_end = flight.cross_end
+            self.contact = flight.opened
         self.tick = 0
         self.choice = -1
         self.selected = NAV
         self.power = [80 * HZ] * 3
         self.orders = self.spec.orders
+        if self.contact > 17 * HZ:
+            self.orders = tuple(
+                o._replace(name="Check the intercom") if o.start == 17 else o for o in self.orders
+            )
         self.completed = self.missed = 0
         self.pulses = 0
         self.holding = False
@@ -167,6 +211,21 @@ class Watch:
     @property
     def signal(self) -> bool:
         return self.index == 1 and LAMP_START <= self.tick < CONTACT
+
+    @property
+    def jammed(self) -> bool:
+        return self.index == 1 and 4 * HZ <= self.tick < self.contact
+
+    @property
+    def last_press(self) -> int:
+        """The bow must already be lit when the recorded pilot crosses."""
+        latest = CROSS_START + TOLERANCE
+        return latest if self.crossing is None else min(latest, self.crossing - 1)
+
+    @property
+    def can_respond(self) -> bool:
+        cue = self.response
+        return bool(cue and not self.answered and cue.start <= self.tick < cue.end)
 
     @property
     def lamp(self) -> bool:
@@ -197,7 +256,9 @@ class Watch:
 
     @property
     def docked(self) -> bool:
-        return self.index == 2 and self.next_order is None
+        return (
+            self.index == 2 and self.next_order is None and (not self.flight or self.tick == LIMIT)
+        )
 
     @property
     def stars(self) -> int:
@@ -244,10 +305,17 @@ class Watch:
 
     def flash(self) -> bool:
         """Key down triggers a short pulse or closes the switch for the long one."""
-        if self.status != "running" or not self.signal or self.pulses >= 3 or self.holding:
+        if self.status != "running":
+            return False
+        if self.response and self.can_respond:
+            self.answered = True
+            self.lit_until = self.tick + HZ // 2
+            self.note(self.response.reply)
+            return True
+        if not self.signal or self.pulses >= 3 or self.holding:
             return False
         at, duration = BLACKOUT_PULSES[self.pulses]
-        if self.lamp or abs(self.tick - at) > TOLERANCE:
+        if self.lamp or abs(self.tick - at) > TOLERANCE or self.tick > self.last_press:
             return False
         if self.pulses == 2:
             self.holding = True
@@ -259,15 +327,19 @@ class Watch:
     def _light(self, held: bool) -> None:
         if self.pulses == 3:
             return
-        at, duration = BLACKOUT_PULSES[self.pulses]
+        at = BLACKOUT_PULSES[self.pulses][0]
         if self.holding:
             if not held:
                 self.fail(
                     "Long flash cut short", "Keep the button down until all three marks fill."
                 )
-            elif self.tick >= at + duration:
+            elif self.tick >= self.hold_end:
                 self.holding = False
                 self.pulses += 1
+        elif self.pulses == 2 and self.crossing is not None and self.tick >= self.crossing:
+            self.fail(
+                "Kit crossed in the dark", "Start holding in the third band, before Kit crosses."
+            )
         elif self.tick > at + TOLERANCE:
             self.fail(
                 "Kit missed the light", "Tap on the first two marks. Hold the third until it fills."
