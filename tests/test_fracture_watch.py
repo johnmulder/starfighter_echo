@@ -3,7 +3,7 @@
 import pytest
 
 from echo.replay import Playback, Replay
-from echo.sim import HUNTER_WINDUP, HZ, LIMIT, hunter_target
+from echo.sim import HUNTER_WINDUP, HZ, LIMIT, Game, Pose, Track, hunter_target
 from echo.watch import FRACTURE, LOCKS, Watch, standard_fracture
 from tests.test_watch import play
 
@@ -40,3 +40,16 @@ def test_no_mark_costs_only_the_watch_and_stars_still_reflect_orders() -> None:
     last.step()
     assert last.stars == 2
     assert Watch(FRACTURE).flight is g.flight and not g.recorded
+
+
+def test_course_uses_the_fixed_mark_even_after_the_echo_fades() -> None:
+    lock = LOCKS[0]
+    echo = Track([Pose(1080, 540)] * lock + [Pose(140, 540)])
+    g = Watch(FRACTURE, Game([echo], mission=3))
+    g.tick = lock + HZ
+    assert g.flash() and g.course == "port" and "port" in g.orders[3].name
+    actual = play(FRACTURE)
+    assert actual.course == "starboard" and "starboard" in actual.orders[4].name
+    missing = Watch(FRACTURE, Game(mission=3))
+    missing.tick = lock
+    assert not missing.flash() and not missing.answered

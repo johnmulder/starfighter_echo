@@ -168,7 +168,7 @@ def _list(ui: "Interface", saved: Game | None, nine: bool) -> None:
             elif not a.settings.story:
                 detail = "Turn on Story scenes to hear the crew."
             elif linked and not nine:
-                detail = "Kit didn’t answer on this pass. Switch to Standard to revisit Nine."
+                detail = "This recording doesn’t include Nine. Switch to Standard to revisit it."
             else:
                 detail = "Opens with Nine. A retry takes you straight back to the bridge."
         elif saved:
@@ -252,7 +252,9 @@ def _summary(ui: "Interface", g: Watch) -> None:
         if g.flight:
             if g.index == FRACTURE:
                 assert g.answered_at is not None
-                detail = f"Strike plotted at {g.answered_at / HZ:.2f} s"
+                detail = (
+                    f"Strike plotted at {g.answered_at / HZ:.2f} s   /   {g.course.title()} course"
+                )
             elif g.response:
                 if g.answered_at is not None:
                     detail = f"{g.response.reply} at {g.answered_at / HZ:.2f} s"
@@ -376,7 +378,7 @@ def _recorder(ui: "Interface", g: Watch, flight: Game) -> None:
     elif g.tick >= flight.tick:
         label = f"Clear   {flight.tick / HZ:.2f} s"
     elif g.index == FRACTURE:
-        label = "Strike plotted"
+        label = f"Plot   /   {g.course}"
     elif g.crossing and g.tick >= g.crossing:
         label = "Kit crossed" if g.jammed else "Contact restored"
     else:

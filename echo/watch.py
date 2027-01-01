@@ -18,6 +18,7 @@ from .sim import (
     SYNC,
     Game,
     Input,
+    hunter_target,
 )
 from .training import CROSSING, prepared
 
@@ -195,7 +196,7 @@ WATCHES = (
             Order(1, 8, NAV, 22, "Chart the debris field"),
             Order(9, 15, COMMS, 26, "Isolate Kit’s live signal"),
             Order(17, 24, EMERGENCY, 30, "Secure the cabin deck"),
-            Order(37, 43, NAV, 24, "Steer clear of the strike"),
+            Order(37, 43, NAV, 24, "Skirt the debris field"),
             Order(44, 50, EMERGENCY, 28, "Release the cabin locks"),
             Order(52, 60, COMMS, 30, "Send Kit the rendezvous", True),
         ),
@@ -243,6 +244,7 @@ class Watch:
         self.flight = flight
         self.response = response(flight) if flight else None
         self.answered_at: int | None = None
+        self.course = ""
         self.contact = CONTACT
         self.crossing: int | None = None
         self.hold_end = sum(BLACKOUT_PULSES[-1])
@@ -394,6 +396,17 @@ class Watch:
         if self.status != "running":
             return False
         if (lock := self.next_lock) is not None and self.tick >= lock:
+            # The ring stays where the Hunter first saw the echo, even if
+            # it crosses the field or disappears before Mara presses the key.
+            assert self.flight
+            target = hunter_target(self.flight.echoes, lock)
+            if not target:
+                return False
+            self.course = "starboard" if target.x < 640 else "port"
+            self.orders = tuple(
+                o._replace(name=f"Pass {self.course} of the debris") if o.start == 37 else o
+                for o in self.orders
+            )
             self.answered_at = self.tick
             self.note("Strike plotted")
             return True
