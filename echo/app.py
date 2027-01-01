@@ -1,5 +1,6 @@
 """Session flow and fixed-step clocks, independent of display refresh."""
 
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -53,6 +54,8 @@ MEMORY_MISSIONS = {clip: mission for mission, clip in MEMORY_SCENES.items()}
 MEMORY_MISSIONS.update(dict.fromkeys(ENDINGS, len(MISSIONS) - 1))
 # Porch light keeps using the best in the gallery. Mara needs the latest clear.
 AFTER_FLIGHT = {0: "home", **MEMORY_SCENES}
+# Fracture has no automatic victory scene. The bridge still records the clear.
+RECORDED_FLIGHTS = {**AFTER_FLIGHT, 3: "fracture"}
 MISSION_NAMES = tuple(m.name for m in ROUTES)
 TRANSITION = {"won": 0.75, "lost": 0.48}
 
@@ -106,6 +109,7 @@ class App:
         self.chair = chair.Chair(self)
         self.logging_flight = False
         self._shock_remaining = 0.0
+        self._nine_flight: Game | None = None
         self.seen: set[str] = set()
         self.ui = Interface(self)
         self.running = True
@@ -187,6 +191,7 @@ class App:
             self.problem = "Could not save playtest data. This report may be incomplete."
 
     def abandon(self) -> None:
+        self._nine_flight = None
         if self.logging_flight:
             self.log_activity("finish")
 
@@ -353,6 +358,8 @@ class App:
             self.audio.say(self.radio.message(self.game))
 
     def finish(self) -> None:
+        after_nine = self.game is self._nine_flight
+        self._nine_flight = None
         self.audio.say(None)
         # A quick relaunch while still holding Rewind must not end the new flight.
         rewind = ACTIONS.index("rewind")
@@ -385,12 +392,14 @@ class App:
                 self.progress.cleared = max(self.progress.cleared, self.mission + 1)
                 self.save_progress()
             self.latest = Replay.from_game(self.game)
+            if after_nine:
+                self.latest = replace(self.latest, after_nine=True)
             previous = self.best
             self.award = None
             self.unlocked = ""
             before = self.pilot.unlocked
-            if self.mission in AFTER_FLIGHT:
-                self.save_memory(AFTER_FLIGHT[self.mission])
+            if self.mission in RECORDED_FLIGHTS:
+                self.save_memory(RECORDED_FLIGHTS[self.mission])
             if self.mission == CONVOY:
                 self.progress.rescue = self.progress.endings[-1]
                 self.save_progress()
@@ -460,19 +469,29 @@ class App:
             try:
                 self.latest.save(self.folder / f"memory-{name}.gz")
             except OSError:
-                destination = "the bridge" if name == "home" else "Story scenes"
+                destination = "the bridge" if name in ("home", "fracture") else "Story scenes"
                 self.problem = f"Could not save this flight to {destination}."
 
     def watch_flight(self, index: int) -> Game | None:
         """Return a verified campaign victory for Mara's selected watch."""
-        mission = (0, 1, CONVOY)[index]
-        return self._saved_clear(AFTER_FLIGHT[mission], mission, watch=True)
+        result = self.watch_recording(index)
+        return result[0] if result else None
+
+    def watch_recording(self, index: int) -> tuple[Game, bool] | None:
+        """Return the recorded flight and whether Mara heard Nine on this pass."""
+        mission = (0, 1, CONVOY, 3)[index]
+        result = self._saved_clear(RECORDED_FLIGHTS[mission], mission, watch=True)
+        if not result:
+            return None
+        replay, flight = result
+        return flight, replay.after_nine and self.progress.answered
 
     def memory_flight(self, clip: str) -> Game | None:
         """Prefer the latest clear. Older pilots may only have a personal best."""
-        return self._saved_clear(clip, MEMORY_MISSIONS[clip], watch=False)
+        result = self._saved_clear(clip, MEMORY_MISSIONS[clip], watch=False)
+        return result[1] if result else None
 
-    def _saved_clear(self, clip: str, mission: int, *, watch: bool) -> Game | None:
+    def _saved_clear(self, clip: str, mission: int, *, watch: bool) -> tuple[Replay, Game] | None:
         folders = [self.folder]
         if watch or clip == "both":
             folders.append(self.folder / "assisted")
@@ -493,14 +512,17 @@ class App:
             if level is not None and replay.difficulty != level:
                 continue
             if clip != "both" or blackout.usable(flight):
-                return flight
+                return result
         return None
 
     def start_story(self, clip: str, destination: str) -> None:
-        if destination != "chapters":
-            self.seen.add(clip)
         self.parent = destination
         self.goto("story")
+        if destination == "watch":
+            self.story.start(clip, self.audio)
+            return
+        if destination != "chapters":
+            self.seen.add(clip)
         flight = self.game if destination != "chapters" else None
         if clip == "home" and destination == "chapters":
             # The bundled recording is an actual clear for viewers without a personal best.
@@ -536,6 +558,11 @@ class App:
         self.audio.stop()
         if self.parent == "play":
             self.launch(self.pending_echoes)
+            if self.story.clip == "nine":
+                # A skipped conversation also happened, but only on this retry.
+                self._nine_flight = self.game
+        elif self.parent == "watch":
+            self.chair.start_watch()
         elif self.parent == "choice":
             self.goto("choice", self.decision_selection)
         elif self.parent == "chapters":

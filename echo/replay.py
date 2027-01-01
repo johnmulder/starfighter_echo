@@ -45,6 +45,8 @@ class Replay:
     # Derived from combat on capture and load. Never trust a score from disk.
     hull: int = 0
     elite: bool = False
+    # Narrative provenance only. The answer changes neither inputs nor rank.
+    after_nine: bool = False
 
     @property
     def legacy(self) -> bool:
@@ -115,6 +117,8 @@ class Replay:
                 for t in self.echoes
             ],
         }
+        if self.after_nine:
+            data["after_nine"] = True
         path.parent.mkdir(parents=True, exist_ok=True)
         pending = path.with_suffix(".tmp")
         with gzip.open(pending, "wt", compresslevel=3, encoding="utf-8") as out:
@@ -170,8 +174,23 @@ class Replay:
                 if not all(isinstance(v, bool) for v in c[2:]):
                     return None
             tracks = tuple(_read_track(item, mission) for item in data["echoes"])
+            # An absent or malformed story tag leaves a playable clear intact.
+            after_nine = (
+                mission == 3
+                and not elite
+                and version == RULES
+                and data["seed"] == SEED
+                and data.get("after_nine") is True
+            )
             replay = cls(
-                inputs, tracks, int(data["seed"]), mission, difficulty, version, elite=elite
+                inputs,
+                tracks,
+                int(data["seed"]),
+                mission,
+                difficulty,
+                version,
+                elite=elite,
+                after_nine=after_nine,
             )
             # Check the outcome before allowing an imported recording into attract mode.
             game = replay._start()

@@ -131,14 +131,17 @@ class Chair:
         return self.flights[index]
 
     def launch(self, index: int) -> None:
-        a = self.app
         flight = None if index in self.standard else self.recording(index)
         self.game = Watch(index, flight)
         self.cursor = Playback(Replay.from_game(flight)) if flight else None
         self.reply_at = 0
         self.rearm = False
-        a.goto("watch")
-        a.audio.start_bridge()
+        self.start_watch()
+
+    def start_watch(self) -> None:
+        """Start the bridge clock after any opening conversation."""
+        self.app.goto("watch")
+        self.app.audio.start_bridge()
 
     def result_line(self) -> tuple[str | None, float]:
         """The portrait and caption share the voice cut even when sound is off."""
