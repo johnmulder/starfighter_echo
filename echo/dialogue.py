@@ -1,6 +1,28 @@
 """The playable dialogue script. Each key names its performance in assets/voices."""
 
 BRIDGE_LINES = {
+    "mara_weight_remote": ("MARA", "Take her from engineering, Sol."),
+    "mara_weight_beside": ("MARA", "Sol, come sit with me."),
+    "mara_weight_habit": ("MARA", "Sorry. There."),
+    "mara_weight_yes": ("MARA", "I want to know."),
+    "mara_weight_bunk": ("MARA", "When Kit was little, he’d climb into my bunk."),
+    "mara_weight_having": ("MARA", "He’d tell me I was having one."),
+    "mara_weight_find": ("MARA", "When you get aboard, come find me."),
+    "mara_weight_dream": ("MARA", "I think I had a bad dream."),
+    "mara_weight_seat": ("MARA", "Kit. I can see the ferry from your seat."),
+    "mara_weight_stay": ("MARA", "No. Stay with me a minute."),
+    "mara_weight_pillow": ("MARA", "Bring your pillow."),
+    "sol_weight_shutters": ("SOL", "Red means shutters, Captain."),
+    "sol_weight_helm": ("SOL", "I have the helm. Stay on the line."),
+    "sol_weight_coat": ("SOL", "Move your coat. I’ve got her."),
+    "sol_weight_steer": ("SOL", "I can feel you steering, Mara."),
+    "sol_weight_wheel": ("SOL", "Your hand’s still on the wheel."),
+    "sol_weight_link": ("SOL", "If he offers you the link, do you want it?"),
+    "sol_weight_night": ("SOL", "Nightmares?"),
+    "kit_weight_gone": ("KIT", "Drive’s gone. So… where do I start?"),
+    "kit_weight_alright": ("KIT", "Are you all right?"),
+    "kit_weight_off": ("KIT", "I can turn it off."),
+    "kit_weight_over": ("KIT", "Want me to come over?"),
     "mara_before_mic": ("MARA", "Leave my mic open, Sol."),
     "mara_before_galley": ("MARA", "Patch him through to the galley."),
     "mara_before_wrong": ("MARA", "I nearly told Kit he was wrong."),
@@ -47,6 +69,12 @@ BRIDGE_LINES = {
 }
 
 DAWN_LINES = {
+    "sol_dawn_hands": ("SOL", "First time she gave me the helm, she kept a hand on it."),
+    "sol_dawn_coffee": ("SOL", "She goes for coffee."),
+    "sol_dawn_seat": ("SOL", "Your sister got me a seat on the bridge."),
+    "sol_dawn_coat": ("SOL", "Her coat."),
+    "kit_dawn_now": ("KIT", "And now?"),
+    "kit_dawn_before": ("KIT", "What was there before?"),
     "kit_dawn_ticket": ("KIT", "Mara, I’m your brother."),
     "kit_dawn_coffee": ("KIT", "It’s under your coffee."),
     "kit_dawn_habit": ("KIT", "I do that."),
