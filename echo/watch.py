@@ -177,7 +177,7 @@ class Watch:
         self.spec = WATCHES[index]
         self.flight = flight
         self.response = response(flight) if flight else None
-        self.answered = False
+        self.answered_at: int | None = None
         self.contact = CONTACT
         self.crossing: int | None = None
         self.hold_end = sum(BLACKOUT_PULSES[-1])
@@ -186,6 +186,16 @@ class Watch:
             assert self.crossing is not None and flight.opened is not None
             self.hold_end = flight.cross_end
             self.contact = flight.opened
+            if self.contact > DECISION:
+                phone, reserve = self.spec.paths
+                phone = phone._replace(
+                    title="Queue the calls",
+                    order=phone.order._replace(name="Prepare the passenger line"),
+                )
+                self.spec = self.spec._replace(
+                    question="Still jammed. Set up the phones for when the signal returns?",
+                    paths=(phone, reserve),
+                )
         self.tick = 0
         self.choice = -1
         self.selected = NAV
@@ -221,6 +231,10 @@ class Watch:
         """The bow must already be lit when the recorded pilot crosses."""
         latest = CROSS_START + TOLERANCE
         return latest if self.crossing is None else min(latest, self.crossing - 1)
+
+    @property
+    def answered(self) -> bool:
+        return self.answered_at is not None
 
     @property
     def can_respond(self) -> bool:
@@ -308,7 +322,7 @@ class Watch:
         if self.status != "running":
             return False
         if self.response and self.can_respond:
-            self.answered = True
+            self.answered_at = self.tick
             self.lit_until = self.tick + HZ // 2
             self.note(self.response.reply)
             return True

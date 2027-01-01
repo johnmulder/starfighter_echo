@@ -3,11 +3,14 @@
 from math import ceil, cos
 from typing import TYPE_CHECKING
 
-from . import chair_view
+from . import chair_view, watch_finale
+from .campaign import DIFFICULTIES
 from .chair import TITLE
 from .cinema import art
+from .convoy import Convoy
+from .dialogue import SCRIPT
 from .graphics import DARK, DIM, GOLD, LINE, ORANGE, TEAL, WHITE, Canvas
-from .sim import BLACKOUT_PULSES, HZ, LIMIT
+from .sim import BLACKOUT_PULSES, HZ, LIMIT, Game
 from .watch import CONTACT, DECISION, LAMP_START, SYSTEMS, TOLERANCE, WATCHES, Watch
 
 if TYPE_CHECKING:
@@ -23,24 +26,43 @@ def draw(ui: "Interface") -> None:
     board = a.page == "chair"
     index = a.selection if board else g.index
     t = 9 - 3 * cos(a.page_time / 3) if board else g.tick / HZ
-    chair_view.draw(
-        ui.cinema,
-        index,
-        t,
-        lamp=g.lamp and not board,
-        choice=-1 if board else g.choice,
-        docked=g.docked and not board,
-        safe=a.page == "watch_result" and bool(g.stars),
-    )
+    saved = a.chair.recording(index) if board and index <= len(a.chair.bests) else None
+    safe = a.page == "watch_result" and bool(g.stars)
+    if saved and index not in a.chair.standard:
+        watch_finale.draw(ui.cinema, saved, -1, t, None, 0, None)
+    elif safe and g.flight:
+        stem, elapsed = a.chair.result_line()
+        line = SCRIPT[stem] if stem else None
+        watch_finale.draw(
+            ui.cinema,
+            g.flight,
+            g.choice,
+            a.page_time,
+            line[0] if line else None,
+            elapsed,
+            a.audio.voices.get(line) if line else None,
+        )
+    else:
+        chair_view.draw(
+            ui.cinema,
+            index,
+            t,
+            lamp=g.lamp and not board,
+            choice=-1 if board else g.choice,
+            docked=g.docked and not board,
+            safe=safe,
+            flight=a.chair.cursor.game if a.chair.cursor and not board else None,
+        )
     c.box(0, 0, 1280, 80, DARK)
     c.box(0, 354, 1280, 366, DARK)
     c.line((0, 354), (1280, 354), LINE)
     if board:
-        _list(ui)
+        _list(ui, saved)
         return
 
     c.stripes(57, 40, ORANGE)
-    c.mono(f"MARIGOLD   /   WATCH  0{index + 1}", 90, 24, TEAL, 14, tracking=2)
+    source = "YOUR FLIGHT" if g.flight else "MARIGOLD"
+    c.mono(f"{source}   /   WATCH  0{index + 1}", 90, 24, TEAL, 14, tracking=2)
     c.text(g.spec.title.upper(), 88, 53, 27, WHITE, "display")
     aboard = "74 ABOARD   +   12 OUT" if index == 2 and not g.docked else "86 ABOARD"
     c.mono(aboard, 582, 40, WHITE, 17, "center")
@@ -62,7 +84,7 @@ def _ratings(c: Canvas, x: int, y: int, rating: int) -> None:
         c.diamond(x + n * 22, y, 7, GOLD if n < rating else LINE, 0 if n < rating else 2)
 
 
-def _list(ui: "Interface") -> None:
+def _list(ui: "Interface", saved: Game | None) -> None:
     a, c = ui.a, ui.c
     bests = a.chair.bests
     s = WATCHES[a.selection]
@@ -82,13 +104,29 @@ def _list(ui: "Interface") -> None:
     if a.selection > len(bests):
         c.text(f"Finish {WATCHES[a.selection - 1].title} to take this watch.", 532, 489, 24)
     else:
-        c.mono("60 SECONDS    /    BRIDGE ORDERS", 535, 394, TEAL, 14, tracking=2)
+        linked = saved and a.selection not in a.chair.standard
+        if saved:
+            x = c.key(ui.key("left") + " / " + ui.key("right"), 535, 394, "Switch")
+            source = "YOUR FLIGHT" if linked else "STANDARD"
+            c.mono(source, x, 394, TEAL, 15, tracking=2)
+            if linked:
+                take = f"{DIFFICULTIES[saved.difficulty].upper()}   /   {saved.tick / HZ:.2f} s"
+                c.mono(take, 1207, 394, WHITE, 15, "right")
+        else:
+            c.mono("STANDARD    /    60 SECONDS", 535, 394, TEAL, 14, tracking=2)
         c.text(s.objective, 534, 433, 24, WHITE, max_w=666)
-        c.text(s.advice, 535, 469, 19, GOLD, max_w=670)
+        advice = s.advice
+        if linked:
+            advice = (
+                "When the armor opens, flash the lamp to mark the gap.",
+                "Tap twice. Hold the third light through your recorded crossing.",
+                "Warn the deck before impact, or flash thanks on a clean escort.",
+            )[a.selection]
+        c.text(advice, 535, 469, 19, GOLD, max_w=670)
         x = c.key(ui.key("left") + " / " + ui.key("right"), 535, 518, "Route power")
         x = c.key(ui.key("fire"), x, 518, "Issue order")
-        if a.selection == 1:
-            c.key(ui.key("focus"), x, 518, "Bow lamp")
+        if a.selection == 1 or linked:
+            c.key(ui.key("focus"), x, 518, "Bow lamp" if a.selection == 1 else "Signal")
         c.text(
             "Keep every circuit above zero. Losing all three safety bars ends the watch.",
             535,
@@ -97,9 +135,15 @@ def _list(ui: "Interface") -> None:
             DIM,
             max_w=673,
         )
-        c.text(
-            "Critical orders must succeed. You can retry as often as you like.", 535, 588, 17, DIM
-        )
+        route = ("Split Gate", "Blackout", "The Convoy")[a.selection]
+        detail = f"Clear {route} in the campaign to signal your own flight."
+        if saved:
+            detail = (
+                "Signals outside Blackout are optional. Your campaign flight stays intact."
+                if linked
+                else "Standard watches use a scripted flight. Switch to fly with your recording."
+            )
+        c.text(detail, 535, 588, 17, DIM, max_w=673)
     ui.footer(True)
 
 
@@ -171,8 +215,19 @@ def _summary(ui: "Interface", g: Watch) -> None:
             "Match the order’s circuit, then confirm with more than its cost.", 508, 525, 18, DIM
         )
     elif g.stars:
-        c.text("Earn two stars with no misses. For three, also finish with", 508, 495, 18, DIM)
-        c.text("at least 35% on every circuit.", 508, 524, 18, DIM)
+        if g.flight:
+            if g.response:
+                if g.answered_at is not None:
+                    detail = f"{g.response.reply} at {g.answered_at / HZ:.2f} s"
+                else:
+                    detail = f"Optional signal missed   /   {g.response.prompt}"
+            else:
+                assert g.crossing is not None
+                detail = f"Kit crossed in your light at {g.crossing / HZ:.2f} s"
+            c.text(detail, 508, 497, 19, TEAL)
+        else:
+            c.text("Earn two stars with no misses. For three, also finish with", 508, 495, 18, DIM)
+            c.text("at least 35% on every circuit.", 508, 524, 18, DIM)
         if line := a.chair.transmission():
             c.mono(line[0], 508, 582, TEAL if line[0] == "SOL" else GOLD, 15)
             c.text(line[1], 577, 582, 20, WHITE, max_w=620)
@@ -181,7 +236,9 @@ def _summary(ui: "Interface", g: Watch) -> None:
 
 def _live(ui: "Interface", g: Watch) -> None:
     c = ui.c
-    jammed = g.index == 1 and 4 * HZ <= g.tick < CONTACT
+    jammed = g.jammed
+    if g.flight:
+        _recorder(ui, g, g.flight)
     c.mono(
         "RADIO JAMMED" if jammed else "RADIO OPEN", 1224, 383, GOLD if jammed else DIM, 14, "right"
     )
@@ -229,9 +286,44 @@ def _live(ui: "Interface", g: Watch) -> None:
     x = c.key(ui.key("fire"), x, 671, "Issue order")
     if g.index == 1:
         x = c.key(ui.key("focus"), x, 671, "Bow lamp")
+    elif g.response:
+        x = c.key(ui.key("focus"), x, 671, "Signal")
     c.key(ui.key("pause"), x, 671, "Pause")
     if g.until > g.tick:
         c.text(g.feedback, 1225, 671, 19, GOLD, align="right")
+
+
+def _recorder(ui: "Interface", g: Watch, flight: Game) -> None:
+    """Keep timed actions next to the ship, clear of orders and captions."""
+    c = ui.c
+    color = TEAL
+    cue = g.response
+    if cue and cue.start - 2 * HZ <= g.tick < cue.end + HZ:
+        if g.answered:
+            label = cue.reply
+        elif g.can_respond:
+            label = ui.key("focus") + "   " + cue.prompt
+            color = GOLD
+        elif g.tick < cue.start:
+            label = f"Signal in {(cue.start - g.tick) / HZ:.1f} s"
+        else:
+            label, color = "No signal sent", DIM
+    elif isinstance(flight, Convoy):
+        assert ui.a.chair.cursor
+        live = ui.a.chair.cursor.game
+        assert isinstance(live, Convoy)
+        label = "Catch armed" if not g.next_order else f"Hull   {live.hull} / {live.max_hull}"
+    elif g.tick >= flight.tick:
+        label = f"Clear   {flight.tick / HZ:.2f} s"
+    elif g.crossing and g.tick >= g.crossing:
+        label = "Kit crossed" if g.jammed else "Contact restored"
+    else:
+        label = f"Echo 07   /   {g.tick / HZ:05.2f} s"
+    c.shade(224, DARK, 200, 85, 260, 30)
+    c.box(200, 85, 4, 30, color)
+    c.text(label.upper(), 216, 100, 15, color, "mono", tracking=1, max_w=234)
+    if cue and g.can_respond:
+        c.box(200, 115, 260 * (cue.end - g.tick) / (cue.end - cue.start), 3, GOLD)
 
 
 def _orders(ui: "Interface", g: Watch) -> None:
@@ -245,7 +337,12 @@ def _orders(ui: "Interface", g: Watch) -> None:
         elif order:
             label, start = order.name + "   /   " + SYSTEMS[order.circuit], order.start * HZ
         else:
-            label, start = "Clear the crossing", LIMIT
+            label = (
+                "Catch armed   /   Await docking"
+                if g.flight and g.index == 2
+                else "Clear the crossing"
+            )
+            start = LIMIT
         c.mono("NEXT IN  %.1f s" % ((start - g.tick) / HZ), 55, 440, DIM, 15)
         c.text(label, 55, 477, 25, WHITE)
         c.text("Top up low circuits while you wait.", 1224, 467, 19, DIM, align="right")
@@ -308,12 +405,17 @@ def _lamp(ui: "Interface", g: Watch) -> None:
         return 522 + 690 * (t - LAMP_START) / (CONTACT - LAMP_START)
 
     c.line((522, 475), (1212, 475), LINE, 2)
-    for i, (tick, duration) in enumerate(BLACKOUT_PULSES):
+    for i, (tick, _) in enumerate(BLACKOUT_PULSES):
         done = g.pulses > i
         x = pos(tick - TOLERANCE)
-        end = pos(tick + TOLERANCE)
+        end = pos(g.last_press if i == 2 else tick + TOLERANCE)
         c.box(x, 462, end - x, 26, MINT if done else TEAL if i == g.pulses else LINE)
         if i == 2:
-            c.box(end, 469, pos(tick + duration) - end, 12, MINT if done else DIM)
+            c.box(end, 469, pos(g.hold_end) - end, 12, MINT if done else DIM)
+            if g.crossing is not None:
+                x = pos(g.crossing)
+                c.diamond(x, 475, 7, DARK)
+                c.diamond(x, 475, 5, WHITE)
+                c.mono("KIT", x, 498, WHITE, 13, "center")
         c.mono("HOLD" if i == 2 else "TAP", pos(tick), 439, WHITE, 14, "center")
-    c.line((pos(g.tick), 454), (pos(g.tick), 496), GOLD, 4)
+    c.line((pos(g.tick), 454), (pos(g.tick), 490), GOLD, 4)

@@ -28,22 +28,21 @@ def test_lamp_and_recorded_crossing_obey_each_flight_window(difficulty: int) -> 
     assert all(film.tick_at(t / HZ) == t for t in range(BLACKOUT_PULSES[0][0], film.opened + 1))
 
 
-def delayed_clear() -> Game:
+def delayed_clear(*, difficulty: int = 1, fire_at: int = 2120) -> Game:
     # Keep the recording on the left longer, move late and withhold fire after crossing.
-    first = Game(mission=1)
+    first = Game(mission=1, difficulty=difficulty)
+    rewind_at = max(21 * HZ, fire_at + 3 * HZ) - REWIND
     while first.outcome == "flying":
         move = first.tick < CROSSING
-        first.step(
-            Input(dx=-int(move), focus=not move, fire=True, rewind=first.tick >= 21 * HZ - REWIND)
-        )
-    game = Game((first.track,), mission=1)
+        first.step(Input(dx=-int(move), focus=not move, fire=True, rewind=first.tick >= rewind_at))
+    game = Game((first.track,), mission=1, difficulty=difficulty)
     start = CROSS_START + 100
     while game.outcome == "flying":
         tick = game.tick
         dx = int(start <= tick < start + CROSSING)
         if game.opened and tick < game.opened + CROSSING:
             dx = -1
-        game.step(Input(dx=dx, focus=not dx, fire=tick < CROSS_START or tick >= 2120))
+        game.step(Input(dx=dx, focus=not dx, fire=tick < CROSS_START or tick >= fire_at))
     assert game.outcome == "won"
     return game
 

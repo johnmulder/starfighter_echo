@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .convoy import Convoy
 from .dialogue import SCRIPT
-from .sim import HZ
+from .replay import Playback, Replay
+from .sim import HZ, Game
 from .watch import DECISION, WATCHES, Watch
 
 if TYPE_CHECKING:
@@ -42,6 +44,20 @@ REPLY_AFTER = {
     "mara_chair_rope": 4.05,
     "sol_safe": 3.8,
     "sol_dock": 3.35,
+    "kit_signal_wave": 1.90,
+    "mara_signal_turn": 2.70,
+    "kit_signal_which": 2.80,
+    "mara_signal_home": 3.10,
+    "kit_signal_letgo": 2.24,
+    "mara_signal_hand": 2.72,
+    "kit_signal_talking": 3.04,
+    "mara_signal_answer": 2.86,
+    "mara_signal_nell": 1.67,
+    "sol_signal_wave": 2.78,
+    "mara_signal_did": 1.36,
+    "sol_signal_again": 2.93,
+    "sol_signal_warn": 3.11,
+    "sol_signal_scared": 2.48,
 }
 
 
@@ -51,6 +67,27 @@ def debrief(index: int, choice: int) -> tuple[str, ...]:
     if index == 1:
         return ("sol_watch_dog",) if choice == 0 else ("mara_chair_note",)
     return ("sol_dock", "mara_chair_home")
+
+
+def closing_lines(g: Watch) -> tuple[str, ...]:
+    """Carry Mara's response into the conversation without changing Sol's assignment."""
+    ending = debrief(g.index, g.choice)
+    if not g.flight:
+        return ending
+    if isinstance(g.flight, Convoy):
+        reply: tuple[str, ...]
+        if g.flight.missed:
+            reply = ("sol_signal_warn" if g.answered else "sol_signal_scared",)
+        else:
+            reply = ("sol_signal_wave", "mara_signal_did") if g.answered else ("sol_signal_again",)
+        return (ending[0], "mara_signal_nell", *reply, ending[1])
+    if g.index == 0:
+        if g.answered:
+            return ("kit_signal_wave", "mara_signal_turn", *ending)
+        return ("kit_signal_which", "mara_signal_home", *ending)
+    if g.contact >= 18 * HZ:
+        return ("kit_signal_talking", "mara_signal_answer", *ending)
+    return ("kit_signal_letgo", "mara_signal_hand", *ending)
 
 
 def records(path: Path) -> list[int]:
@@ -74,39 +111,74 @@ class Chair:
         self.path = app.folder / "bridge.json"
         self.bests = records(self.path)
         self.game = Watch(min(len(self.bests), len(WATCHES) - 1))
+        self.flights: dict[int, Game | None] = {}
+        self.standard: set[int] = set()
+        self.cursor: Playback | None = None
         self.reply_at = 0
         self.rearm = False
 
     def open(self, index: int | None = None) -> None:
         self.app.audio.stop()
+        if self.app.page == "title":
+            self.flights.clear()
+        self.cursor = None
         self.app.goto("chair", self.game.index if index is None else index)
+
+    def recording(self, index: int) -> Game | None:
+        """Validate once per watch on each visit, including a missing recording."""
+        if index not in self.flights:
+            self.flights[index] = self.app.watch_flight(index)
+        return self.flights[index]
 
     def launch(self, index: int) -> None:
         a = self.app
-        self.game = Watch(index)
+        flight = None if index in self.standard else self.recording(index)
+        self.game = Watch(index, flight)
+        self.cursor = Playback(Replay.from_game(flight)) if flight else None
         self.reply_at = 0
         self.rearm = False
         a.goto("watch")
         a.audio.start_bridge()
 
+    def result_line(self) -> tuple[str | None, float]:
+        """The portrait and caption share the voice cut even when sound is off."""
+        elapsed = self.app.page_time
+        if self.app.settings.story and self.game.stars:
+            for name in closing_lines(self.game):
+                duration = REPLY_AFTER.get(name, LINE_TIME)
+                if elapsed < duration:
+                    return name, elapsed
+                elapsed -= duration
+        return None, 0.0
+
     def transmission(self) -> tuple[str, str] | None:
         a, g = self.app, self.game
         if not a.settings.story:
             return None
-        if a.page == "watch_result" and g.stars:
-            elapsed = a.page_time
-            for name in debrief(g.index, g.choice):
-                duration = REPLY_AFTER.get(name, LINE_TIME)
-                if elapsed < duration:
-                    return SCRIPT[name]
-                elapsed -= duration
+        if a.page == "watch_result":
+            name, _ = self.result_line()
+            return SCRIPT[name] if name else None
         if a.page == "watch":
             if path := g.assignment:
-                if g.tick < DECISION + round(REPLY_AFTER[path.command] * HZ):
+                queued = g.contact > DECISION and g.choice == 0
+                if not queued and g.tick < DECISION + round(REPLY_AFTER[path.command] * HZ):
                     return SCRIPT[path.command]
-                if self.reply_at and self.reply_at <= g.tick < self.reply_at + LINE_TIME * HZ:
+                # A queued call needs both the order and a working radio.
+                reply = max(self.reply_at, g.contact + 3 * HZ) if queued else self.reply_at
+                if self.reply_at and reply <= g.tick < reply + LINE_TIME * HZ:
                     return SCRIPT[path.reply]
             for start, end, name in TRANSMISSIONS[g.index]:
+                if name == "mara_back" and g.flight:
+                    # Sol's order and reply own the intercom around the decision.
+                    # Never cut one off, or start the reply halfway through a line.
+                    free = (
+                        g.contact + 3 * HZ <= DECISION
+                        or (g.contact > DECISION and g.choice == 0)
+                        or 41 * HZ <= g.contact <= 57 * HZ
+                    )
+                    if free and g.contact <= g.tick < g.contact + 3 * HZ:
+                        return SCRIPT[name]
+                    continue
                 if start * HZ <= g.tick < end * HZ:
                     return SCRIPT[name]
         return None
@@ -155,6 +227,12 @@ class Chair:
 
     def handle(self, action: str) -> bool:
         a, g = self.app, self.game
+        if a.page == "chair" and action in ("left", "right"):
+            index = a.selection
+            if index <= len(self.bests) and self.recording(index):
+                self.standard.symmetric_difference_update((index,))
+                a.audio.ui()
+            return True
         if a.page == "watch":
             if action == "pause":
                 self.pause()
@@ -213,6 +291,8 @@ class Chair:
             a.accumulator -= cost
             missed = g.missed
             g.step(held)
+            if self.cursor:
+                self.cursor.seek(g.tick)
             if g.status == "decision":
                 a.audio.pause(True)
                 a.goto("assignment")
@@ -222,5 +302,9 @@ class Chair:
                 return
             if g.missed != missed:
                 a.audio.cue("hit", 640, 0.65)
+            elif g.response and g.tick == g.response.start:
+                a.audio.cue("ui", 640, 0.7)
+            elif g.flight and g.index == 1 and g.tick == g.contact:
+                a.audio.cue("unlock", 640, 0.32)
             elif g.active and g.tick == g.active.start * HZ:
                 a.audio.cue("lock", 240 + 400 * g.active.circuit, 0.5)
